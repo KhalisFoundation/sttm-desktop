@@ -10,7 +10,10 @@ const remote = require('@electron/remote');
 const moment = require('moment');
 const tingle = require('../assets/js/vendor/tingle');
 
-const { i18n, isUnsupportedWindow } = remote.require('./app');
+const { isUnsupportedWindow } = remote.require('./app');
+const { i18n } = require('./common/i18n');
+const { track } = require('./common/analytics');
+
 const ipc = electron.ipcRenderer;
 const userDataPath = remote.app.getPath('userData');
 const database = {
@@ -20,6 +23,12 @@ const database = {
     dbSchema: 'realm-schema-evergreen.json',
     md5: 'sttmdesktop-evergreen-v2.md5',
   },
+};
+
+const aiTranslationsDB = {
+  dbCompressedName: 'ai-translations.zip',
+  dbName: 'ai-translations.db',
+  md5: 'ai-translations.md5',
 };
 
 const dbPlatform = 'realm';
@@ -33,6 +42,16 @@ const newDBPath = path.resolve(newDBFolder, database[dbPlatform].dbName);
 const newDBSchema = dbSchemaPath(newDBFolder);
 
 const { store } = remote.require('./app');
+
+// schemaVersion from a realm schema file, or null if it can't be read. Read with fs
+// rather than require, which would return a cached copy.
+const getSchemaVersion = (schemaPath) => {
+  try {
+    return JSON.parse(fs.readFileSync(schemaPath, 'utf8')).schemaVersion;
+  } catch (err) {
+    return null;
+  }
+};
 
 const POLLING_INTERVAL = 120 * 60000; // poll for new notifications every 2hrs.
 
@@ -100,6 +119,10 @@ module.exports = {
   },
 
   init() {
+    // A database with a new schema version is only put in place at launch, before
+    // anything has the realm file open
+    this.installPendingDB();
+
     // Initialize DB right away if it exists
     if (
       fs.existsSync(dbPath) &&
@@ -113,6 +136,7 @@ module.exports = {
       // Download the DB
       this.downloadLatestDB(true);
     }
+    this.downloadAiTranslationsDB();
 
     checkForNotifcations();
 
@@ -125,6 +149,28 @@ module.exports = {
       modal.setContent(`<h1 class="model-title">${i18n.t('UNSUPPORT_OS')}</h1>`);
       modal.open();
     }
+  },
+
+  // Puts a database that was downloaded with a new schema version (see downloadLatestDB)
+  // in place. Runs at launch, while nothing has the current realm file open.
+  installPendingDB() {
+    const pendingDBHash = store.get('pendingDBHash');
+    if (!pendingDBHash) return;
+
+    try {
+      if (fs.existsSync(newDBPath) && (dbPlatform !== 'realm' || fs.existsSync(newDBSchema))) {
+        fs.renameSync(newDBPath, dbPath);
+        if (dbPlatform === 'realm') {
+          fs.renameSync(newDBSchema, dbSchema);
+        }
+        store.set('curDBHash', pendingDBHash);
+      }
+    } catch (err) {
+      /* eslint-disable-next-line no-console */
+      console.log(`Could not install downloaded database: ${err}`);
+    }
+    // If the files were missing or could not be moved, the download is tried again
+    store.delete('pendingDBHash');
   },
 
   downloadLatestDB(force = false) {
@@ -145,30 +191,69 @@ module.exports = {
                   userDataPath,
                   database[dbPlatform].dbCompressedName,
                 );
+                const downloadType = force ? 'first-install' : 'update';
+                const downloadStart = Date.now();
+                const downloadSeconds = () => Math.round((Date.now() - downloadStart) / 1000);
+                track('database', 'db-download', `start-${downloadType}`);
                 progress(
                   request(
                     `https://banidb.blob.core.windows.net/database/${database[dbPlatform].dbCompressedName}`,
                   ),
                 )
+                  .on('error', (err) => {
+                    track('database', 'db-download', `fail-${downloadType}`, err.message);
+                  })
                   .on('progress', (state) => {
                     const win = remote.getCurrentWindow();
                     win.setProgressBar(state.percent);
                     ipcRenderer.emit('database-progress', JSON.stringify(state));
                   })
-                  .on('end', () => {
+                  .pipe(fs.createWriteStream(dbCompressed))
+                  // Wait for the zip to be fully written before extracting it
+                  .on('finish', () => {
                     ipcRenderer.emit('database-progress', JSON.stringify({ percent: 1 }));
-                    try {
-                      extract(dbCompressed, { dir: newDBFolder }).then(() => {
+                    extract(dbCompressed, { dir: newDBFolder })
+                      .then(() => {
                         fs.chmodSync(newDBPath, '755');
-                        // Save the hash for comparison next time
-                        store.set('curDBHash', newestDBHash);
                         // Delete compressed database
                         fs.unlinkSync(dbCompressed);
+
+                        // The open database keeps using the schema it was opened with,
+                        // so a new schema version only works after a restart. Keep the
+                        // new files in new-db and put them in place on the next launch.
+                        const curSchemaVersion = getSchemaVersion(dbSchema);
+                        if (
+                          fs.existsSync(dbPath) &&
+                          curSchemaVersion !== null &&
+                          curSchemaVersion !== getSchemaVersion(newDBSchema)
+                        ) {
+                          store.set('pendingDBHash', newestDBHash);
+                          track(
+                            'database',
+                            'db-download',
+                            `success-${downloadType}-pending-restart`,
+                            downloadSeconds(),
+                          );
+                          remote.getCurrentWindow().setProgressBar(-1);
+                          ipcRenderer.send('database-update-pending');
+                          return;
+                        }
+
                         // Replace current DB file with new version
                         fs.renameSync(newDBPath, dbPath);
                         if (dbPlatform === 'realm') {
                           fs.renameSync(newDBSchema, dbSchema);
                         }
+                        // Save the hash for comparison next time
+                        store.set('curDBHash', newestDBHash);
+                        store.delete('pendingDBHash');
+                        localStorage.setItem('isDbDownloaded', true);
+                        track(
+                          'database',
+                          'db-download',
+                          `success-${downloadType}`,
+                          downloadSeconds(),
+                        );
                         module.exports.initDB();
                         // Delete old DBs
                         // TODO: Update to check if directory and use fs.rmdir
@@ -189,14 +274,13 @@ module.exports = {
                         });
                         const win = remote.getCurrentWindow();
                         win.setProgressBar(-1);
+                      })
+                      .catch((err) => {
+                        /* eslint-disable-next-line no-console */
+                        console.log(`Could not install database: ${err}`);
+                        track('database', 'db-download', `fail-${downloadType}`, err.message);
                       });
-                    } catch (err) {
-                      // handle any errors
-                      /* eslint-disable-next-line no-console */
-                      console.log(err);
-                    }
-                  })
-                  .pipe(fs.createWriteStream(dbCompressed));
+                  });
               }
             }
           },
@@ -204,6 +288,82 @@ module.exports = {
       } else if (force) {
         global.core.search.offline(10);
       }
+    });
+  },
+
+  // Downloads the AI translations database (PSS) into userData when it is missing or
+  // its md5 on the server has changed. Each version is saved under its own name
+  // (ai-translations-<md5>.db) because sqlite keeps the current file open in every
+  // window that shows a translation, and Windows can't replace an open file.
+  downloadAiTranslationsDB() {
+    const curFile = store.get('aiTranslationsFile');
+    const curFileExists = !!curFile && fs.existsSync(path.resolve(userDataPath, curFile));
+
+    // Remove versions left behind by earlier updates
+    fs.readdir(userDataPath, (readErr, files) => {
+      if (readErr) return;
+      files
+        .filter((file) => /^ai-translations-.+\.db$/.test(file) && file !== curFile)
+        .forEach((file) => fs.unlink(path.resolve(userDataPath, file), () => {}));
+    });
+
+    isOnline().then((online) => {
+      if (!online) return;
+      request(
+        `https://banidb.blob.core.windows.net/database/${aiTranslationsDB.md5}`,
+        (error, response, newestHash) => {
+          if (error || response.statusCode !== 200) return;
+          if (curFileExists && store.get('aiTranslationsHash') === newestHash) return;
+
+          const hashMatch = newestHash.match(/[a-f0-9]{32}/i);
+          const newFile = `ai-translations-${hashMatch ? hashMatch[0] : Date.now()}.db`;
+          const dbCompressed = path.resolve(userDataPath, aiTranslationsDB.dbCompressedName);
+          const extractFolder = path.resolve(userDataPath, 'new-ai-translations');
+          let downloaded = false;
+
+          request(
+            `https://banidb.blob.core.windows.net/database/${aiTranslationsDB.dbCompressedName}`,
+          )
+            .on('response', (zipResponse) => {
+              downloaded = zipResponse.statusCode === 200;
+            })
+            .on('error', (err) => {
+              /* eslint-disable-next-line no-console */
+              console.log(`Could not download AI translations: ${err}`);
+              track('database', 'ai-translations-download', 'fail', err.message);
+            })
+            .pipe(fs.createWriteStream(dbCompressed))
+            .on('finish', () => {
+              if (!downloaded) {
+                fs.rm(dbCompressed, { force: true }, () => {});
+                return;
+              }
+              extract(dbCompressed, { dir: extractFolder })
+                .then(() => {
+                  fs.renameSync(
+                    path.resolve(extractFolder, aiTranslationsDB.dbName),
+                    path.resolve(userDataPath, newFile),
+                  );
+                  store.set('aiTranslationsFile', newFile);
+                  // Save the hash for comparison next time
+                  store.set('aiTranslationsHash', newestHash);
+                  // Windows reopen the new file on their next lookup; the old one is
+                  // removed on the next launch, once nothing has it open
+                  ipcRenderer.send('ai-translations-updated');
+                  track('database', 'ai-translations-download', 'success');
+                })
+                .catch((err) => {
+                  /* eslint-disable-next-line no-console */
+                  console.log(`Could not install AI translations: ${err}`);
+                  track('database', 'ai-translations-download', 'fail', err.message);
+                })
+                .finally(() => {
+                  fs.rm(dbCompressed, { force: true }, () => {});
+                  fs.rm(extractFolder, { recursive: true, force: true }, () => {});
+                });
+            });
+        },
+      );
     });
   },
 

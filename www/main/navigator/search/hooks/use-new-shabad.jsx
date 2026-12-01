@@ -1,9 +1,6 @@
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import updateMultipane from '../utils/update-multipane';
-
-const remote = require('@electron/remote');
-
-const { i18n } = remote.require('./app');
+import { i18n } from '../../../common/i18n';
 
 export const useNewShabad = () => {
   const {
@@ -14,6 +11,7 @@ export const useNewShabad = () => {
     isSundarGutkaBani,
     isCeremonyBani,
     isMiscSlide,
+    shabadOverview,
     singleDisplayActiveTab,
     searchVerse,
   } = useStoreState((state) => state.navigator);
@@ -26,6 +24,7 @@ export const useNewShabad = () => {
     setVersesRead,
     setActiveVerseId,
     setIsMiscSlide,
+    setShabadOverview,
     setIsSundarGutkaBani,
     setIsCeremonyBani,
     setSingleDisplayActiveTab,
@@ -46,6 +45,9 @@ export const useNewShabad = () => {
     }
     if (isMiscSlide) {
       setIsMiscSlide(false);
+    }
+    if (shabadOverview) {
+      setShabadOverview(null);
     }
     if (isSundarGutkaBani) {
       setIsSundarGutkaBani(false);

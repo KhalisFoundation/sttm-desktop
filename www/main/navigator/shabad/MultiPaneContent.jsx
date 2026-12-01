@@ -5,18 +5,27 @@ import { useStoreActions, useStoreState } from 'easy-peasy';
 import { ShabadText } from './ShabadText';
 import { FavoritePane, HistoryPane } from '../misc/components';
 import { useSlides } from '../../common/hooks';
-
-const remote = require('@electron/remote');
-
-const { i18n } = remote.require('./app');
+import { i18n } from '../../common/i18n';
+import { track } from '../../common/analytics';
 
 const MultiPaneContent = ({ data }) => {
   const paneId = data.multiPaneId;
+  const isProjection = data.isProjection || false;
+  const projectionSource = data.projectionSource || false;
   const navigatorState = useStoreState((state) => state.navigator);
   const navigatorActions = useStoreActions((state) => state.navigator);
   const paneAttributes = navigatorState[`pane${paneId}`];
   const setPaneAttributes = navigatorActions[`setPane${paneId}`];
-  const { activePaneId, homeVerse, versesRead } = navigatorState;
+  const {
+    activePaneId,
+    homeVerse,
+    versesRead,
+    activeShabadId,
+    isSundarGutkaBani,
+    isCeremonyBani,
+    sundarGutkaBaniId,
+    ceremonyId,
+  } = navigatorState;
   const { setHomeVerse, setVersesRead } = navigatorActions;
   const { currentWorkspace } = useStoreState((state) => state.userSettings);
 
@@ -28,14 +37,20 @@ const MultiPaneContent = ({ data }) => {
   } = useSlides();
 
   useEffect(() => {
-    if (activePaneId === paneId) {
+    if (!isProjection && activePaneId === paneId && paneAttributes) {
       if (homeVerse !== paneAttributes.homeVerse) setHomeVerse(paneAttributes.homeVerse);
-      if (versesRead !== paneAttributes.versesRead) setVersesRead(paneAttributes.versesRead);
+      const read = paneAttributes.versesRead;
+      if (versesRead !== read) setVersesRead(Array.isArray(read) ? [...read] : []);
     }
+    // Only when the live pane changes. Re-running on versesRead would loop.
   }, [activePaneId]);
 
   useEffect(() => {
-    setPaneAttributes({ ...paneAttributes, content: i18n.t('MULTI_PANE.SHABAD') });
+    if (!isProjection && paneAttributes) {
+      setPaneAttributes({
+        content: i18n.t('MULTI_PANE.SHABAD'),
+      });
+    }
   }, [currentWorkspace]);
 
   const goToShabadBtn = (
@@ -43,7 +58,8 @@ const MultiPaneContent = ({ data }) => {
       className="multipane-content-btn"
       style={paneAttributes.activeShabad ? {} : { display: 'none' }}
       onClick={() => {
-        setPaneAttributes({ ...paneAttributes, content: i18n.t('MULTI_PANE.SHABAD') });
+        track('navigation', 'multipane-change', `pane-${paneId}`, 'back-to-shabad');
+        setPaneAttributes({ content: i18n.t('MULTI_PANE.SHABAD') });
       }}
       onMouseEnter={(e) => {
         e.currentTarget.children[0].classList.add('fa-beat');
@@ -60,16 +76,37 @@ const MultiPaneContent = ({ data }) => {
   switch (paneAttributes.content) {
     case i18n.t('MULTI_PANE.CLEAR_PANE'):
       return null;
-    case i18n.t('MULTI_PANE.SHABAD'):
+    case i18n.t('MULTI_PANE.SHABAD'): {
+      // Display 2's pane copy is only filled by the startup snapshot, so a later
+      // shabad change never reaches pane.activeShabad — only the live scalar ids
+      // (which already move the projected line) stay in step. Follow those on the
+      // projection so the list tracks shabad changes, not just line changes.
+      let projectedShabadId = paneAttributes.activeShabad;
+      let projectedBaniType = paneAttributes.baniType;
+      if (isProjection) {
+        if (isSundarGutkaBani && sundarGutkaBaniId) {
+          projectedShabadId = sundarGutkaBaniId;
+          projectedBaniType = 'bani';
+        } else if (isCeremonyBani && ceremonyId) {
+          projectedShabadId = ceremonyId;
+          projectedBaniType = 'ceremony';
+        } else if (activeShabadId) {
+          projectedShabadId = activeShabadId;
+          projectedBaniType = 'shabad';
+        }
+      }
       return (
         <ShabadText
-          shabadId={paneAttributes.activeShabad}
-          baniType={paneAttributes.baniType}
+          shabadId={projectedShabadId}
+          baniType={projectedBaniType}
           paneAttributes={paneAttributes}
           setPaneAttributes={setPaneAttributes}
           currentPane={paneId}
+          isProjection={isProjection}
+          projectionSource={projectionSource}
         />
       );
+    }
     case i18n.t('TOOLBAR.HISTORY'):
       return (
         <>

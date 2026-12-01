@@ -7,18 +7,21 @@ import { ceremoniesFilter } from '../../../common/constants';
 
 import { getUserPreferenceFor } from '../utils';
 import { applyTheme } from '../../../settings/utils';
+import { i18n } from '../../../common/i18n';
 // import { loadCeremony } from '../../../navigator/utils';
 
 const remote = require('@electron/remote');
 
-const { store, i18n } = remote.require('./app');
+const { store } = remote.require('./app');
 const analytics = remote.getGlobal('analytics');
 const { getTheme } = require('../../../theme_editor');
 
 const CeremonyPane = ({ token, name, id, onScreenClose }) => {
   const { setTheme, setThemeBg } = useStoreActions((state) => state.userSettings);
-  const { setPane1, setPane2, setPane3 } = useStoreActions((state) => state.navigator);
-  const { pane1, pane2, pane3 } = useStoreState((state) => state.navigator);
+  const { setPane1, setPane2, setPane3, setActivePaneId } = useStoreActions(
+    (state) => state.navigator,
+  );
+  const { pane1, pane2, pane3, activePaneId } = useStoreState((state) => state.navigator);
   const {
     theme: currentTheme,
     currentWorkspace,
@@ -104,6 +107,9 @@ const CeremonyPane = ({ token, name, id, onScreenClose }) => {
           break;
         default:
           break;
+      }
+      if (multipaneId !== activePaneId) {
+        setActivePaneId(multipaneId);
       }
     }
     analytics.trackEvent({

@@ -4,10 +4,11 @@ import { useStoreState } from 'easy-peasy';
 
 import Setting from './Setting';
 import { convertToCamelCase } from '../../common/utils';
+import { i18n } from '../../common/i18n';
 
 const remote = require('@electron/remote');
 
-const { store, i18n } = remote.require('./app');
+const { store } = remote.require('./app');
 
 const SettingsFactory = ({ subCategory }) => {
   const settingsDOM = [];
@@ -66,6 +67,17 @@ const SettingsFactory = ({ subCategory }) => {
         />
       </div>,
     );
+
+    // 5. A note for the selected value, on its own line under the setting
+    const { valueNotes } = subCategory.settingObjs[settingKey];
+    const valueNote = valueNotes && valueNotes[userSettings[convertToCamelCase(settingKey)]];
+    if (valueNote) {
+      settingsDOM.push(
+        <div className="control-item-note notes" key={`${settingIndex}-note`}>
+          {i18n.t(`SETTINGS.${valueNote}`)}
+        </div>,
+      );
+    }
   });
   return settingsDOM;
 };

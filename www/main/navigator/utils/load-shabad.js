@@ -1,17 +1,15 @@
 import Noty from 'noty';
 import banidb from '../../banidb';
-
-const remote = require('@electron/remote');
-
-const { i18n } = remote.require('./app');
+import { i18n } from '../../common/i18n';
 
 export const loadShabad = (shabadID) =>
   banidb
     .loadShabad(shabadID)
     .then((rows) => rows)
     .catch((err) => {
-      const dbStatus = !!localStorage.getItem('isDbDownloaded');
-      if (dbStatus) {
+      // localStorage keeps strings, so check for 'false' rather than truthiness
+      const isDbDownloading = localStorage.getItem('isDbDownloaded') === 'false';
+      if (isDbDownloading) {
         new Noty({
           type: 'error',
           text: `${i18n.t('BANI.DATABASE_DOWNLOADING')}`,

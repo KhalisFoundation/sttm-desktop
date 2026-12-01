@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 
 import PropTypes from 'prop-types';
-
-const remote = require('@electron/remote');
-
-const { i18n } = remote.require('./app');
+import { i18n } from '../../common/i18n';
+import { track } from '../../common/analytics';
 
 const SettingsNav = ({ settingsNavObj }) => {
   const [activeTab, setActiveTab] = useState('slide-layout');
@@ -32,6 +30,7 @@ const SettingsNav = ({ settingsNavObj }) => {
         onClick={() => {
           document.getElementById(category).scrollIntoView({ block: 'center', behavior: 'smooth' });
           setActiveTab(category);
+          track('setting', 'settings-section', category);
         }}
       >
         {i18n.t(`SETTINGS.${title}`)}

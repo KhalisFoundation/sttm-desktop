@@ -1,5 +1,29 @@
 @import '../utils/variables';
 
+@keyframes pulse-border {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 0, 0, 0.8);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 0, 0, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 0, 0, 0);
+  }
+}
+
+@keyframes blink-btn {
+  0%, 60% {
+    opacity: 1;    
+  }
+   75% {
+    opacity: 0.4;  
+  }
+  100% {
+    opacity: 1;    
+  }
+}
+
 .shabad-pane {
   @include flex($ai-value: start);
   width: 100%;
@@ -25,12 +49,14 @@
     .toggle-viewer-btn {
       align-items: center;
       display: flex;
+      width: 150px;
       height: 30px;
       justify-content: center;
       padding: 0px 0.9em;
       margin: unset;
       background-color: $dull-blue;
       margin-right: 12px;
+      position: relative;
 
       img {
         width: 0.9rem;
@@ -40,6 +66,26 @@
 
       &:hover {
         box-shadow: none;
+      }
+
+      &.btn-danger {
+        background-color: $red;
+        color: white;
+        animation: pulse-border 3s infinite, blink-btn 3s infinite;
+      }
+    }
+
+    .clear-pane-btn {
+      background-color: transparent;
+      color: inherit;
+      cursor: pointer;
+      font-size: 14px;
+      height: 40px;
+      margin: 0 0 0 4px;
+      padding: 0 8px;
+
+      &:hover {
+        background-color: #eaeaea;
       }
     }
 
@@ -63,5 +109,19 @@
 
   i {
     padding-right: 8px;
+  }
+}
+
+// The shabad's overview row ("slide 0"), above its lines. It's a line of the
+// list, so it gets the themes' hover and on-display highlight, but in the
+// app's English type, smaller, with a rule under it, so it doesn't read as
+// part of the shabad.
+.verse-block li.shabad-overview-row {
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  font-family: $body-font-family;
+  font-size: 0.9rem;
+
+  .fa-circle-info {
+    margin-right: 8px;
   }
 }

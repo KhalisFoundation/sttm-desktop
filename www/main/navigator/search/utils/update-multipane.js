@@ -1,12 +1,11 @@
 import { useStoreActions, useStoreState } from 'easy-peasy';
-
-const remote = require('@electron/remote');
-
-const { i18n } = remote.require('./app');
+import { i18n } from '../../../common/i18n';
 
 const updateMultipane = () => {
-  const { pane1, pane2, pane3 } = useStoreState((state) => state.navigator);
-  const { setPane1, setPane2, setPane3 } = useStoreActions((actions) => actions.navigator);
+  const { pane1, pane2, pane3, activePaneId } = useStoreState((state) => state.navigator);
+  const { setPane1, setPane2, setPane3, setActivePaneId } = useStoreActions(
+    (actions) => actions.navigator,
+  );
   const { defaultPaneId } = useStoreState((state) => state.userSettings);
 
   const paneMap = {
@@ -33,7 +32,6 @@ const updateMultipane = () => {
 
     if (verseId) {
       newAttributes = {
-        ...pane,
         content: i18n.t('MULTI_PANE.SHABAD'),
         activeShabad: shabadId,
         baniType,
@@ -42,14 +40,24 @@ const updateMultipane = () => {
       };
     } else {
       newAttributes = {
-        ...pane,
         content: i18n.t('MULTI_PANE.SHABAD'),
         activeShabad: shabadId,
         baniType,
+        // A new shabad/bani/ceremony arriving with no target verse (e.g. a fresh
+        // bani pick from the controller sends only the id): clear the previous
+        // item's active verse so it opens at the start instead of carrying over
+        // a stale highlight from the last bani. Same item + no verse leaves it.
+        ...(pane.activeShabad !== shabadId ? { activeVerse: null, versesRead: [] } : {}),
       };
     }
     if (pane !== newAttributes) {
       setPane(newAttributes);
+    }
+    // The pane a shabad, bani, or ceremony was just opened in is the live pane.
+    // Display 2 follows activePaneId, and opening content never set it, so the
+    // projected list stayed on the previous pane.
+    if (multiPaneId && shabadPane !== activePaneId) {
+      setActivePaneId(shabadPane);
     }
   };
 };

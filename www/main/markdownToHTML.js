@@ -1,9 +1,10 @@
+/* eslint import/no-unresolved: 0, import/extensions: 0 */
+// Loaded by a <script> tag, so paths resolve from the HTML file in www/, not from www/js/.
+import { i18n } from './js/common/i18n';
+
 const marked = require('marked');
 const fs = require('fs');
 const path = require('path');
-const remote = require('@electron/remote');
-
-const { i18n } = remote.require('./app');
 
 const markdownFiles = {
   changelog: '../CHANGELOG.md',

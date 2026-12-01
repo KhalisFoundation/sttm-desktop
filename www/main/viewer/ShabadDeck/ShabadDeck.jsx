@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 
 import Slide from '../Slide/Slide';
@@ -14,13 +14,24 @@ import {
 import ViewerIcon from '../icons/ViewerIcon';
 import PaddingTools from '../Slide/PaddingTools';
 import AutoPlayIcon from '../Slide/AutoPlayIcon';
+import { ShabadInfo } from '../Slide/ShabadInfo';
+import { TranslationReviewQr } from '../Slide/TranslationReviewQr';
+import { ShabadOverview } from '../Slide/ShabadOverview';
+import { useShabadInfo } from '../hooks/use-shabad-info';
+import { useTranslationReviewQr } from '../hooks/use-translation-review-qr';
+import { useAiTranslationsVersion } from '../../common/hooks/useAiTranslationsVersion';
 import { BASE_BANI_OPTIONS } from '../../banidb/constants';
+import { i18n } from '../../common/i18n';
 
 const os = require('os');
 const remote = require('@electron/remote');
+const aiTranslationDB = require('../../banidb/pss-db');
 
-const { i18n } = remote.require('./app');
 const platform = os.platform();
+
+// The viewer also runs in a webview inside the main window, as the preview in
+// the Presenter and Multi-Pane workspaces and as the display in Single-Display.
+const isInAppViewer = remote.getCurrentWebContents().getType() === 'webview';
 
 const themes = require('../../../configs/themes.json');
 
@@ -31,6 +42,7 @@ function ShabadDeck() {
     activeVerseId,
     isMiscSlide,
     miscSlideText,
+    shabadOverview,
     sundarGutkaBaniId,
     isSundarGutkaBani,
     ceremonyId,
@@ -54,8 +66,11 @@ function ShabadDeck() {
     defaultPaneId,
     teekaSource,
     translationEnglishSource,
+    shabadInfoTranslationReview,
   } = useStoreState((state) => state.userSettings);
   const { containerPadding } = useStoreState((state) => state.viewerSettings);
+  const aiTranslationsVersion = useAiTranslationsVersion();
+  const showContinuousVerses = akhandpatt;
   const [activeVerse, setActiveVerse] = useState([]);
   const [nextVerse, setNextVerse] = useState({});
   const verseRefKeys = useRef([]);
@@ -119,7 +134,13 @@ function ShabadDeck() {
     if (!activeVerse.length) return BASE_BANI_OPTIONS;
 
     try {
-      const translations = JSON.parse(activeVerse[0].Translations);
+      // Inject the AI translation (or its BaniDB fallback) when one of its sources
+      // is selected, so the English option's visibility is computed from the text
+      // actually shown
+      const { translations } = aiTranslationDB.getTranslationsWithAiSource(
+        activeVerse[0],
+        translationEnglishSource,
+      );
 
       const visibilityMap = {
         'teeka-punjabi': translations?.pu?.[teekaSource]?.length,
@@ -141,6 +162,53 @@ function ShabadDeck() {
 
   const classNames = (...classes) => classes.filter(Boolean).join(' ');
 
+  // Shabad info is only shown for shabads (banis and ceremonies mix Angs), and
+  // only while there's something to show; otherwise the display is unchanged.
+  const isShabad = !isMiscSlide && !isSundarGutkaBani && !isCeremonyBani;
+  const shabadInfoDetails = useShabadInfo(isShabad ? activeVerse[0] : null);
+
+  // The shabad overview (from the info button in the shabad pane) takes the
+  // slide's place, without the info bar or the review QR code under it. A misc
+  // slide still goes over it, and opening a line takes it down.
+  const showsOverview = !!shabadOverview && isShabad;
+
+  // While a shabad is on the display, whatever the translation source, the info
+  // bar has a QR code linking to the verse's review page, where the sangat can
+  // give feedback on its translation. It's for the sangat, so it isn't on the
+  // in-app preview.
+  const isSingleDisplay = currentWorkspace === i18n.t('WORKSPACES.SINGLE_DISPLAY');
+  const showsReviewQr =
+    shabadInfoTranslationReview && (!isInAppViewer || isSingleDisplay) && isShabad;
+  const reviewQr = useTranslationReviewQr(
+    showsReviewQr ? activeVerse[0]?.Shabads?.[0]?.ShabadID : undefined,
+    showsReviewQr ? activeVerse[0]?.ID : undefined,
+  );
+
+  // The QR code names the translation shown for this verse, which is BaniDB's
+  // when the selected AI source has none for it.
+  const reviewSource = useMemo(() => {
+    if (!activeVerse[0]?.Translations) return translationEnglishSource;
+    try {
+      return aiTranslationDB.getTranslationsWithAiSource(activeVerse[0], translationEnglishSource)
+        .shownSource;
+    } catch (error) {
+      return translationEnglishSource;
+    }
+  }, [activeVerse, translationEnglishSource, aiTranslationsVersion]);
+
+  // The bar is shown while there are details. Once it hides (or when it's off),
+  // the QR code stays on its own, without the bar.
+  const showsShabadInfo = !showsOverview && shabadInfoDetails.length > 0;
+  const showsCompactQr = !showsOverview && !showsShabadInfo && !!reviewQr;
+
+  // The bar comes and goes on its own (once the details or QR code load, and
+  // when the "Show for n seconds" time is up), not only on a line change, so
+  // recast then.
+  const shabadInfoKey = shabadInfoDetails.join('|');
+  useEffect(() => {
+    global.platform.ipc.send('cast-to-receiver');
+  }, [shabadInfoKey, reviewQr, reviewSource]);
+
   useEffect(() => {
     let currentShabad = activeShabadId;
     if (!currentShabad) {
@@ -153,9 +221,14 @@ function ShabadDeck() {
         currentShabad = pane3.activeShabad;
       }
     }
-    if (!isMiscSlide && activeVerseId) {
-      if (akhandpatt) {
-        loadShabad(currentShabad, activeVerseId).then((verses) => setActiveVerse(verses));
+    // A bani or ceremony has its own lookup below. Its line ids (1, 2, 3, …)
+    // aren't verse ids, so looking them up in the pane's "shabad" (the bani
+    // id) showed that shabad's verses instead, e.g. Japji Sahib's for Gur
+    // Mantar (bani 1 → shabad 1).
+    const isShabadShown = !isSundarGutkaBani && !isCeremonyBani;
+    if (!isMiscSlide && activeVerseId && isShabadShown) {
+      if (showContinuousVerses) {
+        loadShabad(currentShabad).then((verses) => setActiveVerse(verses));
       } else {
         loadShabadVerse(currentShabad, activeVerseId).then((result) =>
           result.map((activeRes) => setActiveVerse([activeRes])),
@@ -238,6 +311,7 @@ function ShabadDeck() {
   }, [
     activeShabadId,
     activeVerseId,
+    showContinuousVerses,
     sundarGutkaBaniId,
     ceremonyId,
     akhandpatt,
@@ -249,17 +323,27 @@ function ShabadDeck() {
   ]);
 
   useEffect(() => {
-    if (activeVerseId && akhandpatt) {
+    if (activeVerseId && showContinuousVerses) {
       const verseDOM = verseRefs.current[activeVerseId];
 
-      if (verseDOM) {
-        verseDOM.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
+      if (!verseDOM) {
+        return;
       }
+
+      const rect = verseDOM.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const isVisible = rect.top >= 0 && rect.bottom <= viewportHeight;
+
+      if (isVisible) {
+        return;
+      }
+
+      verseDOM.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
     }
-  }, [activeVerseId, akhandpatt, verseRefKeys.current]);
+  }, [activeVerseId, showContinuousVerses, verseRefKeys.current]);
 
   useEffect(() => {
     if (isMiscSlide) {
@@ -280,7 +364,13 @@ function ShabadDeck() {
         settingType: 'navigator',
       }),
     );
-  }, [activeVerse, setFilteredBaniOptions]);
+  }, [
+    activeVerse,
+    setFilteredBaniOptions,
+    translationEnglishSource,
+    teekaSource,
+    aiTranslationsVersion,
+  ]);
 
   return (
     <>
@@ -294,12 +384,15 @@ function ShabadDeck() {
       <div
         className={classNames(
           'shabad-deck',
-          currentWorkspace === i18n.t('WORKSPACES.SINGLE_DISPLAY') && 'single-display-mode',
+          isSingleDisplay && 'single-display-mode',
           miscSlideText === '' && 'empty-slide',
           minimizedBySingleDisplay && 'single-display-minimized',
-          akhandpatt && !isMiscSlide && 'akhandpatt-view',
+          showContinuousVerses && !isMiscSlide && 'akhandpatt-view',
           platform === 'win32' && 'win32',
           `theme-${getCurrentThemeInstance().key}`,
+          // The info bar (or QR code) sits under the slide, which shrinks to
+          // make room.
+          (showsShabadInfo || showsCompactQr) && 'shabad-deck--with-info',
         )}
         style={applyTheme()}
       >
@@ -316,23 +409,44 @@ function ShabadDeck() {
             padding: `${containerPadding.top}px ${containerPadding.right}px ${containerPadding.bottom}px ${containerPadding.left}px`,
           }}
         >
-          {activeVerse.length ? (
-            activeVerse.map((activeVerseObj, index) => (
-              <Slide
-                key={index}
-                verseObj={activeVerseObj}
-                nextLineObj={nextVerse}
-                isMiscSlide={isMiscSlide}
-                updateVerseRef={updateVerseRef}
-                slideIndex={index}
-              />
-            ))
-          ) : (
-            <Slide isMiscSlide={isMiscSlide} bgColor={applyOverlay()} />
+          {showsOverview && (
+            <ShabadOverview shabadId={shabadOverview.shabadId} verseId={shabadOverview.verseId} />
           )}
+          {!showsOverview &&
+            (activeVerse.length ? (
+              activeVerse.map((activeVerseObj, index) => (
+                <Slide
+                  key={index}
+                  verseObj={activeVerseObj}
+                  nextLineObj={nextVerse}
+                  isMiscSlide={isMiscSlide}
+                  continuousView={showContinuousVerses}
+                  updateVerseRef={updateVerseRef}
+                  slideIndex={index}
+                />
+              ))
+            ) : (
+              <Slide isMiscSlide={isMiscSlide} bgColor={applyOverlay()} />
+            ))}
         </div>
+        {showsShabadInfo ? (
+          <ShabadInfo
+            details={shabadInfoDetails}
+            color={getCurrentThemeInstance()['translation-color']}
+          >
+            {reviewQr && (
+              <TranslationReviewQr
+                src={reviewQr}
+                source={reviewSource}
+                color={getCurrentThemeInstance()['translation-color']}
+              />
+            )}
+          </ShabadInfo>
+        ) : null}
+        {showsCompactQr && <TranslationReviewQr src={reviewQr} source={reviewSource} compact />}
       </div>
-      <ViewerIcon className="viewer-logo" />
+      {/* The info bar carries the logo while it's shown. */}
+      {!showsShabadInfo && <ViewerIcon className="viewer-logo" />}
     </>
   );
 }
