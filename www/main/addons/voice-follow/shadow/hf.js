@@ -312,6 +312,15 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
     path.join(out, 'README.md'),
     readme({ timestamp, collection, duration, datasetType }),
   );
+  // The Hugging Face copy of session.json carries no personal names: the sevadaar's name, the
+  // computer's name and its login are removed (as in the Oct 27 backfill); the Gurdwara stays.
+  const shared = JSON.parse(JSON.stringify(session));
+  if (shared.tester) delete shared.tester.name;
+  if (shared.machine) {
+    delete shared.machine.host;
+    delete shared.machine.user;
+  }
+  fs.writeFileSync(path.join(out, 'session.json'), JSON.stringify(shared, null, 1));
   const shard = path.join(out, 'train-00000-of-00001.parquet');
   if (!fs.existsSync(shard)) fs.writeFileSync(shard, parquetShard(wavFile, timestamp, duration));
   const repo = `${namespace}/sttm_desktop_${timestamp.replace(/-/g, '_')}`;
