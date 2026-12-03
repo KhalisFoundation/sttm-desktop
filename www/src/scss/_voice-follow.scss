@@ -975,6 +975,34 @@ $vf2-yellow-bar: #f2c200;
     padding: 7px 16px;
   }
 }
+// "Open a recording": a quiet text button under the microphone picker, and the small note
+// in the hearing bar while a recording plays.
+.vf-ap-open-recording {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--vf-muted);
+  font-size: 13px;
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: rgba(127, 127, 127, 0.12);
+  }
+}
+.vf-ap-recording {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 12px;
+  color: var(--vf-muted);
+  white-space: nowrap;
+}
 // "Listening through [ mic name ▾ ]": a native select dressed as a soft pill.
 .vf-ap-source {
   display: flex;
