@@ -356,6 +356,17 @@ const NG_TALK_AFTER_LOCK_MS = 20000; // a Shabad just found is being sung: no ka
 // Under Akhand Paath following (or any reading the follower is in), the reading must have
 // stopped this long (no line moved on, nothing found) before katha is considered at all.
 const NG_TALK_SEQ_QUIET_MS = 45000;
+// Akhand Paath (the reading has crossed into a next Shabad): it goes on for hours and katha in
+// the middle is rare, so the reading must have stopped this long, and a pangti moved on to at any
+// confidence counts as reading. (Field, Wolverhampton Nov 21: the fast reading is voiced and not
+// sung, few pangtis move on surely, so every Shabad that took over 45 s to read was taken for
+// katha: the Waheguru slide, then a search, again and again.)
+const NG_TALK_AKHAND_QUIET_MS = 120000;
+// A katha hold raised out of Akhand Paath: a Shabad found from the one left up to a reach ahead
+// (growing with the time passed) within this long is the reading going on, not a quoted pangti.
+const NG_AKHAND_BACK_MS = 20 * 60000;
+const NG_AKHAND_BACK_STEP_MS = 20000;
+const NG_AKHAND_BACK_MAX = 40;
 // ...and the heard text must match the index even less: a reading the follower has lost still
 // retrieves pangtis at 0.25-0.38 (studio Sehaj Paath), Punjabi prose stays below 0.25.
 const NG_RET_HI_READ = 0.25;
@@ -2302,6 +2313,10 @@ const VoiceFollow = () => {
     // Katha under Akhand Paath following: the reading has stopped; the next Shabad or
     // reading found starts afresh.
     if (kind === 'talk' && paathSeqRef.current && paathSeqRef.current.on) {
+      ng.paathLeft =
+        paathSeqRef.current.streak >= 1 && typeof currentShabadIdRef.current === 'number'
+          ? { sid: currentShabadIdRef.current, at: Date.now() }
+          : null;
       paathSeqRef.current = { ...PAATH_SEQ_OFF };
       seqNextRef.current = null;
     }
@@ -2462,12 +2477,32 @@ const VoiceFollow = () => {
         // was a pangti quoted in the katha or a Shabad the search found in the Ardas's own
         // words (Renton 27 Oct: three such Shabads, 28 s, 155 s and 36 s into the Ardas), and
         // the hold comes back.
-        ng.probation = {
-          until: now + NG_TALK_PROBATION_MS,
-          progress: 0,
-          kind: ng.hold.kind,
-          shabadId: cand.shabadId,
-        };
+        // (Not for the Akhand Paath going on just ahead of where the katha hold stopped it.)
+        const left = ng.hold.kind === 'talk' ? ng.paathLeft : null;
+        const ahead = left && typeof cand.shabadId === 'number' ? cand.shabadId - left.sid : -1;
+        const paathGoesOn =
+          !!left &&
+          now - left.at < NG_AKHAND_BACK_MS &&
+          ahead >= 0 &&
+          ahead <=
+            Math.min(
+              NG_AKHAND_BACK_MAX,
+              PAATH_SEQ_AHEAD + 1 + Math.floor((now - left.at) / NG_AKHAND_BACK_STEP_MS),
+            );
+        if (paathGoesOn) {
+          sessionLog.logEvent('paath_goes_on', {
+            session: sessionIdRef.current,
+            from: left.sid,
+            to: cand.shabadId,
+          });
+        } else {
+          ng.probation = {
+            until: now + NG_TALK_PROBATION_MS,
+            progress: 0,
+            kind: ng.hold.kind,
+            shabadId: cand.shabadId,
+          };
+        }
         ngSetHold(null);
         return false;
       }
@@ -2490,11 +2525,21 @@ const VoiceFollow = () => {
     const ng = ngRef.current;
     if (!autopilotRef.current || ng.hold) return false;
     if (phaseRef.current !== 'following' && phaseRef.current !== 'searching') return false;
-    const lastRead = Math.max(ng.lastProgress || 0, lastAutoDecisionRef.current || 0);
+    const akhand = !!(
+      paathSeqRef.current &&
+      paathSeqRef.current.on &&
+      paathSeqRef.current.streak >= 1
+    );
+    const lastRead = Math.max(
+      ng.lastProgress || 0,
+      lastAutoDecisionRef.current || 0,
+      akhand ? ng.lastMove || 0 : 0,
+    );
     const reading =
       (paathSeqRef.current && paathSeqRef.current.on) ||
       (followerRef.current && followerRef.current.readBani);
-    if (reading && now - lastRead < NG_TALK_SEQ_QUIET_MS) return false;
+    if (reading && now - lastRead < (akhand ? NG_TALK_AKHAND_QUIET_MS : NG_TALK_SEQ_QUIET_MS))
+      return false;
     if (baniIdOf(currentShabadIdRef.current) != null) return false;
     if (!ngScreenOurs()) return false;
     if (!loose && now - lastAutoDecisionRef.current < NG_TALK_AFTER_LOCK_MS) return false;
