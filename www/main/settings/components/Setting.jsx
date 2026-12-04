@@ -108,6 +108,44 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
   };
 
   switch (type) {
+    case 'port': {
+      const activePort = remote.getGlobal('overlayPort');
+      settingDOM = (
+        <>
+          <input
+            type="number"
+            min={1024}
+            max={65535}
+            step={1}
+            aria-label={i18n.t(`SETTINGS.${title}`)}
+            placeholder={
+              activePort ? String(activePort) : i18n.t('SETTINGS.OVERLAY_PORT_AUTOMATIC')
+            }
+            defaultValue={userSettings[stateVar]}
+            onBlur={(event) => {
+              const input = event.currentTarget;
+              if (!input.reportValidity()) {
+                input.value = userSettings[stateVar];
+                return;
+              }
+              const port = input.value === '' ? '' : String(input.valueAsNumber);
+              input.value = port;
+              if (port !== userSettings[stateVar]) userSettingsActions[stateFunction](port);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                event.currentTarget.blur();
+              }
+            }}
+          />
+          {activePort && userSettings[stateVar] && (
+            <span>{i18n.t('SETTINGS.OVERLAY_PORT_ACTIVE', { port: activePort })}</span>
+          )}
+        </>
+      );
+      break;
+    }
     case 'range':
       settingDOM = (
         <>

@@ -9,6 +9,7 @@ const portfinder = require('portfinder');
 const i18n = require('i18next');
 const i18nBackend = require('i18next-node-fs-backend');
 const os = require('os');
+const { isIP } = require('net');
 const fetch = require('node-fetch');
 const remote = require('@electron/remote/main');
 // eslint-disable-next-line import/no-unresolved
@@ -69,7 +70,6 @@ i18n.init({
 });
 
 expressApp.use(express.static(path.join(__dirname, 'www', 'obs')));
-expressApp.use(express.json());
 
 const {
   app,
@@ -392,7 +392,7 @@ function openSecondaryWindow(windowName) {
 autoUpdater.logger = log;
 autoUpdater.logger.transports.file.level = 'info';
 
-expressApp.post('/api/bani-control', (req, res) => {
+expressApp.post('/api/bani-control', express.json(), (req, res) => {
   const data = req.body;
 
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -401,6 +401,79 @@ expressApp.post('/api/bani-control', (req, res) => {
 
   res.json({ success: true });
 });
+
+const controlApi = express.Router();
+const pendingControls = new Map();
+
+ipcMain.on('control-api:reply', (event, id, result) => {
+  const pending = pendingControls.get(id);
+  if (pending && pending.sender === event.sender) pending.finish(result);
+});
+
+controlApi.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (savedSettingsCamelCase().networkControlApi !== true) {
+    return res.status(404).json({ error: 'Control API is disabled' });
+  }
+  const host = /^(\[[^\]]+\]|[^:]+)(?::\d+)?$/.exec(req.get('host') || '')?.[1];
+  const validHost = host && (host.toLowerCase() === 'localhost' || isIP(host.replace(/^\[|\]$/g, '')));
+  if (!validHost || req.get('origin')) {
+    return res.status(403).json({ error: 'Use an HTTP client with the STTM IP address or localhost' });
+  }
+  return next();
+});
+
+const sendControl = (res, channel, value) => {
+  const sender = mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents;
+  if (!sender || sender.isDestroyed() || sender.isLoadingMainFrame()) {
+    return res.status(503).json({ error: 'STTM controls are unavailable' });
+  }
+  const id = uuidv4();
+  const cleanup = () => {
+    clearTimeout(timeout);
+    pendingControls.delete(id);
+  };
+  const finish = ({ status, body }) => {
+    cleanup();
+    res.status(status).json(body);
+  };
+  const timeout = setTimeout(() => {
+    finish({ status: 504, body: { error: 'STTM controls did not respond' } });
+  }, 3000);
+  pendingControls.set(id, { sender, finish });
+  res.once('close', cleanup);
+  try {
+    sender.send(channel, id, value);
+  } catch (error) {
+    finish({ status: 503, body: { error: 'STTM controls are unavailable' } });
+  }
+  return undefined;
+};
+
+const parseControlJson = express.json({ limit: '1kb' });
+controlApi.get('/autopilot', (req, res) => sendControl(res, 'control-api:autopilot'));
+controlApi.put('/autopilot', parseControlJson, (req, res) => {
+  if (typeof req.body?.enabled !== 'boolean') {
+    return res.status(400).json({ error: 'Expected a JSON boolean in enabled' });
+  }
+  return sendControl(res, 'control-api:autopilot', req.body.enabled);
+});
+controlApi.put('/display', parseControlJson, (req, res) => {
+  if (!['vaheguru', 'blank'].includes(req.body?.slide)) {
+    return res.status(400).json({ error: 'Expected slide to be vaheguru or blank' });
+  }
+  return sendControl(res, 'control-api:display', req.body.slide);
+});
+controlApi.use((error, req, res, next) => {
+  if (error.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON' });
+  }
+  if (error.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request body is too large' });
+  }
+  return next(error);
+});
+expressApp.use('/api', controlApi);
 
 // autoUpdater events
 autoUpdater.on('checking-for-update', () => {
@@ -1279,24 +1352,61 @@ const emptyOverlay = () => {
 
 const singleInstanceLock = app.requestSingleInstanceLock();
 
-const searchPorts = () => {
-  portfinder.getPort(
-    {
-      // Re: http://www.sikhiwiki.org/index.php/Gurgadi
-      ports: [1397, 1469, 1539, 1552, 1574, 1581, 1606, 1644, 1661, 1665, 1675, 1708],
-      count: 1,
-    },
-    (err, port) => {
-      if (err) {
-        dialog.showErrorBox(i18n.t('OVERLAY_ERR'), i18n.t('NO_PORTS_AVAILABLE'));
-        app.exit(-1);
+const listenForOverlay = (port) =>
+  new Promise((resolve, reject) => {
+    const onError = (error) => {
+      http.removeListener('listening', onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      http.removeListener('error', onError);
+      global.overlayPort = http.address().port;
+      resolve();
+    };
+    http.once('error', onError);
+    http.once('listening', onListening);
+    http.listen(port);
+  });
+
+const findOverlayPort = () =>
+  new Promise((resolve, reject) => {
+    portfinder.getPort(
+      {
+        // Re: http://www.sikhiwiki.org/index.php/Gurgadi
+        ports: [1397, 1469, 1539, 1552, 1574, 1581, 1606, 1644, 1661, 1665, 1675, 1708],
+        count: 1,
+      },
+      (error, port) => (error ? reject(error) : resolve(port)),
+    );
+  });
+
+let startingOverlay = false;
+const searchPorts = async () => {
+  if (startingOverlay || http.listening) return;
+  startingOverlay = true;
+  try {
+    const configured = Number(savedSettingsCamelCase().overlayServerPort);
+    if (Number.isInteger(configured) && configured >= 1024 && configured <= 65535) {
+      try {
+        await listenForOverlay(configured);
+        return;
+      } catch (error) {
+        log.warn('Could not bind configured overlay port', configured, error);
+        await listenForOverlay(await findOverlayPort());
+        dialog.showErrorBox(
+          i18n.t('OVERLAY_ERR'),
+          i18n.t('OVERLAY_PORT_FALLBACK', { configured, actual: global.overlayPort }),
+        );
         return;
       }
-      global.overlayPort = port;
-      // console.log(`Overlay Port No ${port}`);
-      http.listen(port);
-    },
-  );
+    }
+    await listenForOverlay(await findOverlayPort());
+  } catch (error) {
+    log.error('Could not start the overlay server', error);
+    dialog.showErrorBox(i18n.t('OVERLAY_ERR'), i18n.t('NO_PORTS_AVAILABLE'));
+  } finally {
+    startingOverlay = false;
+  }
 };
 
 ipcMain.on('toggle-obs-cast', (event, arg) => {

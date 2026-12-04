@@ -7045,6 +7045,36 @@ const VoiceFollow = () => {
   else if (autoDetect) onMainClick = startDetect;
 
   const currentLabel = isMiscSlide ? 'Slide held' : 'Following';
+  const voiceFollowEnabled = useStoreState((state) => state.userSettings.voiceFollowEnabled);
+  const dataRecording = useStoreState((state) => state.userSettings.dataRecording);
+  useEffect(() => {
+    const handleControl = (_event, id, enabled) => {
+      const reply = (code, body) => {
+        ipcRenderer.send('control-api:reply', id, { status: code, body });
+      };
+      const isVisible = !SHADOW_BUILD || visibleRef.current;
+      const isOn = autopilotRef.current && isVisible;
+      const available = voiceFollowEnabled !== false && !dataRecording;
+      if (enabled === undefined || enabled === isOn) {
+        const state = isOn ? phaseRef.current : isVisible && status === 'error' ? 'error' : 'off';
+        reply(200, { enabled: isOn, available, state });
+      } else if (enabled && !available) {
+        reply(409, { error: 'Voice Autopilot is unavailable in the current settings' });
+      } else if (enabled) {
+        takeOver().catch((error) => {
+          stop();
+          setStatus('error');
+          setDetail(error.message);
+        });
+        reply(202, { enabled: true, available, state: 'starting' });
+      } else {
+        release();
+        reply(200, { enabled: false, available, state: 'off' });
+      }
+    };
+    ipcRenderer.on('control-api:autopilot', handleControl);
+    return () => ipcRenderer.removeListener('control-api:autopilot', handleControl);
+  });
   // The line the follower is on right now (the follower indexes the same line
   // list as the profile), falling back to the lock line until the first fix.
   const profLines = (curProfileRef.current && curProfileRef.current.displayLines) || null;

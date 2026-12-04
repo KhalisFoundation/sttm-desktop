@@ -55,6 +55,16 @@ const Launchpad = () => {
     displayAnandSahibBhog,
   } = useSlides();
 
+  useEffect(() => {
+    const showSlide = (_event, id, slide) => {
+      const show = slide === 'vaheguru' ? displayWaheguruSlide : displayBlankViewer;
+      show({ openedFrom: 'control-api' });
+      ipcRenderer.send('control-api:reply', id, { status: 200, body: { slide } });
+    };
+    ipcRenderer.on('control-api:display', showSlide);
+    return () => ipcRenderer.removeListener('control-api:display', showSlide);
+  }, [displayWaheguruSlide, displayBlankViewer]);
+
   const ref = useRef();
   const projectionStateRef = useRef();
   projectionStateRef.current = { app: appState, navigator: navigatorState, userSettings };
