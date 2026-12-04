@@ -702,18 +702,10 @@ const AKP_VIEW_KEY = 'vf-akhand-view-ours';
 const PAATH_SEQ_OFF = { on: false, streak: 0, backs: 0, cross: { sid: null, n: 0 }, back: null };
 const PAATH_SEQ_BACK_FIXES = 4; // confident fixes in the Shabad just left...
 const PAATH_SEQ_BACK_MS = 3000; // ...over at least this long: go back to it
-// Akhand Paath standby (field: Wolverhampton, Renton, Nov 20-23): after losing its place mid Paath
-// (a wrong Shabad, the slide), Autopilot searched all of Sri Guru Granth Sahib Ji for 5-25 min while
-// the next Shabads were already among its candidates. The last Shabad read is kept on standby: a
-// candidate just ahead of it (the window widens with the time lost) that holds a place among the
-// top candidates opens. Kept for STANDBY_MIN after the reading was last followed.
-const STANDBY_MIN = 45;
-const STANDBY_AHEAD = 3; // Shabads ahead at first...
-const STANDBY_PER_MIN = 3; // ...plus this many per minute lost...
-const STANDBY_MAX = 60; // ...up to this many
-const STANDBY_TOP = 8; // the candidate is among this many leaders...
-const STANDBY_SHARE = 0.1; // ...with at least this share of the leader's votes...
-const STANDBY_HOLD = 3; // ...for this many searches in a row
+// Akhand Paath reaching pangtis that are also a Nitnem Bani (Aarti, Anand Sahib, Rehras' Shabads):
+// no such Bani opens while the reading moved on to a new Shabad this recently (field, Wolverhampton
+// Nov 21: the Aarti opened mid Paath for 3.5 min; the reading had gone on in Sri Guru Granth Sahib Ji).
+const PAATH_BANI_KEEP_MS = 120000;
 // A move back of two pangtis or more from `prev` (the last line followed) to `line`.
 const prev2Back = (prev, line) => prev != null && line < prev - 1;
 // Rehras, Sohila, and Japji (whose opening shabad starts with the Mool Mantar, which
@@ -1653,8 +1645,7 @@ const VoiceFollow = () => {
   // confident line inside the current Shabad; seqNextRef = the reading window of the next
   // position, built in the background after a crossing ({ sid, profile, follower }).
   const paathSeqRef = useRef({ ...PAATH_SEQ_OFF });
-  const paathHeadRef = useRef(null); // Akhand Paath standby: { sid, at } of the reading
-  const standbyRef = useRef({ sid: null, n: 0 });
+  const paathHeadRef = useRef(null); // Akhand Paath: { sid, at } the reading last moved on to
   const curCursorPrevRef = useRef(null);
   const seqNextRef = useRef(null);
   // Akhand Paath detection per plain Shabad (see seqDetectRef), and the Shabad before it.
@@ -3265,7 +3256,6 @@ const VoiceFollow = () => {
     curBaniShabadsRef.current = null;
     paathSeqRef.current = { ...PAATH_SEQ_OFF };
     paathHeadRef.current = null;
-    standbyRef.current = { sid: null, n: 0 };
     seqNextRef.current = null;
     setLiveCands({ sCur: 0, items: [] });
     boardRef.current.reset();
@@ -3888,6 +3878,26 @@ const VoiceFollow = () => {
       const isSwitch = !!followerRef.current;
       const fromId = currentShabadIdRef.current;
       const baniId = baniIdOf(cand.shabadId);
+      // Akhand Paath reaching pangtis that are also a Nitnem Bani (Anand Sahib in Raag Ramkali,
+      // Aarti, Rehras' Shabads): the reading goes on in Sri Guru Granth Sahib Ji, so the Bani is not
+      // opened (field, Wolverhampton Nov 21: Anand Sahib's 6 pauris opened, the reading went past
+      // them and Autopilot was lost for 10 min). The reading window carries on into those Shabads.
+      // Sections of Sri Guru Granth Sahib Ji (AKHAND_SECTION_BANIS) still open.
+      if (
+        !opts.manual &&
+        (paathSeqRef.current.on ||
+          (paathHeadRef.current && Date.now() - paathHeadRef.current.at < PAATH_BANI_KEEP_MS)) &&
+        baniId != null &&
+        !AKHAND_SECTION_BANIS.has(baniId)
+      ) {
+        lockingRef.current = false;
+        sessionLog.logEvent('paath_bani_kept', {
+          session: sessionIdRef.current,
+          shabadId: fromId,
+          bani: baniId,
+        });
+        return;
+      }
       try {
         setStatus('connecting');
         setDetail(isSwitch ? 'switching to the new shabad…' : 'Found it');
@@ -5378,52 +5388,21 @@ const VoiceFollow = () => {
         // A lock/switch already committing? Let it finish before deciding again.
         if (lockingRef.current) return;
 
-        // Akhand Paath standby (see STANDBY_MIN): back to the reading as soon as the next Shabads
-        // show among the candidates, instead of waiting for a full-search lock.
+        // Akhand Paath: remember the last Shabad the reading moved on to, and when (see
+        // PAATH_BANI_KEEP_MS). A Bani holding the next Shabads (a section of Sri Guru Granth Sahib
+        // Ji) is still the reading.
         {
-          const now = Date.now();
-          const head = paathHeadRef.current;
           const cur = currentShabadIdRef.current;
-          const slideUp = ngRef.current.ours || seekingRef.current;
-          const onRead = (sid, ahead) =>
-            sid === head.sid || (sid > head.sid && sid <= head.sid + ahead);
-          if (paathSeqRef.current.on && typeof cur === 'number' && !slideUp) {
-            paathHeadRef.current = { sid: cur, at: now };
-            standbyRef.current = { sid: null, n: 0 };
-          } else if (head && now - head.at < STANDBY_MIN * 60000) {
-            const lostMin = Math.floor((now - head.at) / 60000);
-            const ahead = Math.min(STANDBY_MAX, STANDBY_AHEAD + STANDBY_PER_MIN * lostMin);
-            if (!slideUp && typeof cur === 'number' && onRead(cur, ahead)) {
-              paathHeadRef.current = { sid: cur, at: now }; // still on the reading
-              standbyRef.current = { sid: null, n: 0 };
-            } else {
-              const hit = ranked
-                .slice(0, STANDBY_TOP)
-                .find(
-                  ([sid, v]) =>
-                    typeof sid === 'number' &&
-                    sid > head.sid &&
-                    sid <= head.sid + ahead &&
-                    v >= STANDBY_SHARE * best,
-                );
-              const sb = standbyRef.current;
-              if (!hit) standbyRef.current = { sid: null, n: 0 };
-              else if (sb.sid === hit[0]) sb.n += 1;
-              else standbyRef.current = { sid: hit[0], n: 1 };
-              const row = hit && rowByShabad.get(hit[0]);
-              if (row && row.verse && standbyRef.current.n >= STANDBY_HOLD) {
-                standbyRef.current = { sid: null, n: 0 };
-                sessionLog.logEvent('paath_standby', {
-                  session: sessionIdRef.current,
-                  from: head.sid,
-                  shabadId: hit[0],
-                  lostS: Math.round((now - head.at) / 1000),
-                });
-                autopilotLock({ shabadId: hit[0], verseId: row.verseId, verse: row.verse });
-                return;
-              }
-            }
-          }
+          const head = paathHeadRef.current;
+          if (paathSeqRef.current.on && typeof cur === 'number' && (!head || cur !== head.sid))
+            paathHeadRef.current = { sid: cur, at: Date.now() };
+          else if (
+            head &&
+            typeof cur === 'number' &&
+            cur > head.sid &&
+            cur <= head.sid + PAATH_SEQ_AHEAD + 1
+          )
+            paathHeadRef.current = { sid: cur, at: Date.now() };
         }
 
         if (phaseRef.current === 'searching') {
