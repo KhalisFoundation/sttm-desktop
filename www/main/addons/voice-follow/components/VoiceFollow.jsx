@@ -11,6 +11,7 @@ import { VoiceWave } from '../../../common/sttm-ui';
 import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
 import HwCheck from './HwCheck';
+import HelpLinks from './HelpLinks';
 
 const anvaad = require('anvaad-js');
 const { ipcRenderer, shell } = require('electron');
@@ -7316,6 +7317,7 @@ const VoiceFollow = () => {
             </span>
           </label>
           <HwCheck />
+          <HelpLinks />
           {dlBar}
           {status === 'error' && <div className="vf-status">{statusText}</div>}
           {ratingAsk}

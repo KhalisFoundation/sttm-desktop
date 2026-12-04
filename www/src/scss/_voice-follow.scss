@@ -1482,3 +1482,10 @@ $vf2-yellow-bar: #f2c200;
   margin-top: 2px;
   line-height: 1.4;
 }
+// "Setup guide · WhatsApp group" (HelpLinks.jsx): same quiet line, under "Check this computer".
+.vf-help .vf-hw-link {
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
+}
