@@ -86,6 +86,13 @@
   }
 }
 
+#viewer-container {
+  .slide-translation.custom-english,
+  .slide-translation.custom-english * {
+    transition: none;
+  }
+}
+
 .slide-teeka {
   @extend .gurmukhi-vaak;
   font-weight: 600;
