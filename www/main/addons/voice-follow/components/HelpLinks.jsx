@@ -1,4 +1,4 @@
-// "Setup guide · WhatsApp group · Slack": one quiet line under "Check this computer" in the Voice Autopilot
+// "Help guide · WhatsApp group · Slack": one quiet line under "Check this computer" in the Voice Autopilot
 // panel (shown only while Voice Autopilot is not listening).
 import React from 'react';
 import { i18n } from '../../../common/i18n';
