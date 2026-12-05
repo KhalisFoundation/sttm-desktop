@@ -12,7 +12,7 @@ const HelpLinks = () => {
     <div className="vf-hw vf-help">
       <button
         type="button"
-        className="vf-hw-link"
+        className="vf-hw-link vf-help-guide"
         title={i18n.t('VOICE_FOLLOW.HELP_GUIDE_TIP')}
         onClick={() => shell.openPath(guidePath(__dirname))}
       >
@@ -21,7 +21,7 @@ const HelpLinks = () => {
       {' · '}
       <button
         type="button"
-        className="vf-hw-link"
+        className="vf-hw-link vf-help-wa"
         title={i18n.t('VOICE_FOLLOW.HELP_WHATSAPP_TIP')}
         onClick={() => shell.openExternal(WHATSAPP_URL)}
       >
