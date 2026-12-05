@@ -567,6 +567,8 @@
     "HELP_GUIDE_TIP": "Open the Voice Autopilot guide: getting started, sound setup and common questions",
     "HELP_WHATSAPP": "WhatsApp group",
     "HELP_WHATSAPP_TIP": "Ask a question or share feedback in the Voice Autopilot WhatsApp group",
+    "HELP_SLACK": "Slack",
+    "HELP_SLACK_TIP": "Ask a question or share feedback on the STTM Slack",
     "DEFAULT_MIC": "Default microphone",
     "CHOOSE_MIC": "Choose the microphone Voice Autopilot listens through",
     "MIC_DENIED_TITLE": "Microphone access needed",
