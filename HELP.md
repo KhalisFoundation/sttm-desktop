@@ -152,6 +152,32 @@ Bani Overlay allows you to display Gurbani from SikhiToTheMax on a Live Stream. 
 
 <div class="video-wrapper"><iframe width="100%" height="400px" src="https://www.youtube.com/embed/WrckmAcwboM" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen=""></iframe></div>
 
+### Network control API
+
+Turn on **Settings → App Settings → Other Options → Network control API**.
+Use the IP address and port from the Bani Overlay live URL, for example
+`http://192.168.1.20:1397/api/autopilot`. Any device that can reach that
+address can send commands without a password while the API is enabled.
+Send PUT bodies with `Content-Type: application/json`.
+
+To keep a fixed address for OBS and the API, set **Bani Overlay and API port**
+under **Other Options** and restart STTM. Leave it blank to choose a port
+automatically. If the selected port is unavailable, STTM reports which
+automatic port it is using for that session.
+
+| Method and path | JSON body | Action |
+| --- | --- | --- |
+| GET `/api/autopilot` | | Read `enabled`, `available`, and `state` |
+| PUT `/api/autopilot` | `{"enabled":true}` | Start visible Voice Autopilot |
+| PUT `/api/autopilot` | `{"enabled":false}` | Stop visible Voice Autopilot |
+| PUT `/api/display` | `{"slide":"vaheguru"}` | Show the Vaheguru slide |
+| PUT `/api/display` | `{"slide":"blank"}` | Show a blank slide |
+
+A start can return HTTP 202 while the model and microphone initialize. Poll
+GET `/api/autopilot` for its state. The slide commands act like the manual slide
+buttons. Autopilot can select another pangti while it is running. Use the
+Autopilot off command first if the slide should stay up.
+
 ### <a name="report-mistake">How do I report a mistake?</a>
 
 Visit [Khalis Support](https://support.khalisfoundation.org/support/solutions/folders/63000040721) and click on New Support Ticket.
