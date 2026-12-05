@@ -191,6 +191,7 @@
   },
   "QUICK_TOOLS": {
     "ANNOUNCEMENTS": "Announcements",
+    "CEREMONY_INSTRUCTIONS": "Instructions",
     "BANI": "Bani",
     "SELF": "Quick Tools",
     "TEEKA": "Teeka",
@@ -318,6 +319,7 @@
     "BANI_AND_LANGUAGES": "Bani & Languages",
     "FONT_SIZES": "Font Sizes",
     "ANNOUNCEMENTS": "Announcements",
+    "CEREMONY_INSTRUCTIONS": "Instructions",
     "BANI": "Bani",
     "PUNJABI_TEEKA": "Punjabi Teeka",
     "TRANSLATION": "Translation",

@@ -10,11 +10,15 @@ const createUserSettingsState = (settingsSchema, savedSettings, userConfigPath) 
   Object.keys(settingsSchema).forEach((settingKey) => {
     const stateVarName = convertToCamelCase(settingKey);
     const stateFuncName = `set${convertToCamelCase(settingKey, true)}`;
+    const savedValue =
+      typeof savedSettings[settingKey] === 'undefined' && settingKey === 'instructions-font-size'
+        ? savedSettings['english-font-size']
+        : savedSettings[settingKey];
 
-    if (typeof savedSettings[settingKey] === 'undefined') {
+    if (typeof savedValue === 'undefined') {
       userSettingsState[stateVarName] = settingsSchema[settingKey].initialValue;
     } else {
-      userSettingsState[stateVarName] = savedSettings[settingKey];
+      userSettingsState[stateVarName] = savedValue;
     }
 
     userSettingsState[stateFuncName] = action((state, payload) => {

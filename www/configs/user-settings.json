@@ -34,7 +34,7 @@
         "content2-font-size",
         "content3-font-size",
         "announcements-font-size",
-        "english-font-size",
+        "instructions-font-size",
         "reset-font-sizes"
       ]
     },
@@ -103,8 +103,8 @@
       "title": "ANNOUNCEMENTS",
       "initialValue": 7
     },
-    "english-font-size": {
-      "title": "ENGLISH",
+    "instructions-font-size": {
+      "title": "CEREMONY_INSTRUCTIONS",
       "initialValue": 5
     },
     "reset-font-sizes": {
@@ -116,7 +116,7 @@
         "content2-font-size",
         "content3-font-size",
         "announcements-font-size",
-        "english-font-size"
+        "instructions-font-size"
       ]
     },
     "content1-visibility": {

@@ -3,8 +3,13 @@ import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
 
 const SlideTranslation = ({ getFontSize, translationObj, translationHTML, lang, position }) => {
-  const { content1FontSize, content2FontSize, content3FontSize, englishFontSize, translationEnglishSource } =
-    useStoreState((state) => state.userSettings);
+  const {
+    content1FontSize,
+    content2FontSize,
+    content3FontSize,
+    instructionsFontSize,
+    translationEnglishSource,
+  } = useStoreState((state) => state.userSettings);
   const [translationString, setTranslationString] = useState(null);
   const fontSizes = [content1FontSize, content2FontSize, content3FontSize];
 
@@ -33,7 +38,9 @@ const SlideTranslation = ({ getFontSize, translationObj, translationHTML, lang, 
 
   let translationMarkup;
 
-  const customStyle = translationHTML ? getFontSize(englishFontSize) : getFontSize(fontSizes[position]);
+  const customStyle = translationHTML
+    ? getFontSize(instructionsFontSize)
+    : getFontSize(fontSizes[position]);
 
   const scriptClass = {
     'translation-hindi': 'devanagari',
