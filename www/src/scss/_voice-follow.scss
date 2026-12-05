@@ -1482,3 +1482,21 @@ $vf2-yellow-bar: #f2c200;
   margin-top: 2px;
   line-height: 1.4;
 }
+// "Autopilot guide · WhatsApp group" (HelpLinks.jsx): same quiet line, under "Check this computer".
+.vf-help {
+  margin-top: 10px;
+  .vf-hw-link {
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+  .vf-help-guide {
+    color: #b5651d;
+  }
+  .vf-help-wa {
+    color: #1a8a47;
+  }
+}

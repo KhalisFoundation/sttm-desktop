@@ -169,7 +169,8 @@
     ],
     "asarUnpack": [
       "node_modules/better-sqlite3/**/*",
-      "node_modules/onnxruntime-node/bin/**/*"
+      "node_modules/onnxruntime-node/bin/**/*",
+      "www/assets/docs/**/*"
     ],
     "npmRebuild": false,
     "extraResources": [
