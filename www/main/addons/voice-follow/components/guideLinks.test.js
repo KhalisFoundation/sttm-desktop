@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-const { guidePath, GUIDE_FILE, WHATSAPP_URL, SLACK_URL } = require('./guideLinks');
+const { guidePath, GUIDE_FILE, WHATSAPP_URL } = require('./guideLinks');
 
 describe('Voice Autopilot help links', () => {
   it('finds the guide from the compiled panel folder', () => {
@@ -32,9 +32,5 @@ describe('Voice Autopilot help links', () => {
 
   it('links to a WhatsApp group invite', () => {
     assert.match(WHATSAPP_URL, /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/);
-  });
-
-  it('links to a Slack invite', () => {
-    assert.match(SLACK_URL, /^https:\/\/join\.slack\.com\/[A-Za-z0-9/~_-]+$/);
   });
 });
