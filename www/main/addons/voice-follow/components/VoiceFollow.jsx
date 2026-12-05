@@ -185,6 +185,7 @@ const {
 } = require('./simran');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
 const { elapse: fragElapse, step: fragStep } = require('./fragmentConfirm');
+const { avoidPhoneDefault, defaultIsSilent } = require('./phoneMic');
 
 // maxLineScore lives in ./switchPolicy (same implementation, unit-tested there)
 // so the benchmarked length-penalty math is shared, not duplicated.
@@ -3073,7 +3074,14 @@ const VoiceFollow = () => {
     // Preserve the actual capture error; missing/busy devices are not all
     // permission denials. The caller handles it only for its current session.
     const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false };
-    const wanted = micIdRef.current;
+    let wanted = micIdRef.current;
+    if (!wanted) {
+      // No microphone chosen and the default is a phone app (Iriun...) sending no sound: use another input.
+      const other = avoidPhoneDefault(
+        await navigator.mediaDevices.enumerateDevices().catch(() => []),
+      );
+      if (other && (await defaultIsSilent())) wanted = other;
+    }
     let stream;
     try {
       try {
