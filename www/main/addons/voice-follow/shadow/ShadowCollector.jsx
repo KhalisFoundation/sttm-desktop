@@ -18,6 +18,7 @@ const { openMic } = require('./mic');
 const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
 const { vfAnalytics } = require('../components/vfAnalytics');
+const { EVENT: RECORDING_EVENT } = require('../components/recordingSource');
 
 // One folder per app session under <userData>/voice-follow/shadow/<id>/:
 //   audio-000.wav ...  - what the microphone heard (16 kHz mono WAV), one per SHADOW_SEGMENT_MS
@@ -221,7 +222,16 @@ const ShadowCollector = () => {
   const discardRef = useRef(false); // the session turned out to be noise: delete, do not upload
   const lastDiscardRef = useRef(0); // when the last noise session was thrown away
 
-  const enabled = SHADOW_BUILD && !!tester.name && shadowRecording !== false;
+  // "Open a recording" (Voice Autopilot listening to a file from this computer): tester
+  // recording stands aside until the file is closed, so a file is never saved or sent as a
+  // diwan session. The session in progress ends, as it does when recording is turned off.
+  const [fileSource, setFileSource] = useState(false);
+  useEffect(() => {
+    const on = (e) => setFileSource(!!(e.detail && e.detail.on));
+    window.addEventListener(RECORDING_EVENT, on);
+    return () => window.removeEventListener(RECORDING_EVENT, on);
+  }, []);
+  const enabled = SHADOW_BUILD && !!tester.name && shadowRecording !== false && !fileSource;
   useEffect(() => {
     if (enabled) lookupPublicIp();
   }, [enabled]);
