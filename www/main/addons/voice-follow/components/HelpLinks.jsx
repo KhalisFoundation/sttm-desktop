@@ -4,7 +4,7 @@ import React from 'react';
 import { i18n } from '../../../common/i18n';
 
 const { shell } = require('electron');
-const { WHATSAPP_URL, guidePath } = require('./guideLinks');
+const { WHATSAPP_URL, openGuide } = require('./guideLinks');
 
 const HelpLinks = () => {
   if (!shell) return null;
@@ -14,7 +14,7 @@ const HelpLinks = () => {
         type="button"
         className="vf-hw-link vf-help-guide"
         title={i18n.t('VOICE_FOLLOW.HELP_GUIDE_TIP')}
-        onClick={() => shell.openPath(guidePath(__dirname))}
+        onClick={() => openGuide(shell, __dirname)}
       >
         <i className="fa fa-book" aria-hidden="true" /> {i18n.t('VOICE_FOLLOW.HELP_GUIDE')}
       </button>
