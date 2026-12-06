@@ -16,6 +16,8 @@ files:
 
 asarUnpack:
   - node_modules/better-sqlite3/**/*
+  # Voice Autopilot guide (PDF): the system viewer cannot open a file inside app.asar
+  - www/assets/docs/**/*
 
 npmRebuild: false
 
