@@ -1,0 +1,54 @@
+// fullscreen.html: the current line filling a whole screen, for a browser on each extra display.
+body.fullscreen-page {
+  background: #000;
+  color: #fff;
+  font-family: 'Muli', sans-serif;
+
+  .fs-screen {
+    align-items: center;
+    display: flex;
+    height: 100%;
+    justify-content: center;
+    padding: 4vh 4vw;
+    text-align: center;
+    width: 100%;
+  }
+
+  // Sized by fit() in the page so the text always fits the screen.
+  .fs-block {
+    font-size: 10vh;
+    max-width: 100%;
+  }
+
+  // Words are never broken: a line wraps only at the spaces it already has.
+  .fs-line {
+    line-height: 1.3;
+    margin: 0.18em 0;
+    overflow: visible;
+    overflow-wrap: normal;
+    word-break: keep-all;
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  .fs-gurmukhi,
+  .fs-teeka {
+    font-family: 'Gurbani Akhar Thick', 'Anmol Lipi', sans-serif;
+  }
+
+  .fs-transliteration {
+    font-size: 0.55em;
+    opacity: 0.9;
+  }
+
+  .fs-translation,
+  .fs-teeka {
+    font-size: 0.6em;
+  }
+
+  .fs-teeka {
+    opacity: 0.9;
+  }
+}

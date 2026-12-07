@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SikhiToTheMax Fullscreen</title>
+  <link rel="stylesheet" href="bundle.css" />
+  <script src="socket.io.js"></script>
+</head>
+
+<body class="fullscreen-page">
+  <main class="fs-screen">
+    <div class="fs-block">
+      <div class="fs-line fs-gurmukhi" data-part="gurmukhi"></div>
+      <div class="fs-line fs-transliteration" data-part="transliteration"></div>
+      <div class="fs-line fs-translation" data-part="translation"></div>
+      <div class="fs-line fs-teeka" data-part="teeka"></div>
+    </div>
+  </main>
+
+  <script>
+    // Fullscreen page for extra screens: open it in a browser on any device on the same
+    // network. It listens on the same socket as the Bani Overlay, so it follows the line
+    // STTM is showing. Options go in the address, e.g.
+    //   fullscreen.html?show=gurmukhi,transliteration        what this screen shows
+    //   fullscreen.html?translit=Devanagari                   English | Devanagari | Shahmukhi
+    //   fullscreen.html?bg=000000&color=ffffff&gurbani=ffd700 colours (hex, no #)
+    // show can list: gurmukhi, transliteration, translation, teeka.
+    const params = new URLSearchParams(document.location.search);
+    const PARTS = ['gurmukhi', 'transliteration', 'translation', 'teeka'];
+    const asked = (params.get('show') || 'gurmukhi,transliteration,translation')
+      .toLowerCase()
+      .split(',')
+      .map((p) => p.trim())
+      .filter((p) => PARTS.includes(p));
+    const show = asked.length ? asked : ['gurmukhi'];
+    const translitChoice = params.get('translit');
+    const hex = (name) => {
+      const value = params.get(name);
+      return value && /^[0-9a-f]{3,8}$/i.test(value) ? `#${value}` : null;
+    };
+
+    const screenEl = document.querySelector('.fs-screen');
+    const block = document.querySelector('.fs-block');
+    const part = (name) => document.querySelector(`[data-part="${name}"]`);
+
+    PARTS.forEach((name) => {
+      part(name).hidden = !show.includes(name);
+    });
+    if (hex('bg')) document.body.style.background = hex('bg');
+    if (hex('color')) document.body.style.color = hex('color');
+    if (hex('gurbani')) part('gurmukhi').style.color = hex('gurbani');
+
+    // Largest text size (in vh) at which the block fits inside the screen.
+    const fit = () => {
+      const style = getComputedStyle(screenEl);
+      const maxH = screenEl.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const maxW = screenEl.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      let low = 1;
+      let high = 30;
+      for (let i = 0; i < 12; i += 1) {
+        const mid = (low + high) / 2;
+        block.style.fontSize = `${mid}vh`;
+        if (block.scrollHeight <= maxH && block.scrollWidth <= maxW) low = mid;
+        else high = mid;
+      }
+      block.style.fontSize = `${low}vh`;
+    };
+
+    // Text is shown exactly as STTM sends it.
+    const write = (values) => {
+      PARTS.forEach((name) => {
+        part(name).textContent = values[name] || '';
+      });
+      fit();
+    };
+
+    const socket = io();
+
+    socket.on('show-line', (request) => {
+      const Line = (request && request.Line) || {};
+      const settings = request.languageSettings || {};
+      const translit = Line.Transliteration || {};
+      write({
+        gurmukhi: Line.Gurmukhi,
+        transliteration:
+          translit[translitChoice] || translit[settings.transliteration] || translit.English,
+        translation: Line[settings.translation] || Line.English,
+        teeka: Line.Punjabi,
+      });
+    });
+
+    socket.on('show-misc-text', (request) => {
+      const { text, isGurmukhi } = request || {};
+      // Announcements and slides can carry their own markup, as on the Bani Overlay.
+      write({});
+      part(isGurmukhi ? 'gurmukhi' : 'translation').innerHTML = text || '';
+      part(isGurmukhi ? 'gurmukhi' : 'translation').hidden = false;
+      fit();
+    });
+
+    // The Gurbani font follows the one chosen in Bani Overlay settings.
+    socket.on('update-prefs', (prefs) => {
+      if (prefs && prefs.gurbaniFont) {
+        part('gurmukhi').style.fontFamily = `'${prefs.gurbaniFont}', 'Anmol Lipi', sans-serif`;
+        part('teeka').style.fontFamily = `'${prefs.gurbaniFont}', 'Anmol Lipi', sans-serif`;
+        fit();
+      }
+    });
+
+    window.addEventListener('resize', fit);
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+  </script>
+</body>
+
+</html>
