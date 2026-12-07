@@ -12,7 +12,8 @@ const SettingsFactory = ({ subCategory }) => {
   const showFitTextOptions = ['top', 'bottom'].includes(baniOverlayState.layout);
 
   Object.keys(subCategory.settingObjs).forEach((settingKey, settingIndex) => {
-    if (settingKey === 'fit-text-switch' && !showFitTextOptions) {
+    // Top/bottom-only switches (the other layouts place transliteration by themselves).
+    if (['fit-text-switch', 'show-transliteration'].includes(settingKey) && !showFitTextOptions) {
       return;
     }
     settingsDOM.push(

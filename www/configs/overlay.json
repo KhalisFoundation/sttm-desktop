@@ -65,7 +65,7 @@
       "advanced-settings": {
         "title": "",
         "type": "switch",
-        "settings": ["fit-text-switch", "toggle-announcement"]
+        "settings": ["fit-text-switch", "show-transliteration", "toggle-announcement"]
       }
     },
     "settings": {
@@ -96,6 +96,11 @@
       "fit-text-switch": {
         "title": "FIT_TEXT",
         "tooltip": "Automatically set text size to fit screen",
+        "initialValue": false
+      },
+      "show-transliteration": {
+        "title": "SHOW_TRANSLITERATION",
+        "tooltip": "Show transliteration in the top and bottom layouts",
         "initialValue": false
       },
       "toggle-announcement": {
