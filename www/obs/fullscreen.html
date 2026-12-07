@@ -72,6 +72,7 @@
     const write = (values) => {
       PARTS.forEach((name) => {
         part(name).textContent = values[name] || '';
+        part(name).hidden = !show.includes(name);
       });
       fit();
     };
