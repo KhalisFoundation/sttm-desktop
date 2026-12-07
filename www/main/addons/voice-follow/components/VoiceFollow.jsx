@@ -7,6 +7,7 @@ import { filterRequiredVerseItems } from '../../../navigator/shabad/utils/filter
 import { loadBani as loadBaniRows } from '../../../navigator/utils/load-bani';
 import { useNewShabad } from '../../../navigator/search/hooks/use-new-shabad';
 import updateMultipane from '../../../navigator/search/utils/update-multipane';
+import resultsTranslit from '../../../common/utils/results-translit';
 import { VoiceWave } from '../../../common/sttm-ui';
 import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
@@ -961,6 +962,26 @@ const toAkhar = (uni) => (uni ? anvaad.unicode(uni, true) : '');
 // Gurbani in the app's Gurmukhi font.
 const Gurmukhi = ({ text }) => <span className="gurmukhi">{toAkhar(text)}</span>;
 Gurmukhi.propTypes = { text: PropTypes.string };
+// With Settings > "Transliteration in results" on, a pangti from the database gets its
+// transliteration under it. Never used for the heard words (those are the model's, not Bani).
+const LineTranslit = ({ text }) => {
+  const on = useStoreState((state) => state.userSettings.resultsTransliteration);
+  if (!on || !text) return null;
+  return <span className="vf2-translit">{resultsTranslit(toAkhar(text))}</span>;
+};
+LineTranslit.propTypes = { text: PropTypes.string };
+// The next pangti: unchanged markup when the option is off (the row's ellipsis rules expect it).
+const NextPangti = ({ text }) => {
+  const on = useStoreState((state) => state.userSettings.resultsTransliteration);
+  if (!on) return <Gurmukhi text={text} />;
+  return (
+    <span className="vf2-next-text">
+      <Gurmukhi text={text} />
+      <LineTranslit text={text} />
+    </span>
+  );
+};
+NextPangti.propTypes = { text: PropTypes.string };
 // A line with the heard words in bold, so a candidate shows why it is there.
 const MarkedLine = ({ line, keys }) => {
   const words = lineWordsOf(line);
@@ -7384,6 +7405,7 @@ const VoiceFollow = () => {
                 }}
               >
                 {liveLine ? <Gurmukhi text={liveLine} /> : i18n.t('VOICE_FOLLOW.LISTENING')}
+                {liveLine && <LineTranslit text={liveLine} />}
               </div>
               {/* The next pangti (marked by a thin grey bar) and Stop share one row, so Stop
                   sits near the top of the panel without adding a line. */}
@@ -7391,7 +7413,7 @@ const VoiceFollow = () => {
                 {nextLine && (
                   <div className="vf2-next-line" title={i18n.t('VOICE_FOLLOW.NEXT')}>
                     <span className="vf2-next-mark" aria-hidden="true" />
-                    <Gurmukhi text={nextLine} />
+                    <NextPangti text={nextLine} />
                   </div>
                 )}
                 {/* On the last pangti there is no next one: a quiet "End of Shabad" (or
@@ -7434,6 +7456,7 @@ const VoiceFollow = () => {
                 </div>
                 <div className="vf2-cand-line">
                   <MarkedLine line={leadLine} keys={heardKeys} />
+                  <LineTranslit text={leadLine} />
                 </div>
                 <LiveBar value={leadPct} />
               </section>
@@ -7474,6 +7497,7 @@ const VoiceFollow = () => {
                 <div className={`vf2-shabad-row${c.fading ? ' is-fading' : ''}`} key={c.shabadId}>
                   <span className="vf2-cand-line">
                     <MarkedLine line={c.line} keys={heardKeys} />
+                    <LineTranslit text={c.line} />
                   </span>
                   <LiveBar value={c.pct} />
                   <LivePct value={c.pct} />

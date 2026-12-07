@@ -29,6 +29,18 @@ function SearchHeader() {
 
   const { currentLanguage, currentSearchType } = useStoreState((state) => state.navigator);
   const { setCurrentSearchType, setCurrentLanguage } = useStoreActions((state) => state.navigator);
+  // One switch for transliteration under every result, in the Shabad list and in Voice
+  // Autopilot (the same option as Settings > App Settings).
+  const { resultsTransliteration } = useStoreState((state) => state.userSettings);
+  const { setResultsTransliteration } = useStoreActions((state) => state.userSettings);
+  const toggleResultsTranslit = () => {
+    setResultsTransliteration(!resultsTransliteration);
+    analytics.trackEvent({
+      category: 'search',
+      action: 'results-transliteration',
+      label: resultsTransliteration ? 'off' : 'on',
+    });
+  };
 
   const handleLanguageChange = (event) => {
     if (event.target.value === 'en' && currentSearchType !== 3) {
@@ -97,6 +109,15 @@ function SearchHeader() {
             <span className="checkmark"></span>
           </label>
         </div>
+        <button
+          type="button"
+          className={`results-translit-btn${resultsTransliteration ? ' is-on' : ''}`}
+          aria-pressed={!!resultsTransliteration}
+          title={i18n.t('SEARCH.TRANSLITERATION_TIP')}
+          onClick={toggleResultsTranslit}
+        >
+          {i18n.t('SEARCH.TRANSLITERATION')}
+        </button>
       </div>
       <>
         {currentLanguage === 'gr' ? (

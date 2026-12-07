@@ -83,7 +83,7 @@
     "app-layout": {
       "title": "APP_SETTINGS",
       "type": "switch",
-      "settings": ["quick-tools", "shortcut-tray", "live-feed", "intelligent-spacebar"]
+      "settings": ["quick-tools", "shortcut-tray", "live-feed", "intelligent-spacebar", "results-transliteration"]
     },
     "other-options": {
       "title": "OTHER_OPTIONS",
@@ -364,6 +364,10 @@
     "quick-tools": {
       "title": "QUICK_TOOLS",
       "initialValue": true
+    },
+    "results-transliteration": {
+      "title": "RESULTS_TRANSLITERATION",
+      "initialValue": false
     },
     "shortcut-tray": {
       "title": "SHORTCUT_TRAY",

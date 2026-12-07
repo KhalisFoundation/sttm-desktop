@@ -60,6 +60,24 @@
         }
       }
     }
+    // One switch: transliteration under every result, in the Shabad list and Voice Autopilot.
+    .results-translit-btn {
+      background: transparent;
+      border: 1px solid $light-green;
+      border-radius: 10px;
+      color: inherit;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1.4;
+      margin-left: 14px;
+      padding: 1px 8px;
+      white-space: nowrap;
+
+      &.is-on {
+        background: $light-green;
+        color: #fff;
+      }
+    }
   }
   .search {
     &-type {

@@ -1500,3 +1500,31 @@ $vf2-yellow-bar: #f2c200;
     color: #1a8a47;
   }
 }
+
+// Settings > "Transliteration in results": a pangti's transliteration under it, in the body
+// font and a step quieter. Follows its line: one line with an ellipsis, or whole when expanded.
+.vf2-translit {
+  display: block;
+  font-family: $body-font-family;
+  font-size: 0.72em;
+  line-height: 1.3;
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: inherit;
+}
+.vf2-next-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  > .gurmukhi,
+  > .vf2-translit {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.vf2-line.is-expanded + .vf2-next-row .vf2-next-line .vf2-next-text > * {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
