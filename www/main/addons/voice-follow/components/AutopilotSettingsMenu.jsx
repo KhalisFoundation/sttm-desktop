@@ -6,7 +6,7 @@ import { classNames } from '../../../common/utils';
 
 // Voice Autopilot's own options, behind a gear on the Autopilot tab, so they no longer sit in the
 // main Settings list. Each control writes the same user setting as before, so every reaction to it
-// (saving clips, the network API) is unchanged. Diwan recording stays in main Settings: it runs
+// (the network API) is unchanged. Diwan recording stays in main Settings: it runs
 // even when Autopilot is off, and the recording chip links to it there.
 const Chip = ({ id, label, tip, on, onChange }) => (
   <button
@@ -48,14 +48,12 @@ Row.propTypes = Chip.propTypes;
 const AutopilotSettingsMenu = () => {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const { autopilotTransliteration, autopilotEnglish, improveVoiceFollow, networkControlApi } =
-    useStoreState((state) => state.userSettings);
-  const {
-    setAutopilotTransliteration,
-    setAutopilotEnglish,
-    setImproveVoiceFollow,
-    setNetworkControlApi,
-  } = useStoreActions((actions) => actions.userSettings);
+  const [advancedOpen, setShowAdvanced] = useState(false);
+  const { autopilotTransliteration, autopilotEnglish, networkControlApi } = useStoreState(
+    (state) => state.userSettings,
+  );
+  const { setAutopilotTransliteration, setAutopilotEnglish, setNetworkControlApi } =
+    useStoreActions((actions) => actions.userSettings);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -74,12 +72,9 @@ const AutopilotSettingsMenu = () => {
   }, [open]);
 
   // Dot on the gear when an option differs from its default, so its state shows while closed.
-  const changed =
-    !!autopilotTransliteration ||
-    !!autopilotEnglish ||
-    improveVoiceFollow === false ||
-    !!networkControlApi;
+  const changed = !!autopilotTransliteration || !!autopilotEnglish || !!networkControlApi;
   const t = (k) => i18n.t(`VOICE_FOLLOW.MENU.${k}`);
+  const showAdvanced = advancedOpen || !!networkControlApi;
 
   return (
     <div className="vf-menu" ref={ref}>
@@ -117,20 +112,26 @@ const AutopilotSettingsMenu = () => {
             />
           </div>
           <div className="vf-menu-rule" />
-          <Row
-            id="vf-opt-clips"
-            label={t('KEEP_CLIPS')}
-            tip={t('KEEP_CLIPS_TIP')}
-            on={improveVoiceFollow !== false}
-            onChange={setImproveVoiceFollow}
-          />
-          <Row
-            id="vf-opt-network"
-            label={t('NETWORK')}
-            tip={t('NETWORK_TIP')}
-            on={!!networkControlApi}
-            onChange={setNetworkControlApi}
-          />
+          {/* Advanced: folded away unless opened, or already on. */}
+          <button
+            type="button"
+            id="vf-advanced-toggle"
+            className="vf-advanced-toggle"
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced(!showAdvanced)}
+          >
+            <i className={`fa fa-angle-${showAdvanced ? 'down' : 'right'}`} aria-hidden="true" />
+            {t('ADVANCED')}
+          </button>
+          {showAdvanced && (
+            <Row
+              id="vf-opt-network"
+              label={t('NETWORK')}
+              tip={t('NETWORK_TIP')}
+              on={!!networkControlApi}
+              onChange={setNetworkControlApi}
+            />
+          )}
         </div>
       )}
     </div>

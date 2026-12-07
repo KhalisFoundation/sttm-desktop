@@ -571,8 +571,7 @@
       "TRANSLIT_TIP": "Transliteration under the current, next and possible new pangtis",
       "ENGLISH": "English",
       "ENGLISH_TIP": "English translation under the pangtis, in the source chosen in Settings",
-      "KEEP_CLIPS": "Keep correction clips",
-      "KEEP_CLIPS_TIP": "When you correct the Shabad, keep a short clip on this computer to improve recognition",
+      "ADVANCED": "Advanced",
       "NETWORK": "Network control API",
       "NETWORK_TIP": "Devices on the network can control Autopilot and slides without a password"
     },
