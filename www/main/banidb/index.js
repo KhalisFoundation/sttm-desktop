@@ -17,6 +17,7 @@ const {
   getShabad,
   randomShabad,
   getVerse,
+  getVerseTranslations,
 } = search;
 
 // Re-export CONSTS for use in other areas
@@ -36,4 +37,5 @@ module.exports = {
   getShabad,
   randomShabad,
   getVerse,
+  getVerseTranslations,
 };

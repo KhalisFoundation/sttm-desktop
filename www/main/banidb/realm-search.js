@@ -857,6 +857,15 @@ const getVerse = (shabadId, verseId) =>
   });
 
 /**
+ * A verse's translations (the Translations JSON as the database stores it), read-only by verse ID.
+ */
+const getVerseTranslations = (verseId) =>
+  openRealm().then((realm) => {
+    const row = realm.objects('Verse').filtered('ID = $0', verseId)[0];
+    return row && row.Translations ? JSON.parse(row.Translations) : null;
+  });
+
+/**
  * Retrieve the filter options; writer, raag, and source
  *
  * @param {string} type Type of filter option to retrieve
@@ -921,5 +930,6 @@ module.exports = {
   getShabad,
   randomShabad,
   getVerse,
+  getVerseTranslations,
   getFilterOption,
 };

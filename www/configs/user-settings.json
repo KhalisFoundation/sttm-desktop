@@ -413,6 +413,10 @@
       "notes": "AUTOPILOT_TRANSLITERATION_MSG",
       "initialValue": false
     },
+    "autopilot-english": {
+      "title": "AUTOPILOT_ENGLISH",
+      "initialValue": false
+    },
     "shadow-recording": {
       "title": "SHADOW_RECORDING",
       "dontApplyClass": true,
