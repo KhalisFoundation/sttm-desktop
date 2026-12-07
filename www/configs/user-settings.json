@@ -88,7 +88,7 @@
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
-      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "network-control-api", "overlay-server-port", "improve-voice-follow", "shadow-recording", "data-recording"]
+      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "autopilot-transliteration", "network-control-api", "overlay-server-port", "improve-voice-follow", "shadow-recording", "data-recording"]
     }
   },
   "settings": {
@@ -367,6 +367,7 @@
     },
     "results-transliteration": {
       "title": "RESULTS_TRANSLITERATION",
+      "notes": "RESULTS_TRANSLITERATION_MSG",
       "initialValue": false
     },
     "shortcut-tray": {
@@ -406,6 +407,11 @@
       "dontApplyClass": true,
       "initialValue": true,
       "notes": "VOICE_FOLLOW_ENABLED_MSG"
+    },
+    "autopilot-transliteration": {
+      "title": "AUTOPILOT_TRANSLITERATION",
+      "notes": "AUTOPILOT_TRANSLITERATION_MSG",
+      "initialValue": false
     },
     "shadow-recording": {
       "title": "SHADOW_RECORDING",

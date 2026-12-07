@@ -1528,3 +1528,21 @@ $vf2-yellow-bar: #f2c200;
   overflow: visible;
   overflow-wrap: anywhere;
 }
+// Voice Autopilot's own Transliteration checkbox: under "Listening through" before starting,
+// and in the bottom bar (before the volume label) while running.
+.vf-ap-translit {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vf-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  input {
+    margin: 0;
+    cursor: pointer;
+  }
+}

@@ -962,17 +962,17 @@ const toAkhar = (uni) => (uni ? anvaad.unicode(uni, true) : '');
 // Gurbani in the app's Gurmukhi font.
 const Gurmukhi = ({ text }) => <span className="gurmukhi">{toAkhar(text)}</span>;
 Gurmukhi.propTypes = { text: PropTypes.string };
-// With Settings > "Transliteration in results" on, a pangti from the database gets its
+// With Voice Autopilot's own "Transliteration" option on, a pangti from the database gets its
 // transliteration under it. Never used for the heard words (those are the model's, not Bani).
 const LineTranslit = ({ text }) => {
-  const on = useStoreState((state) => state.userSettings.resultsTransliteration);
+  const on = useStoreState((state) => state.userSettings.autopilotTransliteration);
   if (!on || !text) return null;
   return <span className="vf2-translit">{resultsTranslit(toAkhar(text))}</span>;
 };
 LineTranslit.propTypes = { text: PropTypes.string };
 // The next pangti: unchanged markup when the option is off (the row's ellipsis rules expect it).
 const NextPangti = ({ text }) => {
-  const on = useStoreState((state) => state.userSettings.resultsTransliteration);
+  const on = useStoreState((state) => state.userSettings.autopilotTransliteration);
   if (!on) return <Gurmukhi text={text} />;
   return (
     <span className="vf2-next-text">
@@ -982,6 +982,17 @@ const NextPangti = ({ text }) => {
   );
 };
 NextPangti.propTypes = { text: PropTypes.string };
+// Voice Autopilot's own Transliteration checkbox (same option as Settings > Other Options).
+const TranslitCheck = () => {
+  const on = useStoreState((state) => state.userSettings.autopilotTransliteration);
+  const setOn = useStoreActions((actions) => actions.userSettings.setAutopilotTransliteration);
+  return (
+    <label className="vf-ap-translit" title={i18n.t('VOICE_FOLLOW.TRANSLITERATION_TIP')}>
+      <input type="checkbox" checked={!!on} onChange={(e) => setOn(e.target.checked)} />
+      <span>{i18n.t('VOICE_FOLLOW.TRANSLITERATION')}</span>
+    </label>
+  );
+};
 // A line with the heard words in bold, so a candidate shows why it is there.
 const MarkedLine = ({ line, keys }) => {
   const words = lineWordsOf(line);
@@ -7367,6 +7378,7 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
+          <TranslitCheck />
           <HwCheck />
           <HelpLinks />
           {dlBar}
@@ -7542,6 +7554,7 @@ const VoiceFollow = () => {
               {heardStrip}
             </span>
           </div>
+          <TranslitCheck />
           {volumeLabel}
         </div>
       )}
