@@ -144,11 +144,9 @@
           display:block;
           margin: 4px 0;
         }
-        // Transliteration under a Gurmukhi result: quieter than the pangti, so Gurmukhi reads first.
+        // Transliteration under a Gurmukhi result: the same rust as English results, tighter spacing.
         .eng-verse.results-translit {
-          color: #777;
-          font-size: 0.9em;
-          font-style: italic;
+          color: $rust;
           margin: 1px 0 3px;
         }
         &:hover {
