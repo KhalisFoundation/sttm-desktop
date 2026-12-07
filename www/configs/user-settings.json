@@ -83,12 +83,12 @@
     "app-layout": {
       "title": "APP_SETTINGS",
       "type": "switch",
-      "settings": ["quick-tools", "shortcut-tray", "live-feed", "intelligent-spacebar", "results-transliteration"]
+      "settings": ["quick-tools", "shortcut-tray", "live-feed", "intelligent-spacebar"]
     },
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
-      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "autopilot-transliteration", "network-control-api", "overlay-server-port", "improve-voice-follow", "shadow-recording", "data-recording"]
+      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "overlay-server-port", "shadow-recording", "data-recording"]
     }
   },
   "settings": {

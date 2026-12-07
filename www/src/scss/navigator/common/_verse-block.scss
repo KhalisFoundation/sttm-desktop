@@ -27,10 +27,11 @@
 
       .verse-translit {
         font-family: Verdana, Geneva, Tahoma, sans-serif;
-        font-size: 0.8em;
+        font-size: 0.72em;
+        font-style: italic;
         font-weight: 400;
-        margin-top: 2px;
-        opacity: 0.75;
+        margin-top: 1px;
+        opacity: 0.6;
       }
     }
 
@@ -142,6 +143,13 @@
           color: $rust;
           display:block;
           margin: 4px 0;
+        }
+        // Transliteration under a Gurmukhi result: quieter than the pangti, so Gurmukhi reads first.
+        .eng-verse.results-translit {
+          color: #777;
+          font-size: 0.9em;
+          font-style: italic;
+          margin: 1px 0 3px;
         }
         &:hover {
           background-color: transparent;

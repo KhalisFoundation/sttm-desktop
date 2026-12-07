@@ -982,17 +982,6 @@ const NextPangti = ({ text }) => {
   );
 };
 NextPangti.propTypes = { text: PropTypes.string };
-// Voice Autopilot's own Transliteration checkbox (same option as Settings > Other Options).
-const TranslitCheck = () => {
-  const on = useStoreState((state) => state.userSettings.autopilotTransliteration);
-  const setOn = useStoreActions((actions) => actions.userSettings.setAutopilotTransliteration);
-  return (
-    <label className="vf-ap-translit" title={i18n.t('VOICE_FOLLOW.TRANSLITERATION_TIP')}>
-      <input type="checkbox" checked={!!on} onChange={(e) => setOn(e.target.checked)} />
-      <span>{i18n.t('VOICE_FOLLOW.TRANSLITERATION')}</span>
-    </label>
-  );
-};
 // A line with the heard words in bold, so a candidate shows why it is there.
 const MarkedLine = ({ line, keys }) => {
   const words = lineWordsOf(line);
@@ -7378,7 +7367,6 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
-          <TranslitCheck />
           <HwCheck />
           <HelpLinks />
           {dlBar}
@@ -7554,7 +7542,6 @@ const VoiceFollow = () => {
               {heardStrip}
             </span>
           </div>
-          <TranslitCheck />
           {volumeLabel}
         </div>
       )}

@@ -60,20 +60,6 @@
         }
       }
     }
-    // Transliteration under every search result and in the Shabad list.
-    .results-translit-check {
-      align-items: center;
-      cursor: pointer;
-      display: inline-flex;
-      gap: 4px;
-      margin: 0 0 0 16px;
-      white-space: nowrap;
-
-      input {
-        cursor: pointer;
-        margin: 0;
-      }
-    }
   }
   .search {
     &-type {
@@ -133,6 +119,64 @@
 
     .filters-label {
       margin-right: 5px;
+    }
+
+    // Transliteration switch, on the row right above the results it changes.
+    .results-translit-switch {
+      align-items: center;
+      background: none;
+      border: 0;
+      color: #444;
+      cursor: pointer;
+      display: inline-flex;
+      font-size: 13px;
+      font-style: normal;
+      gap: 7px;
+      padding: 4px 2px;
+      white-space: nowrap;
+
+      .knob {
+        background: #c9c9c9;
+        border-radius: 9px;
+        flex: none;
+        height: 17px;
+        position: relative;
+        transition: background 0.15s;
+        width: 30px;
+
+        &::after {
+          background: #fff;
+          border-radius: 50%;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+          content: '';
+          height: 13px;
+          left: 2px;
+          position: absolute;
+          top: 2px;
+          transition: left 0.15s;
+          width: 13px;
+        }
+      }
+
+      &.on .knob {
+        background: $cadmium-orange;
+
+        &::after {
+          left: 15px;
+        }
+      }
+
+      &:focus-visible {
+        outline: 2px solid $cadmium-orange;
+        outline-offset: 2px;
+      }
+    }
+
+    .filters-sep {
+      background: #d5d5d5;
+      height: 16px;
+      margin: 0 12px;
+      width: 1px;
     }
 
     .filters {

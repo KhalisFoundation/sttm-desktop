@@ -155,7 +155,9 @@ const SearchResults = ({
           <span className="gurmukhi">{highlightKeywords(verse, searchQuery)}</span>
           {/* English searches always show it; Gurmukhi searches when "Transliteration" is on. */}
           {(currentLanguage === 'en' || resultsTransliteration) && (
-            <div className="eng-verse">{resultsTranslit(verse)}</div>
+            <div className={currentLanguage === 'en' ? 'eng-verse' : 'eng-verse results-translit'}>
+              {resultsTranslit(verse)}
+            </div>
           )}
           <div className="search-list-footer">
             {`${writer}${writer && raag ? ', ' : ' '}${raag !== null ? raag : ''}`}
