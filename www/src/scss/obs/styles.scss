@@ -30,7 +30,7 @@ body {
     justify-content: center;
     min-height: 150px;
 
-    .o-gurbani, .o-translation {
+    .o-gurbani, .o-translation, .o-transliteration {
       padding: 0;
     }
   }
@@ -86,6 +86,13 @@ body {
 .o-transliteration,
 .o-teeka {
   display: none;
+}
+
+// Transliteration in the top/bottom layouts: off unless its switch is on; never in the
+// Akhand Paath view (two pangtis, each with its own translation) or when there is none.
+.translit-on:not(.akp-mode) .layout-top-bottom .o-transliteration:not(:empty) {
+  display: inline-block;
+  white-space: pre-wrap;
 }
 
 .layout-top {

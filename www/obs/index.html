@@ -148,7 +148,7 @@
         getElements('.o-translation').setProperty('innerHTML', '');
       }
       document.querySelector('.o-teeka').innerHTML = '';
-      document.querySelector('.o-transliteration').innerHTML = '';
+      getElements('.o-transliteration').setProperty('innerHTML', '');
     };
 
     const applyOverlayPrefs = () => {
@@ -184,13 +184,23 @@
             maxSize: 24,
             multiLine: true,
           }));
+          if (overlayPrefs.showTransliteration) {
+            fitTextInstances.push(...fitty('.layout-top-bottom .o-transliteration', {
+              minSize: 14,
+              maxSize: 24,
+              multiLine: true,
+            }));
+          }
         } else {
           if (fitTextInstances && fitTextInstances.length > 0) {
-            fitTextInstances[0].unsubscribe();
-            fitTextInstances = fitTextInstances[1].unsubscribe();
+            fitTextInstances.forEach((instance) => instance.unsubscribe());
+            fitTextInstances = [];
             document.querySelector('.layout-top-bottom .o-gurbani').style.whiteSpace = 'normal';
-            document.querySelector('.layout-top-bottom .o-translation').style.whiteSpace = 'normal';
-            document.querySelector('.layout-top-bottom .o-translation').style.fontSize = 'inherit';
+            ['.o-translation', '.o-transliteration'].forEach((sel) => {
+              const el = document.querySelector(`.layout-top-bottom ${sel}`);
+              el.style.whiteSpace = 'normal';
+              el.style.fontSize = 'inherit';
+            });
           }
         }
       }
@@ -219,6 +229,8 @@
         document.querySelector('.layout-top-bottom').style.display = 'none';
       }
       document.body.classList.toggle('logo-off', !overlayPrefs.toggleLogo);
+      // Top/bottom layouts: the transliteration line shows only when its switch is on.
+      document.body.classList.toggle('translit-on', !!overlayPrefs.showTransliteration);
 
       if (toggleAnnouncement) {
         if (hasAnnouncement && Object.keys(lastAnnouncement).length) {
@@ -335,6 +347,7 @@
     <div class="layout-top-bottom">
       <div class="content-bar ">
         <div><span class="gurmukhi o-gurbani"> </span></div>
+        <div><span class="o-transliteration"></span></div>
         <div><span class="o-translation"> </span></div>
       </div>
       <div class="logo-wrapper" >
