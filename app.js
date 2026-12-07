@@ -1285,6 +1285,13 @@ function createBroadcastFiles(arg) {
       : liveFeedLocation;
   const gurbaniFile = `${userDataPath}/sttm-Gurbani.txt`;
   const englishFile = `${userDataPath}/sttm-English.txt`;
+  const transliterationFile = `${userDataPath}/sttm-Transliteration.txt`;
+  // In the language chosen in Settings; text is written exactly as the database gives it.
+  const transliterations = arg.Line.Transliteration || {};
+  const transliteration =
+    transliterations[savedSettingsCamelCase().transliterationLanguage] ||
+    transliterations.English ||
+    '';
 
   try {
     if (arg.Line.Gurmukhi) {
@@ -1292,6 +1299,7 @@ function createBroadcastFiles(arg) {
       fs.appendFile(gurbaniFile, '\n', writeFileCallback);
       fs.writeFile(englishFile, arg.Line.English.trim(), writeFileCallback);
       fs.appendFile(englishFile, '\n', writeFileCallback);
+      fs.writeFile(transliterationFile, `${transliteration.trim()}\n`, writeFileCallback);
     }
   } catch (err) {
     // eslint-disable-next-line no-console
