@@ -25,6 +25,7 @@
     // STTM is showing. Options go in the address, e.g.
     //   fullscreen.html?show=gurmukhi,transliteration        what this screen shows
     //   fullscreen.html?translit=Devanagari                   English | Devanagari | Shahmukhi
+    //   fullscreen.html?translation=Spanish                   English | Spanish | Hindi
     //   fullscreen.html?bg=000000&color=ffffff&gurbani=ffd700 colours (hex, no #)
     // show can list: gurmukhi, transliteration, translation, teeka.
     const params = new URLSearchParams(document.location.search);
@@ -35,7 +36,13 @@
       .map((p) => p.trim())
       .filter((p) => PARTS.includes(p));
     const show = asked.length ? asked : ['gurmukhi'];
-    const translitChoice = params.get('translit');
+    // A language named in the address wins for this screen; otherwise the app's setting is used.
+    const pick = (name, options) => {
+      const wanted = (params.get(name) || '').toLowerCase();
+      return options.find((option) => option.toLowerCase() === wanted) || null;
+    };
+    const translitChoice = pick('translit', ['English', 'Devanagari', 'Shahmukhi']);
+    const translationChoice = pick('translation', ['English', 'Spanish', 'Hindi']);
     const hex = (name) => {
       const value = params.get(name);
       return value && /^[0-9a-f]{3,8}$/i.test(value) ? `#${value}` : null;
@@ -83,23 +90,28 @@
 
     socket.on('show-line', (request) => {
       const Line = (request && request.Line) || {};
+      // The app also sends messages with an empty Line (pane bookkeeping); they are not a line.
+      if (!Object.keys(Line).length) return;
       const settings = request.languageSettings || {};
       const translit = Line.Transliteration || {};
       write({
         gurmukhi: Line.Gurmukhi,
         transliteration:
           translit[translitChoice] || translit[settings.transliteration] || translit.English,
-        translation: Line[settings.translation] || Line.English,
+        translation: Line[translationChoice] || Line[settings.translation] || Line.English,
         teeka: Line.Punjabi,
       });
     });
 
     socket.on('show-misc-text', (request) => {
-      const { text, isGurmukhi } = request || {};
+      const { text, isGurmukhi, isAnnouncement } = request || {};
+      // Same rule as the Bani Overlay: only an announcement typed in English uses the text
+      // font; every slide (Mool Mantr, Waheguru, Dhan Guru) is in the Gurbani font.
       // Announcements and slides can carry their own markup, as on the Bani Overlay.
+      const target = part(isAnnouncement && !isGurmukhi ? 'translation' : 'gurmukhi');
       write({});
-      part(isGurmukhi ? 'gurmukhi' : 'translation').innerHTML = text || '';
-      part(isGurmukhi ? 'gurmukhi' : 'translation').hidden = false;
+      target.innerHTML = text || '';
+      target.hidden = false;
       fit();
     });
 
