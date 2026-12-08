@@ -6,12 +6,14 @@ body.fullscreen-page {
 
   .fs-screen {
     align-items: center;
+    box-sizing: border-box;
     display: flex;
-    height: 100%;
+    height: 100vh;
     justify-content: center;
+    overflow: hidden;
     padding: 4vh 4vw;
     text-align: center;
-    width: 100%;
+    width: 100vw;
   }
 
   // Sized by fit() in the page so the text always fits the screen.

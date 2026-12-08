@@ -55,14 +55,16 @@
     // Largest text size (in vh) at which the block fits inside the screen.
     const fit = () => {
       const style = getComputedStyle(screenEl);
-      const maxH = screenEl.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      const maxW = screenEl.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      // Measured from the window, not the element: the element can grow with its own text.
+      const maxH = window.innerHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const maxW = window.innerWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       let low = 1;
       let high = 30;
       for (let i = 0; i < 12; i += 1) {
         const mid = (low + high) / 2;
         block.style.fontSize = `${mid}vh`;
-        if (block.scrollHeight <= maxH && block.scrollWidth <= maxW) low = mid;
+        // scrollWidth/scrollHeight are whole pixels; the screen's inner size can be fractional.
+        if (block.scrollHeight <= maxH + 1 && block.scrollWidth <= maxW + 1) low = mid;
         else high = mid;
       }
       block.style.fontSize = `${low}vh`;
@@ -111,7 +113,8 @@
     });
 
     window.addEventListener('resize', fit);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    // Fonts load when the first line needs them, which changes the text's size: fit again.
+    if (document.fonts) document.fonts.addEventListener('loadingdone', fit);
   </script>
 </body>
 
