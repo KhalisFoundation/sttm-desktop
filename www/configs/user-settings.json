@@ -78,12 +78,17 @@
     "app-settings": {
       "title": "APP_SETTINGS",
       "type": "title",
-      "subcategories": ["app-layout", "other-options"]
+      "subcategories": ["app-layout", "search-options", "other-options"]
     },
     "app-layout": {
       "title": "APP_SETTINGS",
       "type": "switch",
       "settings": ["quick-tools", "shortcut-tray", "live-feed", "intelligent-spacebar"]
+    },
+    "search-options": {
+      "title": "SEARCH_OPTIONS",
+      "type": "switch",
+      "settings": ["results-transliteration"]
     },
     "other-options": {
       "title": "OTHER_OPTIONS",

@@ -211,8 +211,6 @@
   },
   "SEARCH": {
     "ANG": "Ang",
-    "TRANSLITERATION": "Transliteration",
-    "TRANSLITERATION_TIP": "Show transliteration under every result and in the Shabad list",
     "FIRST_LETTER_ANYWHERE": "First Letter (Anywhere)",
     "FIRST_LETTER_START": "First Letter (Start)",
     "FULL_WORDS": "Full Word(s)",
@@ -381,7 +379,8 @@
     "APP_LAYOUT": "App Layout",
     "PRESENTER_VIEW": "Presenter View",
     "QUICK_TOOLS": "Quick Tools",
-    "RESULTS_TRANSLITERATION": "Transliteration in search",
+    "SEARCH_OPTIONS": "Search",
+    "RESULTS_TRANSLITERATION": "Transliteration under search results",
     "RESULTS_TRANSLITERATION_MSG": "Under every search result and each pangti of the Shabad list",
     "AUTOPILOT_TRANSLITERATION": "Transliteration in Voice Autopilot",
     "AUTOPILOT_TRANSLITERATION_MSG": "Under the current, next and possible new pangtis",

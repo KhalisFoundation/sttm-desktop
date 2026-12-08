@@ -52,19 +52,6 @@ const SearchContent = () => {
     setCurrentSearchType,
     setCurrentLanguage,
   } = useStoreActions((state) => state.navigator);
-  // Transliteration under every search result and in the Shabad list. It lives only on this
-  // switch, beside the results it changes; Voice Autopilot has its own option under its gear.
-  const { resultsTransliteration } = useStoreState((state) => state.userSettings);
-  const { setResultsTransliteration } = useStoreActions((state) => state.userSettings);
-  const toggleResultsTranslit = () => {
-    setResultsTransliteration(!resultsTransliteration);
-    analytics.trackEvent({
-      category: 'search',
-      action: 'results-transliteration',
-      label: resultsTransliteration ? 'off' : 'on',
-    });
-  };
-
   // Local State
   const [databaseProgress, setDatabaseProgress] = useState(1);
   const [query, setQuery] = useState('');
@@ -590,18 +577,6 @@ const SearchContent = () => {
           </div>
         )}
         <div className="filters">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={!!resultsTransliteration}
-            className={classNames('results-translit-switch', resultsTransliteration && 'on')}
-            title={i18n.t('SEARCH.TRANSLITERATION_TIP')}
-            onClick={toggleResultsTranslit}
-          >
-            <span className="knob" aria-hidden="true" />
-            {i18n.t('SEARCH.TRANSLITERATION')}
-          </button>
-          <span className="filters-sep" aria-hidden="true" />
           <span className="filters-label">Filter by </span>
           <FilterDropdown
             title="Writer"
