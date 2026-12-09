@@ -1724,12 +1724,12 @@ $vf-caution: #c0392b;
   align-items: center;
   gap: 10px;
   box-sizing: border-box;
-  min-height: 32px;
-  padding: 3px 8px 3px 14px;
+  min-height: 38px;
+  padding: 5px 10px 5px 16px;
   background: $vf-caution;
   color: #fff;
-  font-size: 12.5px;
-  line-height: 1.3;
+  font-size: 13px;
+  line-height: 1.35;
   text-align: left;
   &.is-space {
     background: none;
@@ -1752,8 +1752,8 @@ $vf-caution: #c0392b;
   }
   .vf-mic-strip-how {
     flex: none;
-    padding: 3px 10px;
-    border-radius: 5px;
+    padding: 4px 11px;
+    border-radius: 6px;
     background: #fff;
     color: $vf-caution;
     font-weight: 700;
@@ -1761,10 +1761,10 @@ $vf-caution: #c0392b;
   }
   .vf-mic-strip-x {
     flex: none;
-    padding: 2px 6px;
+    padding: 3px 6px;
     background: none;
     color: #fff;
-    font-size: 14px;
+    font-size: 15px;
     opacity: 0.9;
     &:hover {
       opacity: 1;
