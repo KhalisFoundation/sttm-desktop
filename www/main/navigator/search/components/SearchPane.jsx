@@ -9,6 +9,7 @@ import { classNames } from '../../../common/utils';
 import { setAutopilotSlot } from '../../../addons/voice-follow/components/autopilotSlot';
 import AudioCaptureIcon from '../../../addons/voice-follow/components/AudioCaptureIcon';
 import AutopilotIntro from '../../../addons/voice-follow/components/AutopilotIntro';
+import AutopilotSettingsMenu from '../../../addons/voice-follow/components/AutopilotSettingsMenu';
 
 const { SHADOW_BUILD } = require('../../../addons/voice-follow/shadow/config');
 
@@ -83,6 +84,7 @@ const SearchPane = ({ className }) => {
             {autopilotLive && <span className="search-pane-tab-live" title="Listening" />}
             {!isAutopilot && <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />}
           </a>
+          {isAutopilot && <AutopilotSettingsMenu />}
         </div>
       )}
       {isAutopilot ? (

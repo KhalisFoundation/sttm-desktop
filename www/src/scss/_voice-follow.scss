@@ -6,6 +6,7 @@
 // kept to fades and short slides so nothing jumps.
 // ---------------------------------------------------------------------------
 $vf2-orange: #f39c1d;
+$vf2-chip-on: #ef7d0b; // bright orange for the selected chips
 $vf2-ink: #222;
 $vf2-muted: #6b6b6b;
 $vf2-faint: #9a9a9a;
@@ -1498,5 +1499,213 @@ $vf2-yellow-bar: #f2c200;
   }
   .vf-help-wa {
     color: #1a8a47;
+  }
+}
+
+// Settings > "Transliteration in results": a pangti's transliteration under it, in the body
+// font and a step quieter. Follows its line: one line with an ellipsis, or whole when expanded.
+.vf2-translit {
+  display: block;
+  font-family: $body-font-family;
+  font-size: 0.72em;
+  line-height: 1.3;
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: inherit;
+}
+// English translation under a pangti (database text by verse ID), quieter than the transliteration.
+.vf2-english {
+  display: block;
+  font-family: $body-font-family;
+  font-size: 0.68em;
+  font-style: italic;
+  line-height: 1.3;
+  opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: inherit;
+}
+.vf2-next-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  > .gurmukhi,
+  > .vf2-translit,
+  > .vf2-english {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+.vf2-line.is-expanded + .vf2-next-row .vf2-next-line .vf2-next-text > * {
+  overflow: visible;
+  overflow-wrap: anywhere;
+}
+// Voice Autopilot's own settings: a gear at the right of the Search / Voice Autopilot tabs.
+.vf-menu {
+  position: relative;
+  margin-left: auto;
+  align-self: center;
+  padding-right: 8px;
+}
+.search-pane-tabs .vf-gear {
+  position: relative;
+  box-shadow: none;
+  line-height: 1;
+  min-width: 0;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #666;
+  font-size: 16px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  &:hover,
+  &.vf-gear-open {
+    background: rgba(127, 127, 127, 0.16);
+    color: #333;
+  }
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+  }
+  &.vf-gear-dot::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: $vf2-orange;
+  }
+}
+.vf-menu-pop {
+  position: absolute;
+  top: 36px;
+  right: 6px;
+  z-index: 50;
+  width: 240px;
+  padding: 10px 0 6px;
+  background: #fff;
+  color: #333;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: default;
+}
+.vf-menu-section {
+  padding: 0 14px 6px;
+  font-size: 11px;
+  color: #999;
+}
+.vf-chips {
+  display: flex;
+  gap: 6px;
+  padding: 0 14px;
+}
+.vf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid #d3d3d3;
+  border-radius: 16px;
+  background: #fff;
+  color: #555;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  i {
+    font-size: 10px;
+  }
+  &.vf-chip-on {
+    border-color: $vf2-chip-on;
+    background: $vf2-chip-on;
+    color: #fff;
+  }
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+    outline-offset: 1px;
+  }
+}
+.vf-menu-rule {
+  height: 1px;
+  margin: 10px 0 4px;
+  background: #eee;
+}
+.vf-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 14px;
+  border: 0;
+  background: none;
+  color: #999;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+  i {
+    width: 8px;
+  }
+  &:hover {
+    color: #555;
+  }
+}
+.vf-menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 14px;
+  label {
+    margin: 0;
+    font-weight: 400;
+    cursor: pointer;
+  }
+}
+.vf-sw {
+  flex: none;
+  position: relative;
+  width: 32px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: #c9c9c9;
+  cursor: pointer;
+  transition: background 0.15s;
+  &::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    transition: left 0.15s;
+  }
+  &.vf-sw-on {
+    background: $vf2-orange;
+    &::after {
+      left: 16px;
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+    outline-offset: 2px;
   }
 }

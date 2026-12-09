@@ -7,6 +7,7 @@ import { filterRequiredVerseItems } from '../../../navigator/shabad/utils/filter
 import { loadBani as loadBaniRows } from '../../../navigator/utils/load-bani';
 import { useNewShabad } from '../../../navigator/search/hooks/use-new-shabad';
 import updateMultipane from '../../../navigator/search/utils/update-multipane';
+import resultsTranslit from '../../../common/utils/results-translit';
 import { VoiceWave } from '../../../common/sttm-ui';
 import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
@@ -16,6 +17,7 @@ import HelpLinks from './HelpLinks';
 const anvaad = require('anvaad-js');
 const { ipcRenderer, shell } = require('electron');
 const banidb = require('../../../banidb');
+const aiTranslationDB = require('../../../banidb/pss-db');
 const { slideStrings } = require('../../../common/constants/slidedb');
 // In-process native engine (onnxruntime-node): no Python sidecar, no websocket.
 const engine = require('../engine');
@@ -961,6 +963,77 @@ const toAkhar = (uni) => (uni ? anvaad.unicode(uni, true) : '');
 // Gurbani in the app's Gurmukhi font.
 const Gurmukhi = ({ text }) => <span className="gurmukhi">{toAkhar(text)}</span>;
 Gurmukhi.propTypes = { text: PropTypes.string };
+// With Voice Autopilot's own "Transliteration" option on, a pangti from the database gets its
+// transliteration under it. Never used for the heard words (those are the model's, not Bani).
+const LineTranslit = ({ text }) => {
+  const on = useStoreState((state) => state.userSettings.autopilotTransliteration);
+  if (!on || !text) return null;
+  return <span className="vf2-translit">{resultsTranslit(toAkhar(text))}</span>;
+};
+LineTranslit.propTypes = { text: PropTypes.string };
+// With the "English" option on, a pangti gets its English translation from the database, looked
+// up by verse ID, in the English source chosen for the slides. Read-only; cached per verse.
+const englishCache = new Map();
+const englishOf = (verseId, source) => {
+  const key = `${verseId}:${source}`;
+  if (!englishCache.has(key)) {
+    englishCache.set(
+      key,
+      Promise.resolve()
+        .then(() =>
+          aiTranslationDB.isAiSource(source)
+            ? aiTranslationDB.getTranslation(verseId, source)
+            : banidb
+                .getVerseTranslations(verseId)
+                .then((t) => (t && t.en && (t.en[source] || t.en.bdb)) || ''),
+        )
+        .catch(() => ''),
+    );
+  }
+  return englishCache.get(key);
+};
+const LineEnglish = ({ verseId }) => {
+  const on = useStoreState((state) => state.userSettings.autopilotEnglish);
+  const source = useStoreState((state) => state.userSettings.translationEnglishSource) || 'bdb';
+  const [text, setText] = useState('');
+  useEffect(() => {
+    let live = true;
+    setText('');
+    if (on && verseId != null) englishOf(verseId, source).then((t) => live && setText(t || ''));
+    return () => {
+      live = false;
+    };
+  }, [on, verseId, source]);
+  if (!on || !text) return null;
+  return (
+    <span className="vf2-english" lang="en">
+      {text}
+    </span>
+  );
+};
+LineEnglish.propTypes = { verseId: PropTypes.number };
+// A pangti's extras under it: transliteration and/or English, each only when its option is on.
+const LineExtras = ({ text, verseId }) => (
+  <>
+    <LineTranslit text={text} />
+    <LineEnglish verseId={verseId} />
+  </>
+);
+LineExtras.propTypes = { text: PropTypes.string, verseId: PropTypes.number };
+// The next pangti: unchanged markup when both options are off (the row's ellipsis rules expect it).
+const NextPangti = ({ text, verseId }) => {
+  const { autopilotTransliteration, autopilotEnglish } = useStoreState(
+    (state) => state.userSettings,
+  );
+  if (!autopilotTransliteration && !autopilotEnglish) return <Gurmukhi text={text} />;
+  return (
+    <span className="vf2-next-text">
+      <Gurmukhi text={text} />
+      <LineExtras text={text} verseId={verseId} />
+    </span>
+  );
+};
+NextPangti.propTypes = { text: PropTypes.string, verseId: PropTypes.number };
 // A line with the heard words in bold, so a candidate shows why it is there.
 const MarkedLine = ({ line, keys }) => {
   const words = lineWordsOf(line);
@@ -7094,11 +7167,22 @@ const VoiceFollow = () => {
   }
   // The next pangti: from the follower's position, else the line after the one on screen.
   let nextLine = null;
+  let nextVerseId = null;
   let atEnd = false;
+  // Verse IDs of the live and next pangtis (the profile keeps one per display line), so the
+  // English translation is looked up by ID.
+  const profVerses = (curProfileRef.current && curProfileRef.current.verses) || null;
+  const verseIdAt = (i) => (profVerses && i >= 0 && profVerses[i] ? profVerses[i].verseId : null);
+  let liveIdx = posIsCurrent ? pos.lineIndex : -1;
+  if (liveIdx < 0 && liveLine && profLines) liveIdx = profLines.findIndex((l) => l === liveLine);
+  const liveVerseId = verseIdAt(liveIdx);
   if (showNext && currentView && profLines) {
     let at = posIsCurrent ? pos.lineIndex : -1;
     if (at < 0 && liveLine) at = profLines.findIndex((l) => l === liveLine);
-    if (at >= 0 && at + 1 < profLines.length) nextLine = profLines[at + 1] || null;
+    if (at >= 0 && at + 1 < profLines.length) {
+      nextLine = profLines[at + 1] || null;
+      nextVerseId = verseIdAt(at + 1);
+    }
     // On the last pangti there is no next one: the row says so instead of standing empty.
     else if (at >= 0 && at + 1 >= profLines.length) atEnd = true;
   }
@@ -7384,6 +7468,7 @@ const VoiceFollow = () => {
                 }}
               >
                 {liveLine ? <Gurmukhi text={liveLine} /> : i18n.t('VOICE_FOLLOW.LISTENING')}
+                {liveLine && <LineExtras text={liveLine} verseId={liveVerseId} />}
               </div>
               {/* The next pangti (marked by a thin grey bar) and Stop share one row, so Stop
                   sits near the top of the panel without adding a line. */}
@@ -7391,7 +7476,7 @@ const VoiceFollow = () => {
                 {nextLine && (
                   <div className="vf2-next-line" title={i18n.t('VOICE_FOLLOW.NEXT')}>
                     <span className="vf2-next-mark" aria-hidden="true" />
-                    <Gurmukhi text={nextLine} />
+                    <NextPangti text={nextLine} verseId={nextVerseId} />
                   </div>
                 )}
                 {/* On the last pangti there is no next one: a quiet "End of Shabad" (or
@@ -7434,6 +7519,7 @@ const VoiceFollow = () => {
                 </div>
                 <div className="vf2-cand-line">
                   <MarkedLine line={leadLine} keys={heardKeys} />
+                  <LineExtras text={leadLine} verseId={liveLead && liveLead.verseId} />
                 </div>
                 <LiveBar value={leadPct} />
               </section>
@@ -7474,6 +7560,7 @@ const VoiceFollow = () => {
                 <div className={`vf2-shabad-row${c.fading ? ' is-fading' : ''}`} key={c.shabadId}>
                   <span className="vf2-cand-line">
                     <MarkedLine line={c.line} keys={heardKeys} />
+                    <LineExtras text={c.line} verseId={c.verseId} />
                   </span>
                   <LiveBar value={c.pct} />
                   <LivePct value={c.pct} />

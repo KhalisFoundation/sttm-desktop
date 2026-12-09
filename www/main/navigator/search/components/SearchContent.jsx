@@ -52,7 +52,6 @@ const SearchContent = () => {
     setCurrentSearchType,
     setCurrentLanguage,
   } = useStoreActions((state) => state.navigator);
-
   // Local State
   const [databaseProgress, setDatabaseProgress] = useState(1);
   const [query, setQuery] = useState('');

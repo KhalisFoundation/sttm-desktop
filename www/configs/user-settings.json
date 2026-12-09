@@ -78,17 +78,22 @@
     "app-settings": {
       "title": "APP_SETTINGS",
       "type": "title",
-      "subcategories": ["app-layout", "other-options"]
+      "subcategories": ["app-layout", "search-options", "other-options"]
     },
     "app-layout": {
       "title": "APP_SETTINGS",
       "type": "switch",
       "settings": ["quick-tools", "shortcut-tray", "live-feed", "intelligent-spacebar"]
     },
+    "search-options": {
+      "title": "SEARCH_OPTIONS",
+      "type": "switch",
+      "settings": ["results-transliteration"]
+    },
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
-      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "network-control-api", "overlay-server-port", "improve-voice-follow", "shadow-recording", "data-recording"]
+      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "overlay-server-port", "shadow-recording", "data-recording"]
     }
   },
   "settings": {
@@ -365,6 +370,11 @@
       "title": "QUICK_TOOLS",
       "initialValue": true
     },
+    "results-transliteration": {
+      "title": "RESULTS_TRANSLITERATION",
+      "notes": "RESULTS_TRANSLITERATION_MSG",
+      "initialValue": false
+    },
     "shortcut-tray": {
       "title": "SHORTCUT_TRAY",
       "initialValue": true
@@ -402,6 +412,15 @@
       "dontApplyClass": true,
       "initialValue": true,
       "notes": "VOICE_FOLLOW_ENABLED_MSG"
+    },
+    "autopilot-transliteration": {
+      "title": "AUTOPILOT_TRANSLITERATION",
+      "notes": "AUTOPILOT_TRANSLITERATION_MSG",
+      "initialValue": false
+    },
+    "autopilot-english": {
+      "title": "AUTOPILOT_ENGLISH",
+      "initialValue": false
     },
     "shadow-recording": {
       "title": "SHADOW_RECORDING",

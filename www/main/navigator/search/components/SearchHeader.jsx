@@ -29,7 +29,6 @@ function SearchHeader() {
 
   const { currentLanguage, currentSearchType } = useStoreState((state) => state.navigator);
   const { setCurrentSearchType, setCurrentLanguage } = useStoreActions((state) => state.navigator);
-
   const handleLanguageChange = (event) => {
     if (event.target.value === 'en' && currentSearchType !== 3) {
       setCurrentSearchType(3);
