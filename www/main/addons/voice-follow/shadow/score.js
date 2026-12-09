@@ -171,8 +171,19 @@ function perSecond(evs, length, merge) {
     while (j < sorted.length && (sorted[j].t || 0) <= s + 0.999) {
       const { t, ...e } = sorted[j];
       if (merge) {
+        // system.jsonl holds partial updates; rebuild the label with bus.system()'s own rules.
+        // A Shabad replaces a Bani and a Bani replaces a Shabad: without this, a Shabad opened
+        // after a Bani kept the old `bani` and was scored as that Bani for the rest of the
+        // session (agree only where a line matched, "wrong" everywhere else).
         cur = { ...cur, ...e };
-        if (e.shabadId != null) cur.slide = null;
+        if (e.shabadId != null) {
+          cur.slide = null;
+          cur.bani = null;
+        }
+        if (e.bani != null) {
+          cur.slide = null;
+          cur.shabadId = null;
+        }
       } else cur = e;
       j += 1;
     }
