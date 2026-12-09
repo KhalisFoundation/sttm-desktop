@@ -429,6 +429,14 @@ ul {
     width: 100vw;
     display: flex;
     justify-content: space-evenly;
+
+    // A flex item is never narrower than its longest unbreakable line by default, so a long
+    // Voice Autopilot line or Shabad label widened the search pane and squeezed the slide
+    // preview beside it, back and forth as the text changed. Let the pane keep its share;
+    // its text truncates with an ellipsis instead.
+    > .search-pane {
+      min-width: 0;
+    }
   }
 
   .multipane-grid {
