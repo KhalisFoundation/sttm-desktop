@@ -1731,7 +1731,12 @@ $vf-caution: #c0392b;
   font-size: 13px;
   line-height: 1.35;
   text-align: left;
+  // Stays in view if a short window makes the start screen scroll.
+  position: sticky;
+  top: -16px;
+  z-index: 1;
   &.is-space {
+    position: static;
     background: none;
   }
   ~ .vf-ap-start {
@@ -1769,6 +1774,17 @@ $vf-caution: #c0392b;
     &:hover {
       opacity: 1;
     }
+  }
+}
+// For 20 s after Stop the thumbs row is added to the start screen. The two place-holders give their
+// room to it, so the screen does not grow past the panel and scroll.
+.vf-autopilot:has(.vf-rate) {
+  .vf-mic-strip.is-space,
+  .vf-mic-note.is-space {
+    display: none;
+  }
+  .vf-ap-start {
+    gap: 13px;
   }
 }
 .vf-mic-note {
