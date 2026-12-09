@@ -30,6 +30,16 @@ const openGuideWindow = (url) => {
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
 // Cropped from page 4 of www/assets/docs/voice-autopilot-guide.pdf: crop it again when the guide changes.
 const SETUP_IMAGE = 'assets/img/voice-autopilot-sound-setup.png';
+// The picture is loaded and decoded ahead of the first click and kept, so the panel never opens
+// with an empty space where the picture belongs.
+let setupImage = null;
+const keepSetupImage = () => {
+  if (setupImage) return;
+  setupImage = new Image();
+  setupImage.src = SETUP_IMAGE;
+  if (setupImage.decode) setupImage.decode().catch(() => {});
+};
+
 const TITLE = {
   laptop: 'MIC_ADVICE_LAPTOP',
   webcam: 'MIC_ADVICE_WEBCAM',
@@ -62,7 +72,7 @@ const SoundSetupPanel = ({ onClose, onChoose }) => {
         </button>
         <h2 id="vf-sound-title">{t('MIC_ADVICE_PANEL_TITLE')}</h2>
         <p>{t('MIC_ADVICE_PANEL_DESC')}</p>
-        <img src={SETUP_IMAGE} alt={t('MIC_ADVICE_PANEL_IMAGE')} />
+        <img src={SETUP_IMAGE} alt={t('MIC_ADVICE_PANEL_IMAGE')} decoding="sync" loading="eager" />
         <div className="vf-sound-links">
           <button
             type="button"
@@ -112,7 +122,7 @@ const MicAdvice = ({ label, where }) => {
   const shown = advice === where;
   // Load the picture as soon as the reminder shows, so the panel opens complete on the first click.
   useEffect(() => {
-    if (shown) new Image().src = SETUP_IMAGE;
+    if (shown) keepSetupImage();
   }, [shown]);
 
   const panel = open && (
