@@ -95,7 +95,8 @@ const MicAdvice = ({ label, where }) => {
   const [open, setOpen] = useState(false);
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
   const kind = micKind(label);
-  const shown = !!shell && adviceFor(kind, label) === where;
+  const advice = shell ? adviceFor(kind, label) : 'none';
+  const shown = advice === where;
   // Load the picture as soon as the reminder shows, so the panel opens complete on the first click.
   useEffect(() => {
     if (shown) new Image().src = SETUP_IMAGE;
@@ -113,7 +114,19 @@ const MicAdvice = ({ label, where }) => {
   const show = () => setOpen(true);
 
   // An open panel stays open while the list of microphones refreshes underneath it.
-  if (!shown) return panel || null;
+  if (advice === 'none') return panel || null;
+  // The strip and the note hold each other's place, so closing the strip moves nothing on the screen.
+  if (!shown) {
+    return where === 'note' ? (
+      <div className="vf-mic-note is-space" aria-hidden="true">
+        {t(TITLE[kind])}
+      </div>
+    ) : (
+      <div className="vf-mic-strip is-space" aria-hidden="true">
+        {panel}
+      </div>
+    );
+  }
   if (where === 'note') {
     return (
       <div className="vf-mic-note">
