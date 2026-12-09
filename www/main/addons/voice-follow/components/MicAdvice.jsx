@@ -1,0 +1,151 @@
+// The microphone reminder in the Voice Autopilot start screen (rules: micReminder.js).
+//   where="strip": the red strip across the top of the panel
+//   where="note" : one quiet line under the microphone picker, after the strip was closed
+// Both open the sound setup panel: the "Which one are you?" part of the Sound Guide (what to plug
+// in and what to buy), with the three answers that close the strip. The strip's X opens the panel
+// too, so nobody closes the reminder without having seen how to connect.
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import PropTypes from 'prop-types';
+import { i18n } from '../../../common/i18n';
+import { micKind } from '../../../common/mic-check';
+
+const { shell } = require('electron');
+const { adviceFor, choose, subscribe } = require('./micReminder');
+const { WHATSAPP_URL, openGuide } = require('./guideLinks');
+
+const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
+// Cropped from page 4 of www/assets/docs/voice-autopilot-guide.pdf: crop it again when the guide changes.
+const SETUP_IMAGE = 'assets/img/voice-autopilot-sound-setup.png';
+const TITLE = {
+  laptop: 'MIC_ADVICE_LAPTOP',
+  webcam: 'MIC_ADVICE_WEBCAM',
+  phone: 'MIC_ADVICE_PHONE',
+  bluetooth: 'MIC_ADVICE_BLUETOOTH',
+};
+
+const SoundSetupPanel = ({ onClose, onChoose }) => {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="vf-sound-panel" role="presentation" onClick={onClose}>
+      <div
+        className="vf-sound-card"
+        role="dialog"
+        aria-labelledby="vf-sound-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          className="vf-sound-close"
+          onClick={onClose}
+          aria-label={t('MIC_ADVICE_CLOSE')}
+          title={t('MIC_ADVICE_CLOSE')}
+        >
+          <i className="fa fa-times" aria-hidden="true" />
+        </button>
+        <h2 id="vf-sound-title">{t('MIC_ADVICE_PANEL_TITLE')}</h2>
+        <p>{t('MIC_ADVICE_PANEL_DESC')}</p>
+        <img src={SETUP_IMAGE} alt={t('MIC_ADVICE_PANEL_IMAGE')} />
+        <div className="vf-sound-links">
+          <button
+            type="button"
+            className="vf-hw-link vf-help-guide"
+            onClick={() => openGuide(shell, __dirname)}
+          >
+            <i className="fa fa-book" aria-hidden="true" /> {t('MIC_ADVICE_FULL_GUIDE')}
+          </button>
+          {' · '}
+          <button
+            type="button"
+            className="vf-hw-link vf-help-wa"
+            onClick={() => shell.openExternal(WHATSAPP_URL)}
+          >
+            <i className="fa fa-whatsapp" aria-hidden="true" /> {t('MIC_ADVICE_ASK')}
+          </button>
+        </div>
+        <div className="vf-sound-choices">
+          <span>{t('MIC_ADVICE_NOT_NOW')}</span>
+          <button type="button" onClick={() => onChoose('later')}>
+            {t('MIC_ADVICE_LATER')}
+          </button>
+          <button type="button" onClick={() => onChoose('cant')}>
+            {t('MIC_ADVICE_CANT')}
+          </button>
+          <button type="button" onClick={() => onChoose('mixer')}>
+            {t('MIC_ADVICE_IS_MIXER')}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
+SoundSetupPanel.propTypes = {
+  onClose: PropTypes.func.isRequired,
+  onChoose: PropTypes.func.isRequired,
+};
+
+const MicAdvice = ({ label, where }) => {
+  const [, redraw] = useState(0);
+  const [open, setOpen] = useState(false);
+  useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
+  const kind = micKind(label);
+  if (!shell || adviceFor(kind, label) !== where) return null;
+
+  const panel = open && (
+    <SoundSetupPanel
+      onClose={() => setOpen(false)}
+      onChoose={(choice) => {
+        setOpen(false);
+        choose(label, choice);
+      }}
+    />
+  );
+  const show = () => setOpen(true);
+
+  if (where === 'note') {
+    return (
+      <div className="vf-mic-note">
+        <i className="fa fa-exclamation-triangle" aria-hidden="true" /> {t(TITLE[kind])}
+        {' · '}
+        <button type="button" onClick={show}>
+          {t('MIC_ADVICE_HOW')}
+        </button>
+        {panel}
+      </div>
+    );
+  }
+  return (
+    <div className="vf-mic-strip" role="alert">
+      <i className="fa fa-exclamation-triangle" aria-hidden="true" />
+      <span className="vf-mic-strip-text">
+        <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}
+      </span>
+      <button type="button" className="vf-mic-strip-how" onClick={show}>
+        {t('MIC_ADVICE_HOW')}
+      </button>
+      <button
+        type="button"
+        className="vf-mic-strip-x"
+        onClick={show}
+        aria-label={t('MIC_ADVICE_HIDE')}
+        title={t('MIC_ADVICE_HIDE')}
+      >
+        <i className="fa fa-times" aria-hidden="true" />
+      </button>
+      {panel}
+    </div>
+  );
+};
+
+MicAdvice.propTypes = {
+  label: PropTypes.string,
+  where: PropTypes.oneOf(['strip', 'note']).isRequired,
+};
+
+export default MicAdvice;

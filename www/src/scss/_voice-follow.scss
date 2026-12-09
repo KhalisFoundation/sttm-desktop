@@ -1709,3 +1709,155 @@ $vf2-yellow-bar: #f2c200;
     outline-offset: 2px;
   }
 }
+
+// Microphone reminder (MicAdvice.jsx): a red strip across the top of the start screen while the
+// computer's own microphone is chosen, a quiet line under the picker once it is closed, and the
+// sound setup panel both open.
+$vf-caution: #c0392b;
+.vf-mic-strip {
+  // Out to the panel's edges (its padding is 16px 20px), pinned to the top; the start screen
+  // stays centred in the space below.
+  flex: none;
+  align-self: stretch;
+  margin: -16px -20px auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px 7px 16px;
+  background: $vf-caution;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  ~ .vf-ap-start {
+    margin-top: 16px;
+    margin-bottom: auto;
+  }
+  .vf-mic-strip-text {
+    flex: 1;
+    min-width: 0;
+    b {
+      margin-right: 6px;
+    }
+  }
+  button {
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+  }
+  .vf-mic-strip-how {
+    flex: none;
+    padding: 5px 11px;
+    border-radius: 6px;
+    background: #fff;
+    color: $vf-caution;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .vf-mic-strip-x {
+    flex: none;
+    padding: 4px 6px;
+    background: none;
+    color: #fff;
+    font-size: 16px;
+    opacity: 0.9;
+    &:hover {
+      opacity: 1;
+    }
+  }
+}
+.vf-mic-note {
+  margin-top: -8px;
+  color: $vf-caution;
+  font-size: 12.5px;
+  font-weight: 600;
+  button {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
+.vf-sound-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.vf-sound-card {
+  position: relative;
+  width: 640px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 22px 24px 18px;
+  border-radius: 10px;
+  background: #fff;
+  color: #222;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  text-align: left;
+  h2 {
+    margin: 0 28px 6px 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  p {
+    margin: 0 0 12px;
+    color: #6b6b6b;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .vf-sound-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    border: 0;
+    padding: 4px 8px;
+    background: none;
+    color: #6b6b6b;
+    font-size: 17px;
+    cursor: pointer;
+  }
+  .vf-sound-links {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 13px;
+  }
+  .vf-sound-choices {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+    font-size: 13px;
+    span {
+      color: #6b6b6b;
+      margin-right: 2px;
+    }
+    button {
+      padding: 6px 12px;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+      border-radius: 6px;
+      background: #fff;
+      color: #222;
+      font: inherit;
+      cursor: pointer;
+      &:hover {
+        background: rgba(127, 127, 127, 0.12);
+      }
+    }
+  }
+}
