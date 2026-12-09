@@ -108,6 +108,8 @@ const BaniController = ({ onScreenClose, className }) => {
       if (newCode) {
         const newAdminPin = Math.floor(1000 + Math.random() * 8999);
 
+        // Clear an error left by an earlier attempt.
+        setCodeLabel('');
         setCode(newCode);
         setAdminPin(newAdminPin);
 
@@ -169,7 +171,7 @@ const BaniController = ({ onScreenClose, className }) => {
 
   useEffect(() => {
     if (isListeners && adminPin) {
-      if (window.socket !== undefined) {
+      if (window.socket) {
         window.socket.on('data', (data) => {
           setSocketData(data);
         });
