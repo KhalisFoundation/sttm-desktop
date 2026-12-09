@@ -1792,7 +1792,7 @@ $vf-caution: #c0392b;
 }
 .vf-sound-card {
   position: relative;
-  width: 640px;
+  width: 700px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -1817,6 +1817,7 @@ $vf-caution: #c0392b;
     display: block;
     width: 100%;
     height: auto;
+    aspect-ratio: 1100 / 842;
   }
   .vf-sound-close {
     position: absolute;
@@ -1836,9 +1837,10 @@ $vf-caution: #c0392b;
   }
   .vf-sound-choices {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 8px;
+    white-space: nowrap;
     margin-top: 14px;
     padding-top: 12px;
     border-top: 1px solid rgba(0, 0, 0, 0.1);

@@ -95,7 +95,11 @@ const MicAdvice = ({ label, where }) => {
   const [open, setOpen] = useState(false);
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
   const kind = micKind(label);
-  if (!shell || adviceFor(kind, label) !== where) return null;
+  const shown = !!shell && adviceFor(kind, label) === where;
+  // Load the picture as soon as the reminder shows, so the panel opens complete on the first click.
+  useEffect(() => {
+    if (shown) new Image().src = SETUP_IMAGE;
+  }, [shown]);
 
   const panel = open && (
     <SoundSetupPanel
@@ -108,6 +112,8 @@ const MicAdvice = ({ label, where }) => {
   );
   const show = () => setOpen(true);
 
+  // An open panel stays open while the list of microphones refreshes underneath it.
+  if (!shown) return panel || null;
   if (where === 'note') {
     return (
       <div className="vf-mic-note">
