@@ -64,6 +64,10 @@ const keepSetupImage = () => {
   if (setupImage.decode) setupImage.decode().catch(() => {});
 };
 
+// Height of the strip as last drawn (it is taller when its text wraps): the band that keeps its
+// place after it is closed takes the same height, so nothing moves.
+let stripHeight = 0;
+
 const TITLE = {
   laptop: 'MIC_ADVICE_LAPTOP',
   webcam: 'MIC_ADVICE_WEBCAM',
@@ -76,13 +80,32 @@ const SoundSetupPanel = ({ onClose, onChoose }) => {
   useEffect(() => {
     // The panel takes the keyboard: Esc closes it, and no other key reaches the slides behind it.
     const onKey = (e) => {
-      if (!cardRef.current) return;
+      const card = cardRef.current;
+      if (!card) return;
       e.stopPropagation();
+      // Tab stays inside the panel; a key aimed at anything behind it does nothing.
+      if (e.key === 'Tab') {
+        const items = [...card.querySelectorAll('button')];
+        const at = items.indexOf(document.activeElement);
+        const next = e.shiftKey ? at - 1 : at + 1;
+        e.preventDefault();
+        items[(next + items.length) % items.length].focus();
+        return;
+      }
+      if (!card.contains(document.activeElement)) {
+        e.preventDefault();
+        card.focus();
+      }
       if (e.key === 'Escape') onClose();
     };
+    const opener = document.activeElement;
     document.addEventListener('keydown', onKey, true);
     if (cardRef.current) cardRef.current.focus();
-    return () => document.removeEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      // back to the button that opened the panel, if it is still on the screen
+      if (opener && opener.isConnected && opener.focus) opener.focus();
+    };
   }, [onClose]);
   return createPortal(
     <div className="vf-sound-panel" role="presentation" onClick={onClose}>
@@ -179,7 +202,11 @@ const MicAdvice = ({ label, where }) => {
   // picker, so the start screen keeps its place and only the lines under the note move down.
   if (!shown) {
     return where === 'note' ? null : (
-      <div className="vf-mic-strip is-space" aria-hidden="true">
+      <div
+        className="vf-mic-strip is-space"
+        aria-hidden="true"
+        style={stripHeight ? { minHeight: stripHeight } : undefined}
+      >
         {panel}
       </div>
     );
@@ -197,7 +224,13 @@ const MicAdvice = ({ label, where }) => {
     );
   }
   return (
-    <div className="vf-mic-strip" role="alert">
+    <div
+      className="vf-mic-strip"
+      role="alert"
+      ref={(el) => {
+        if (el) stripHeight = el.offsetHeight;
+      }}
+    >
       <i className="fa fa-exclamation-triangle" aria-hidden="true" />
       <span className="vf-mic-strip-text">
         <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}

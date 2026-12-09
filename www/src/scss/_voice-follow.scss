@@ -1870,6 +1870,7 @@ $vf-mic-space: 38px;
     .vf-hw-link {
       font-size: 13px;
       font-weight: 600;
+      text-decoration: none;
     }
     .vf-help-guide {
       color: #b5651d;
@@ -1878,7 +1879,7 @@ $vf-mic-space: 38px;
       color: #1a8a47;
     }
   }
-  .vf-sound-card:focus {
+  &:focus {
     outline: none;
   }
   .vf-sound-choices {
