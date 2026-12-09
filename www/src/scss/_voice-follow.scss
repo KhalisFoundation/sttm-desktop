@@ -1714,6 +1714,7 @@ $vf2-yellow-bar: #f2c200;
 // computer's own microphone is chosen, a quiet line under the picker once it is closed, and the
 // sound setup panel both open.
 $vf-caution: #c0392b;
+$vf-mic-space: 38px + 40px;
 .vf-mic-strip {
   // Out to the panel's edges (its padding is 16px 20px), pinned to the top; the start screen
   // stays centred in the space below.
@@ -1738,6 +1739,10 @@ $vf-caution: #c0392b;
   &.is-space {
     position: static;
     background: none;
+    // the strip (38px) plus what the note adds under the picker (its line and one gap); it gives
+    // way first when the panel is short, so the start screen never scrolls because of it
+    flex: 0 1 $vf-mic-space;
+    min-height: 0;
   }
   ~ .vf-ap-start {
     margin-top: 16px;
@@ -1779,8 +1784,7 @@ $vf-caution: #c0392b;
 // For 20 s after Stop the thumbs row is added to the start screen. The two place-holders give their
 // room to it, so the screen does not grow past the panel and scroll.
 .vf-autopilot:has(.vf-rate) {
-  .vf-mic-strip.is-space,
-  .vf-mic-note.is-space {
+  .vf-mic-strip.is-space {
     display: none;
   }
   .vf-ap-start {
@@ -1794,9 +1798,6 @@ $vf-caution: #c0392b;
   color: $vf-caution;
   font-size: 12.5px;
   font-weight: 600;
-  &.is-space {
-    visibility: hidden;
-  }
   button {
     border: 0;
     padding: 0;

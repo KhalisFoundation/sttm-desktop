@@ -138,13 +138,11 @@ const MicAdvice = ({ label, where }) => {
 
   // An open panel stays open while the list of microphones refreshes underneath it.
   if (advice === 'none') return panel || null;
-  // The strip and the note hold each other's place, so closing the strip moves nothing on the screen.
+  // While the strip shows there is no note (and no empty line for it). After the strip is closed,
+  // an empty band keeps the strip's place at the top and is as much taller as the note below the
+  // picker, so the start screen keeps its place and only the lines under the note move down.
   if (!shown) {
-    return where === 'note' ? (
-      <div className="vf-mic-note is-space" aria-hidden="true">
-        {t(TITLE[kind])}
-      </div>
-    ) : (
+    return where === 'note' ? null : (
       <div className="vf-mic-strip is-space" aria-hidden="true">
         {panel}
       </div>
