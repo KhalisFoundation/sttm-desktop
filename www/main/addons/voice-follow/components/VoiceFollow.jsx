@@ -27,6 +27,7 @@ const sessionLog = require('../engine/session-log');
 const { createBoard, mergeTranscript, switchProgress } = require('./liveBoard');
 const { createShelf } = require('./candidateShelf');
 const { installDemoAudio } = require('./devAudio');
+const recordingSource = require('./recordingSource');
 const { vfAnalytics, createRunStats } = require('./vfAnalytics');
 
 installDemoAudio(); // developer demos only (VF_DEMO_WAV); a no-op otherwise
@@ -2901,6 +2902,11 @@ const VoiceFollow = () => {
   // still tells which real device is the system default.
   const [mics, setMics] = useState({ list: [], defaultGroup: null });
   const [micId, setMicId] = useState(readMicPref);
+  // "Open a recording": the name of the file Autopilot is listening to ('' = the microphone).
+  const [recordingName, setRecordingName] = useState('');
+  const [recordingNote, setRecordingNote] = useState(''); // why the last file did not play
+  const recordingInputRef = useRef(null);
+  const recordingEndRef = useRef(() => {});
   const micIdRef = useRef(micId);
   micIdRef.current = micId;
   // The system has blocked the microphone: the start screen asks for access instead.
@@ -3075,15 +3081,19 @@ const VoiceFollow = () => {
     const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false };
     const wanted = micIdRef.current;
     let stream;
+    const fromRecording = recordingSource.active();
     try {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
-        });
+        // "Open a recording": the picked file is what Autopilot hears, not the microphone.
+        stream = fromRecording
+          ? await recordingSource.stream()
+          : await navigator.mediaDevices.getUserMedia({
+              audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
+            });
       } catch (e) {
         // The chosen microphone was unplugged: listen through the system default instead.
         const gone = e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
-        if (!wanted || !gone || session !== sessionRef.current) throw e;
+        if (fromRecording || !wanted || !gone || session !== sessionRef.current) throw e;
         stream = await navigator.mediaDevices.getUserMedia({ audio });
       }
     } catch (e) {
@@ -3101,7 +3111,9 @@ const VoiceFollow = () => {
     rankedViewRef.current = 0;
     setRankedView([]);
     setCurrentView(null);
-    const device = stream.getAudioTracks?.()[0]?.label || 'Microphone';
+    const device = fromRecording
+      ? recordingSource.name()
+      : stream.getAudioTracks?.()[0]?.label || 'Microphone';
     setAudioView({ seconds: 0, level: 0, rms: 0, peak: 0, device });
     volumeRef.current = { hist: [], state: 'good' };
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -6614,8 +6626,17 @@ const VoiceFollow = () => {
     } catch (e) {
       if (session !== sessionRef.current) return;
       setStatus('error');
-      setDetail(e?.message || 'audio setup failed');
-      vfError(isMicBlocked(e) ? 'mic_blocked' : 'mic_failed');
+      if (recordingSource.active()) {
+        // The picked file could not be played: say so, and go back to the microphone.
+        setDetail(i18n.t('VOICE_FOLLOW.RECORDING_UNPLAYABLE'));
+        setRecordingNote(i18n.t('VOICE_FOLLOW.RECORDING_UNPLAYABLE'));
+        vfError('recording_failed');
+        recordingSource.close();
+        setRecordingName('');
+      } else {
+        setDetail(e?.message || 'audio setup failed');
+        vfError(isMicBlocked(e) ? 'mic_blocked' : 'mic_failed');
+      }
       autopilotRef.current = false;
       recognizingRef.current = false;
       cleanup();
@@ -6720,6 +6741,11 @@ const VoiceFollow = () => {
       if (visibleRef.current) {
         st.running = false;
         return;
+      }
+      // A recording is only ever heard by a run the sevadaar started from the panel.
+      if (recordingSource.active()) {
+        recordingSource.close();
+        setRecordingName('');
       }
       // CPU load over the last 30 s (the check itself runs every 5 s so a session that
       // just started is followed quickly).
@@ -7013,6 +7039,8 @@ const VoiceFollow = () => {
     vfPressesRef.current += 1;
     vfRunEnd('user');
     stop();
+    recordingSource.close();
+    setRecordingName('');
     visibleRef.current = false;
     isMiscSlideRef.current = false; // the hidden run's own slides start from none
     shadowStateRef.current.up = null; // so the hidden run's vf_up is logged again
@@ -7036,6 +7064,8 @@ const VoiceFollow = () => {
       vfPressesRef.current += 1;
       vfRunEnd('user');
       stop();
+      recordingSource.close();
+      setRecordingName('');
     };
   else if (autopilot)
     onMainClick = () => {
@@ -7044,6 +7074,38 @@ const VoiceFollow = () => {
       startAutopilot();
     };
   else if (autoDetect) onMainClick = startDetect;
+
+  // "Open a recording": Autopilot follows a file from this computer, played aloud at normal
+  // speed, in place of the microphone. It ends like Stop when the recording finishes.
+  recordingEndRef.current = () => {
+    if (!recordingSource.active()) return;
+    if (SHADOW_BUILD) release();
+    else {
+      vfRunEnd('user');
+      stop();
+      recordingSource.close();
+      setRecordingName('');
+    }
+  };
+  const openRecording = (file) => {
+    if (!file) return;
+    if (!recordingSource.playable(file.name)) {
+      setRecordingNote(i18n.t('VOICE_FOLLOW.RECORDING_UNPLAYABLE'));
+      return;
+    }
+    setRecordingNote('');
+    // End any run on the microphone first (a hidden one included), then start on the file.
+    stop();
+    recordingSource.arm(file, () => recordingEndRef.current());
+    setRecordingName(file.name);
+    vfPressesRef.current += 1;
+    if (SHADOW_BUILD) takeOver();
+    else {
+      vfRunBegin('cold');
+      startAutopilot();
+    }
+  };
+  useEffect(() => () => recordingSource.close(), []);
 
   const currentLabel = isMiscSlide ? 'Slide held' : 'Following';
   const voiceFollowEnabled = useStoreState((state) => state.userSettings.voiceFollowEnabled);
@@ -7346,10 +7408,31 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
+          <button
+            type="button"
+            className="vf-ap-open-recording"
+            title={i18n.t('VOICE_FOLLOW.OPEN_RECORDING_DESC')}
+            onClick={() => recordingInputRef.current && recordingInputRef.current.click()}
+          >
+            <i className="fa fa-film" aria-hidden="true" />
+            {i18n.t('VOICE_FOLLOW.OPEN_RECORDING')}
+          </button>
+          <input
+            ref={recordingInputRef}
+            type="file"
+            accept="audio/*,video/*,.mkv,.mov,.m4a,.flac,.opus"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files && e.target.files[0];
+              e.target.value = ''; // the same file can be opened again
+              openRecording(file);
+            }}
+          />
+          {recordingNote && <div className="vf-status">{recordingNote}</div>}
           <HwCheck />
           <HelpLinks />
           {dlBar}
-          {status === 'error' && <div className="vf-status">{statusText}</div>}
+          {status === 'error' && !recordingNote && <div className="vf-status">{statusText}</div>}
           {ratingAsk}
         </div>
       )}
@@ -7518,6 +7601,12 @@ const VoiceFollow = () => {
               {heardStrip}
             </span>
           </div>
+          {recordingName && (
+            <span className="vf-ap-recording" title={recordingName}>
+              <i className="fa fa-film" aria-hidden="true" />
+              {i18n.t('VOICE_FOLLOW.RECORDING_PLAYING')}
+            </span>
+          )}
           {volumeLabel}
         </div>
       )}
