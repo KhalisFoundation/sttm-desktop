@@ -6,7 +6,7 @@
 // kept to fades and short slides so nothing jumps.
 // ---------------------------------------------------------------------------
 $vf2-orange: #f39c1d;
-$vf2-orange-text: #ef7d0b; // bright orange, still readable as small text on white
+$vf2-chip-on: #ef7d0b; // bright orange for the selected chips
 $vf2-ink: #222;
 $vf2-muted: #6b6b6b;
 $vf2-faint: #9a9a9a;
@@ -1509,7 +1509,7 @@ $vf2-yellow-bar: #f2c200;
   font-family: $body-font-family;
   font-size: 0.72em;
   line-height: 1.3;
-  color: $vf2-orange-text;
+  opacity: 0.8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: inherit;
@@ -1521,8 +1521,7 @@ $vf2-yellow-bar: #f2c200;
   font-size: 0.68em;
   font-style: italic;
   line-height: 1.3;
-  color: $vf2-orange-text;
-  opacity: 0.85;
+  opacity: 0.65;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: inherit;
@@ -1582,7 +1581,7 @@ $vf2-yellow-bar: #f2c200;
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: $vf2-orange-text;
+    background: $vf2-orange;
   }
 }
 .vf-menu-pop {
@@ -1631,8 +1630,8 @@ $vf2-yellow-bar: #f2c200;
     font-size: 10px;
   }
   &.vf-chip-on {
-    border-color: $vf2-orange-text;
-    background: $vf2-orange-text;
+    border-color: $vf2-chip-on;
+    background: $vf2-chip-on;
     color: #fff;
   }
   &:focus-visible {
@@ -1700,7 +1699,7 @@ $vf2-yellow-bar: #f2c200;
     transition: left 0.15s;
   }
   &.vf-sw-on {
-    background: $vf2-orange-text;
+    background: $vf2-orange;
     &::after {
       left: 16px;
     }
