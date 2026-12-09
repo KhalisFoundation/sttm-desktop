@@ -12,7 +12,20 @@ import { micKind } from '../../../common/mic-check';
 
 const { shell } = require('electron');
 const { adviceFor, choose, subscribe } = require('./micReminder');
-const { WHATSAPP_URL, openGuide } = require('./guideLinks');
+const { WHATSAPP_URL, SOUND_GUIDE_PAGE, openGuideAt } = require('./guideLinks');
+
+// A plain window of the app showing the guide PDF (Chromium's own PDF viewer follows #page=N).
+const openGuideWindow = (url) => {
+  // eslint-disable-next-line global-require
+  const { BrowserWindow } = require('@electron/remote');
+  const win = new BrowserWindow({
+    width: 900,
+    height: 1000,
+    autoHideMenuBar: true,
+    webPreferences: { plugins: true },
+  });
+  return win.loadURL(url);
+};
 
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
 // Cropped from page 4 of www/assets/docs/voice-autopilot-guide.pdf: crop it again when the guide changes.
@@ -54,7 +67,7 @@ const SoundSetupPanel = ({ onClose, onChoose }) => {
           <button
             type="button"
             className="vf-hw-link vf-help-guide"
-            onClick={() => openGuide(shell, __dirname)}
+            onClick={() => openGuideAt(SOUND_GUIDE_PAGE, openGuideWindow, shell, __dirname)}
           >
             <i className="fa fa-book" aria-hidden="true" /> {t('MIC_ADVICE_FULL_GUIDE')}
           </button>

@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const WHATSAPP_URL = 'https://chat.whatsapp.com/BiAFUXGQk67KMbrVkNVGWn';
 const GUIDE_FILE = 'voice-autopilot-guide.pdf';
@@ -38,4 +39,32 @@ const openGuide = async (shell, fromDir, downloadsDir = path.join(os.homedir(), 
   return GUIDE_URL;
 };
 
-module.exports = { WHATSAPP_URL, GUIDE_FILE, GUIDE_URL, guidePath, openGuide };
+// The Sound Guide is this page of the guide (mixer, audio box, cables to buy).
+const SOUND_GUIDE_PAGE = 4;
+
+// Opens the guide at one page, in a window of the app: the system PDF viewer cannot be told which
+// page to show. openWindow(url) makes that window and may throw; then the whole guide opens the
+// usual way (openGuide), at its first page.
+const openGuideAt = async (page, openWindow, shell, fromDir, downloadsDir) => {
+  try {
+    const target = guidePath(fromDir);
+    if (fs.existsSync(target)) {
+      const url = `${pathToFileURL(target).href}#page=${page}`;
+      await openWindow(url);
+      return url;
+    }
+  } catch (e) {
+    // fall through to the system viewer
+  }
+  return openGuide(shell, fromDir, downloadsDir);
+};
+
+module.exports = {
+  WHATSAPP_URL,
+  GUIDE_FILE,
+  GUIDE_URL,
+  SOUND_GUIDE_PAGE,
+  guidePath,
+  openGuide,
+  openGuideAt,
+};
