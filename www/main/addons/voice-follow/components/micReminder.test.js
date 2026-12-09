@@ -2,7 +2,7 @@
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { adviceFor, choose, resetRun, KEY, REASK_MS } = require('./micReminder');
+const { adviceFor, choose, resetRun, reminderKind, KEY, REASK_MS } = require('./micReminder');
 
 const fakeStorage = () => {
   const data = {};
@@ -62,5 +62,23 @@ describe('Voice Autopilot microphone reminder', () => {
     assert.equal(adviceFor('laptop', LAPTOP, 0, storage), 'strip');
     storage.setItem(KEY, '{not json');
     assert.equal(adviceFor('laptop', LAPTOP, 0, storage), 'strip');
+  });
+
+  it('reminds only for inputs that surely are not the mixer', () => {
+    // [kind from micKind, input name, kind the reminder uses]
+    const cases = [
+      ['laptop', 'MacBook Pro Microphone (Built-in)', 'laptop'],
+      ['laptop', 'Microphone Array (Realtek(R) Audio)', 'laptop'],
+      ['laptop', 'Internal Microphone', 'laptop'],
+      ['laptop', 'Microphone (Realtek(R) Audio)', 'other'],
+      ['laptop', 'Rear Pink In (Realtek High Definition Audio)', 'other'],
+      ['laptop', 'Microphone (Realtek USB Audio)', 'other'],
+      ['bluetooth', 'AirPods Pro', 'bluetooth'],
+      ['bluetooth', 'Headset (WH-1000XM4 Hands-Free)', 'bluetooth'],
+      ['bluetooth', 'Headset Microphone (Plantronics Blackwire)', 'other'],
+      ['webcam', 'FaceTime HD Camera', 'webcam'],
+      ['mixer', 'USB Audio CODEC', 'mixer'],
+    ];
+    cases.forEach(([kind, label, want]) => assert.equal(reminderKind(kind, label), want, label));
   });
 });

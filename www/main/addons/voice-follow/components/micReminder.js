@@ -56,4 +56,26 @@ const choose = (label, choice, now = Date.now(), storage = store()) => {
 
 const resetRun = () => closedThisRun.clear();
 
-module.exports = { KEY, WARN_KINDS, CHOICES, REASK_MS, adviceFor, choose, subscribe, resetRun };
+// micKind (common/mic-check) sorts inputs broadly. The red strip needs to be sure, so it narrows two kinds:
+// - laptop: only names that say the microphone is built in. A desktop's sound card (Realtek) also
+//   takes a cable from the mixer in its pink or line-in jack, so a plain "Microphone (Realtek ...)"
+//   gets no reminder.
+// - bluetooth: only names that say they are wireless, so a wired USB headset is not called Bluetooth.
+const SURELY = {
+  laptop: /built-?in|internal|macbook|microphone array/i,
+  bluetooth: /airpods|bluetooth|hands-?free|buds|wh-?1000|\bhfp\b|bose|beats|jabra|soundcore/i,
+};
+const reminderKind = (kind, label) =>
+  SURELY[kind] && !SURELY[kind].test(label || '') ? 'other' : kind;
+
+module.exports = {
+  KEY,
+  WARN_KINDS,
+  CHOICES,
+  REASK_MS,
+  adviceFor,
+  choose,
+  subscribe,
+  resetRun,
+  reminderKind,
+};

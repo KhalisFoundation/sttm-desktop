@@ -599,7 +599,7 @@
     "MIC_ADVICE_BLUETOOTH": "Bluetooth microphone in use",
     "MIC_ADVICE_WHY": "Autopilot is far more accurate with the mixer or a direct microphone.",
     "MIC_ADVICE_HOW": "How to connect",
-    "MIC_ADVICE_HIDE": "Hide this reminder",
+    "MIC_ADVICE_HIDE": "Close the reminder",
     "MIC_ADVICE_CLOSE": "Close",
     "MIC_ADVICE_PANEL_TITLE": "Connect the mixer or a direct microphone",
     "MIC_ADVICE_PANEL_DESC": "Autopilot is far more accurate with sound straight from the mixer (the sound system) or the Kirtaniye's microphone. Find the setup that matches yours.",

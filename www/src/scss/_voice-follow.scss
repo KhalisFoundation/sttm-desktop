@@ -839,7 +839,9 @@ $vf2-yellow-bar: #f2c200;
 
   &.is-idle {
     align-items: center;
-    justify-content: center;
+    // 'safe': when the window is short the start screen starts at the top and scrolls down,
+    // instead of spilling above the panel where it cannot be reached.
+    justify-content: safe center;
   }
   &.is-active {
     padding: 0;
@@ -1485,7 +1487,7 @@ $vf2-yellow-bar: #f2c200;
 }
 // "Autopilot guide · WhatsApp group" (HelpLinks.jsx): same quiet line, under "Check this computer".
 .vf-help {
-  margin-top: 10px;
+  margin-top: 4px;
   .vf-hw-link {
     font-size: 13px;
     font-weight: 600;
@@ -1714,13 +1716,13 @@ $vf2-yellow-bar: #f2c200;
 // computer's own microphone is chosen, a quiet line under the picker once it is closed, and the
 // sound setup panel both open.
 $vf-caution: #c0392b;
-$vf-mic-space: 38px + 40px;
+$vf-mic-space: 38px;
 .vf-mic-strip {
   // Out to the panel's edges (its padding is 16px 20px), pinned to the top; the start screen
   // stays centred in the space below.
   flex: none;
   align-self: stretch;
-  margin: -16px -20px auto;
+  margin: -16px -20px 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1739,11 +1741,11 @@ $vf-mic-space: 38px + 40px;
   &.is-space {
     position: static;
     background: none;
-    // the strip (38px) plus what the note adds under the picker (its line and one gap); it gives
-    // way first when the panel is short, so the start screen never scrolls because of it
-    flex: 0 1 $vf-mic-space;
-    min-height: 0;
+    // keeps the strip's height, so closing the strip moves nothing
+    min-height: $vf-mic-space;
   }
+  // With a reminder the start screen hangs from just under the strip (or its band) instead of being
+  // centred, so the note added under the picker moves nothing above it at any window size.
   ~ .vf-ap-start {
     margin-top: 16px;
     margin-bottom: auto;
@@ -1842,8 +1844,11 @@ $vf-mic-space: 38px + 40px;
   }
   img {
     display: block;
-    width: 100%;
-    height: auto;
+    width: auto;
+    max-width: 100%;
+    // the picture gives way on a short window so the choices always stay in view
+    max-height: calc(100vh - 260px);
+    margin: 0 auto;
     aspect-ratio: 1100 / 842;
   }
   .vf-sound-close {
@@ -1861,6 +1866,20 @@ $vf-mic-space: 38px + 40px;
     margin-top: 10px;
     text-align: center;
     font-size: 13px;
+    // The panel sits outside the Autopilot panel, so its link colours are set here.
+    .vf-hw-link {
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .vf-help-guide {
+      color: #b5651d;
+    }
+    .vf-help-wa {
+      color: #1a8a47;
+    }
+  }
+  .vf-sound-card:focus {
+    outline: none;
   }
   .vf-sound-choices {
     display: flex;
