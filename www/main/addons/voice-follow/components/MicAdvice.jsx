@@ -2,13 +2,16 @@
 //   where="strip": the red strip across the top of the panel
 //   where="note" : one quiet line under the microphone picker, after the strip was closed
 // Both open the sound setup panel: the "Which one are you?" part of the Sound Guide (what to plug
-// in and what to buy), with the three answers that close the strip. The strip's X opens the panel
+// in and what to buy, with working buy links), with the three answers that close the strip. The strip's X opens the panel
 // too, so nobody closes the reminder without having seen how to connect.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
 import { i18n } from '../../../common/i18n';
 import { micKind } from '../../../common/mic-check';
+
+const fs = require('fs');
+const path = require('path');
 
 const { shell } = require('electron');
 const { adviceFor, choose, reminderKind, subscribe } = require('./micReminder');
@@ -52,16 +55,32 @@ const openGuideWindow = async (url) => {
 };
 
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
-// Cropped from page 4 of www/assets/docs/voice-autopilot-guide.pdf: crop it again when the guide changes.
-const SETUP_IMAGE = 'assets/img/voice-autopilot-sound-setup.png';
-// The picture is loaded and decoded ahead of the first click and kept, so the panel never opens
-// with an empty space where the picture belongs.
-let setupImage = null;
-const keepSetupImage = () => {
-  if (setupImage) return;
-  setupImage = new Image();
-  setupImage.src = SETUP_IMAGE;
-  if (setupImage.decode) setupImage.decode().catch(() => {});
+// The guide's own "Which one are you?" part, copied from the guide by scripts/sound-guide-panel.js
+// (run it again when the guide changes). It is read once, from the app's own files, and shown as is.
+let guidePart = null;
+const readGuidePart = () => {
+  if (guidePart === null) {
+    try {
+      guidePart = fs.readFileSync(
+        path.join(__dirname, '..', '..', '..', '..', 'assets', 'docs', 'sound-guide-panel.html'),
+        'utf8',
+      );
+    } catch (e) {
+      guidePart = '';
+    }
+  }
+  return guidePart;
+};
+// Width of the guide's printed column: the part is laid out at this width and scaled to fit.
+const GUIDE_WIDTH = 748;
+// Smallest scale for the guide's part: its buy lines are then about 9.4px.
+const MIN_ZOOM = 0.75;
+// The guide's fonts are loaded ahead of the first click, so the panel never opens in a stand-in font.
+const loadGuideFonts = () => {
+  if (!document.fonts) return;
+  ['19px "VF Guide Serif"', '14px "VF Guide Inter"', '700 14px "VF Guide Inter"'].forEach((f) =>
+    document.fonts.load(f).catch(() => {}),
+  );
 };
 
 // Height of the strip as last drawn (it is taller when its text wraps): the band that keeps its
@@ -77,6 +96,51 @@ const TITLE = {
 
 const SoundSetupPanel = ({ onClose, onChoose }) => {
   const cardRef = useRef(null);
+  const guideRef = useRef(null);
+  // The guide's part is scaled to the panel's width (full size when the window is wide enough), and
+  // smaller on a short window so the answers stay in view. It never goes below MIN_ZOOM, where the
+  // smallest text is still readable: on a very short window the panel scrolls instead.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const card = cardRef.current;
+      const guide = guideRef.current;
+      if (!card || !guide) return;
+      const style = getComputedStyle(card);
+      const inner =
+        card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      let zoom = Math.min(1, inner / GUIDE_WIDTH);
+      guide.style.zoom = zoom;
+      // step down until nothing overflows (each step is one quick layout; at most about 20)
+      while (card.scrollHeight > card.clientHeight && zoom > MIN_ZOOM) {
+        zoom = Math.max(MIN_ZOOM, zoom - 0.02);
+        guide.style.zoom = zoom;
+      }
+    };
+    fit();
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+  // Links in the guide open in the browser, never inside the app. The click is handled here and goes
+  // no further: the app's own handler for links on the page (menu.js) would open it a second time.
+  useEffect(() => {
+    const guide = guideRef.current;
+    if (!guide) return undefined;
+    const onGuideClick = (e) => {
+      const link = e.target.closest && e.target.closest('a[href]');
+      if (!link) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const href = link.getAttribute('href');
+      if (/^https:/i.test(href)) shell.openExternal(href);
+    };
+    guide.addEventListener('click', onGuideClick);
+    return () => guide.removeEventListener('click', onGuideClick);
+  }, []);
+  // The latest onClose, so the keyboard handling below is set up once per opening (setting it up
+  // again on every redraw would pull the focus back to the panel in the middle of tabbing).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     // The panel takes the keyboard: Esc closes it, and no other key reaches the slides behind it.
     const onKey = (e) => {
@@ -85,9 +149,10 @@ const SoundSetupPanel = ({ onClose, onChoose }) => {
       e.stopPropagation();
       // Tab stays inside the panel; a key aimed at anything behind it does nothing.
       if (e.key === 'Tab') {
-        const items = [...card.querySelectorAll('button')];
+        const items = [...card.querySelectorAll('button, a[href]')];
         const at = items.indexOf(document.activeElement);
-        const next = e.shiftKey ? at - 1 : at + 1;
+        let next = e.shiftKey ? at - 1 : at + 1;
+        if (at < 0) next = e.shiftKey ? items.length - 1 : 0;
         e.preventDefault();
         items[(next + items.length) % items.length].focus();
         return;
@@ -96,7 +161,7 @@ const SoundSetupPanel = ({ onClose, onChoose }) => {
         e.preventDefault();
         card.focus();
       }
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') closeRef.current();
     };
     const opener = document.activeElement;
     document.addEventListener('keydown', onKey, true);
@@ -106,7 +171,7 @@ const SoundSetupPanel = ({ onClose, onChoose }) => {
       // back to the button that opened the panel, if it is still on the screen
       if (opener && opener.isConnected && opener.focus) opener.focus();
     };
-  }, [onClose]);
+  }, []);
   return createPortal(
     <div className="vf-sound-panel" role="presentation" onClick={onClose}>
       <div
@@ -129,7 +194,12 @@ const SoundSetupPanel = ({ onClose, onChoose }) => {
         </button>
         <h2 id="vf-sound-title">{t('MIC_ADVICE_PANEL_TITLE')}</h2>
         <p>{t('MIC_ADVICE_PANEL_DESC')}</p>
-        <img src={SETUP_IMAGE} alt={t('MIC_ADVICE_PANEL_IMAGE')} decoding="sync" loading="eager" />
+        {/* eslint-disable-next-line react/no-danger -- the guide's own part, shipped in the app */}
+        <div
+          className="vf-sound-guide"
+          ref={guideRef}
+          dangerouslySetInnerHTML={{ __html: readGuidePart() }}
+        />
         <div className="vf-sound-links">
           <button
             type="button"
@@ -179,9 +249,12 @@ const MicAdvice = ({ label, where }) => {
   const kind = reminderKind(micKind(label), label);
   const advice = shell ? adviceFor(kind, label) : 'none';
   const shown = advice === where;
-  // Load the picture as soon as the reminder shows, so the panel opens complete on the first click.
+  // Load the guide's part and fonts as soon as the reminder shows, so the panel opens complete.
   useEffect(() => {
-    if (shown) keepSetupImage();
+    if (shown) {
+      readGuidePart();
+      loadGuideFonts();
+    }
   }, [shown]);
 
   const panel = open && (

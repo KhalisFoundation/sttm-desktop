@@ -1810,6 +1810,19 @@ $vf-mic-space: 38px;
     cursor: pointer;
   }
 }
+// The guide's fonts, shipped with the app (the guide itself loads them from Google Fonts).
+@font-face {
+  font-family: 'VF Guide Serif';
+  font-style: normal;
+  font-weight: 400;
+  src: url('../fonts/dm-serif-display-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'VF Guide Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url('../fonts/inter-latin.woff2') format('woff2');
+}
 .vf-sound-panel {
   position: fixed;
   inset: 0;
@@ -1821,7 +1834,8 @@ $vf-mic-space: 38px;
 }
 .vf-sound-card {
   position: relative;
-  width: 700px;
+  // the guide's column (748px) plus the padding: the guide's part shows at full size when it fits
+  width: 796px;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   overflow-y: auto;
@@ -1842,14 +1856,134 @@ $vf-mic-space: 38px;
     font-size: 13px;
     line-height: 1.45;
   }
-  img {
-    display: block;
-    width: auto;
-    max-width: 100%;
-    // the picture gives way on a short window so the choices always stay in view
-    max-height: calc(100vh - 260px);
+  // The guide's part (www/assets/docs/sound-guide-panel.html) in the guide's own look: these rules
+  // are copied from the guide (research/av-guide/autopilot-guide.html, .av), and its fonts ship with
+  // the app, so it looks the same without internet. The box is as wide as the guide's printed column
+  // (748px) and MicAdvice.jsx scales it to fit the panel, so lines break where they do in the PDF.
+  .vf-sound-guide {
+    --navy: #1f2f5c;
+    --orange: #d9822b;
+    --sand: #f0c58a;
+    --ink: #1c2440;
+    --ink-2: #565d73;
+    --line: #e3e0d8;
+    --tint: #eef1fa;
+    --warm: #fcf5ec;
+    width: 748px;
     margin: 0 auto;
-    aspect-ratio: 1100 / 842;
+    color: var(--ink);
+    font-family:
+      'VF Guide Inter',
+      Inter,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    section {
+      padding: 18px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    section:first-of-type {
+      padding-top: 0;
+    }
+    .eyebrow {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--orange);
+    }
+    h2 {
+      font-family: 'VF Guide Serif', Georgia, 'Times New Roman', serif;
+      font-weight: 400;
+      font-size: 19px;
+      color: var(--navy);
+      margin: 0;
+      line-height: 1.2;
+    }
+    p {
+      margin: 0;
+      color: inherit;
+      font-size: inherit;
+      line-height: inherit;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    svg text {
+      font-family: 'VF Guide Inter', Inter, system-ui, sans-serif;
+    }
+    .paths {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .path {
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .path.best {
+      background: var(--warm);
+      border-color: var(--sand);
+    }
+    .pic {
+      background: var(--tint);
+      border-radius: 8px;
+      padding: 6px;
+    }
+    .path.best .pic {
+      background: #fff;
+    }
+    .chip {
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--navy);
+      color: #fff;
+    }
+    .chip.alt {
+      background: var(--tint);
+      color: var(--navy);
+    }
+    .buy {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      border-top: 1px dashed var(--line);
+      padding-top: 7px;
+      margin-top: auto;
+    }
+    .buy b {
+      color: var(--ink);
+    }
+    .buy a {
+      color: var(--navy);
+      font-weight: 600;
+      text-decoration: underline;
+      text-decoration-color: var(--orange);
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .tip {
+      background: var(--tint);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+    }
   }
   .vf-sound-close {
     position: absolute;

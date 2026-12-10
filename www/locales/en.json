@@ -603,7 +603,6 @@
     "MIC_ADVICE_CLOSE": "Close",
     "MIC_ADVICE_PANEL_TITLE": "Connect the mixer or a direct microphone",
     "MIC_ADVICE_PANEL_DESC": "Autopilot is far more accurate with sound straight from the mixer (the sound system) or the Kirtaniye's microphone. Find the setup that matches yours.",
-    "MIC_ADVICE_PANEL_IMAGE": "Three ways to connect: a USB cable from the mixer, a USB audio box on a spare mixer output, or a wireless microphone as a last resort",
     "MIC_ADVICE_FULL_GUIDE": "Open the full Sound Guide",
     "MIC_ADVICE_ASK": "Not sure? Ask in the WhatsApp group",
     "MIC_ADVICE_NOT_NOW": "Not connecting now?",
