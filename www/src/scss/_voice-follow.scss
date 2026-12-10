@@ -1716,13 +1716,16 @@ $vf2-yellow-bar: #f2c200;
 // computer's own microphone is chosen, a quiet line under the picker once it is closed, and the
 // sound setup panel both open.
 $vf-caution: #c0392b;
-$vf-mic-space: 38px;
+// the note under the picker plus the gap above it
+$vf-mic-note-space: 40px;
 .vf-mic-strip {
   // Out to the panel's edges (its padding is 16px 20px), pinned to the top; the start screen
   // stays centred in the space below.
   flex: none;
   align-self: stretch;
-  margin: -16px -20px 0;
+  margin-top: -16px;
+  margin-left: -20px;
+  margin-right: -20px;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1738,16 +1741,17 @@ $vf-mic-space: 38px;
   position: sticky;
   top: -16px;
   z-index: 1;
+  // the invisible copy that keeps the strip's place after it is closed
   &.is-space {
     position: static;
     background: none;
-    // keeps the strip's height, so closing the strip moves nothing
-    min-height: $vf-mic-space;
+    visibility: hidden;
   }
-  // With a reminder the start screen hangs from just under the strip (or its band) instead of being
-  // centred, so the note added under the picker moves nothing above it at any window size.
+  // The start screen is centred in the space under the strip (or its band). Auto margins never go
+  // below 0, so on a short window it starts just under the strip instead of spilling above it.
+  margin-bottom: 16px;
   ~ .vf-ap-start {
-    margin-top: 16px;
+    margin-top: auto;
     margin-bottom: auto;
   }
   .vf-mic-strip-text {
@@ -1785,6 +1789,14 @@ $vf-mic-space: 38px;
 }
 // For 20 s after Stop the thumbs row is added to the start screen. The two place-holders give their
 // room to it, so the screen does not grow past the panel and scroll.
+// While the strip shows, an invisible space under the start screen is as tall as the note that
+// replaces the strip (the note and the gap above it), so closing the strip moves nothing. It gives
+// way first when the window is short, so it never adds a scrollbar.
+.vf-autopilot.is-idle:has(> .vf-mic-strip:not(.is-space))::after {
+  content: '';
+  flex: 0 1 $vf-mic-note-space;
+  min-height: 0;
+}
 .vf-autopilot:has(.vf-rate) {
   .vf-mic-strip.is-space {
     display: none;

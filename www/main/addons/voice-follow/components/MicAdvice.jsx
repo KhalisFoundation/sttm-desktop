@@ -83,10 +83,6 @@ const loadGuideFonts = () => {
   );
 };
 
-// Height of the strip as last drawn (it is taller when its text wraps): the band that keeps its
-// place after it is closed takes the same height, so nothing moves.
-let stripHeight = 0;
-
 const TITLE = {
   laptop: 'MIC_ADVICE_LAPTOP',
   webcam: 'MIC_ADVICE_WEBCAM',
@@ -270,18 +266,43 @@ const MicAdvice = ({ label, where }) => {
 
   // An open panel stays open while the list of microphones refreshes underneath it.
   if (advice === 'none') return panel || null;
-  // While the strip shows there is no note (and no empty line for it). After the strip is closed,
-  // an empty band keeps the strip's place at the top and is as much taller as the note below the
-  // picker, so the start screen keeps its place and only the lines under the note move down.
+  // While the strip shows there is no note (and no empty line for it).
+  // The strip's content. After the strip is closed, an invisible copy keeps its place (and wraps
+  // like it at any window width), so nothing on the screen moves.
+  const strip = (hidden) => (
+    <>
+      <i className="fa fa-exclamation-triangle" aria-hidden="true" />
+      <span className="vf-mic-strip-text">
+        <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}
+      </span>
+      <button
+        type="button"
+        className="vf-mic-strip-how"
+        onClick={show}
+        tabIndex={hidden ? -1 : undefined}
+      >
+        {t('MIC_ADVICE_HOW')}
+      </button>
+      <button
+        type="button"
+        className="vf-mic-strip-x"
+        onClick={show}
+        tabIndex={hidden ? -1 : undefined}
+        aria-label={t('MIC_ADVICE_HIDE')}
+        title={t('MIC_ADVICE_HIDE')}
+      >
+        <i className="fa fa-times" aria-hidden="true" />
+      </button>
+    </>
+  );
   if (!shown) {
     return where === 'note' ? null : (
-      <div
-        className="vf-mic-strip is-space"
-        aria-hidden="true"
-        style={stripHeight ? { minHeight: stripHeight } : undefined}
-      >
+      <>
+        <div className="vf-mic-strip is-space" aria-hidden="true">
+          {strip(true)}
+        </div>
         {panel}
-      </div>
+      </>
     );
   }
   if (where === 'note') {
@@ -297,29 +318,8 @@ const MicAdvice = ({ label, where }) => {
     );
   }
   return (
-    <div
-      className="vf-mic-strip"
-      role="alert"
-      ref={(el) => {
-        if (el) stripHeight = el.offsetHeight;
-      }}
-    >
-      <i className="fa fa-exclamation-triangle" aria-hidden="true" />
-      <span className="vf-mic-strip-text">
-        <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}
-      </span>
-      <button type="button" className="vf-mic-strip-how" onClick={show}>
-        {t('MIC_ADVICE_HOW')}
-      </button>
-      <button
-        type="button"
-        className="vf-mic-strip-x"
-        onClick={show}
-        aria-label={t('MIC_ADVICE_HIDE')}
-        title={t('MIC_ADVICE_HIDE')}
-      >
-        <i className="fa fa-times" aria-hidden="true" />
-      </button>
+    <div className="vf-mic-strip" role="alert">
+      {strip(false)}
       {panel}
     </div>
   );
