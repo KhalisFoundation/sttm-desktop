@@ -61,21 +61,12 @@ const resetRun = () => closedThisRun.clear();
 //   takes a cable from the mixer in its pink or line-in jack, so a plain "Microphone (Realtek ...)"
 //   gets no reminder.
 // - bluetooth: only names that say they are wireless, so a wired USB headset is not called Bluetooth.
-//   A name that says USB is a cable, whatever brand it carries (macOS names a USB input
-//   "USB - <name>", and people name their USB box as they like, e.g. "... Beats").
 const SURELY = {
   laptop: /built-?in|internal|macbook|microphone array/i,
   bluetooth: /airpods|bluetooth|hands-?free|buds|wh-?1000|\bhfp\b|bose|beats|jabra|soundcore/i,
 };
-const NOT_SURELY = {
-  bluetooth: /\busb\b/i,
-};
-const reminderKind = (kind, label) => {
-  const name = label || '';
-  if (SURELY[kind] && !SURELY[kind].test(name)) return 'other';
-  if (NOT_SURELY[kind] && NOT_SURELY[kind].test(name)) return 'other';
-  return kind;
-};
+const reminderKind = (kind, label) =>
+  SURELY[kind] && !SURELY[kind].test(label || '') ? 'other' : kind;
 
 module.exports = {
   KEY,

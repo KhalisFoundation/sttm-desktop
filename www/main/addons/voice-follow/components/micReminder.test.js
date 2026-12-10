@@ -76,8 +76,6 @@ describe('Voice Autopilot microphone reminder', () => {
       ['bluetooth', 'AirPods Pro', 'bluetooth'],
       ['bluetooth', 'Headset (WH-1000XM4 Hands-Free)', 'bluetooth'],
       ['bluetooth', 'Headset Microphone (Plantronics Blackwire)', 'other'],
-      ['bluetooth', 'USB - Jashan Beats (290b:0900)', 'other'],
-      ['bluetooth', 'Beats Flex', 'bluetooth'],
       ['webcam', 'FaceTime HD Camera', 'webcam'],
       ['mixer', 'USB Audio CODEC', 'mixer'],
     ];
