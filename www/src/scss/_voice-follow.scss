@@ -839,7 +839,9 @@ $vf2-yellow-bar: #f2c200;
 
   &.is-idle {
     align-items: center;
-    justify-content: center;
+    // 'safe': when the window is short the start screen starts at the top and scrolls down,
+    // instead of spilling above the panel where it cannot be reached.
+    justify-content: safe center;
   }
   &.is-active {
     padding: 0;
@@ -1485,7 +1487,7 @@ $vf2-yellow-bar: #f2c200;
 }
 // "Autopilot guide · WhatsApp group" (HelpLinks.jsx): same quiet line, under "Check this computer".
 .vf-help {
-  margin-top: 10px;
+  margin-top: 4px;
   .vf-hw-link {
     font-size: 13px;
     font-weight: 600;
@@ -1707,5 +1709,350 @@ $vf2-yellow-bar: #f2c200;
   &:focus-visible {
     outline: 2px solid $vf2-orange;
     outline-offset: 2px;
+  }
+}
+
+// Microphone reminder (MicAdvice.jsx): a red strip across the top of the start screen while the
+// computer's own microphone is chosen, a quiet line under the picker once it is closed, and the
+// sound setup panel both open.
+$vf-caution: #c0392b;
+// the note under the picker plus the gap above it
+$vf-mic-note-space: 40px;
+.vf-mic-strip {
+  // Out to the panel's edges (its padding is 16px 20px), pinned to the top; the start screen
+  // stays centred in the space below.
+  flex: none;
+  align-self: stretch;
+  margin-top: -16px;
+  margin-left: -20px;
+  margin-right: -20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 5px 10px 5px 16px;
+  background: $vf-caution;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  // Stays in view if a short window makes the start screen scroll.
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  // the invisible copy that keeps the strip's place after it is closed
+  &.is-space {
+    position: static;
+    background: none;
+    visibility: hidden;
+  }
+  // The start screen is centred in the space under the strip (or its band). Auto margins never go
+  // below 0, so on a short window it starts just under the strip instead of spilling above it.
+  margin-bottom: 16px;
+  ~ .vf-ap-start {
+    margin-top: auto;
+    margin-bottom: auto;
+  }
+  .vf-mic-strip-text {
+    flex: 1;
+    min-width: 0;
+    b {
+      margin-right: 6px;
+    }
+  }
+  button {
+    border: 0;
+    cursor: pointer;
+    font: inherit;
+  }
+  .vf-mic-strip-how {
+    flex: none;
+    padding: 4px 11px;
+    border-radius: 6px;
+    background: #fff;
+    color: $vf-caution;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .vf-mic-strip-x {
+    flex: none;
+    padding: 3px 6px;
+    background: none;
+    color: #fff;
+    font-size: 15px;
+    opacity: 0.9;
+    &:hover {
+      opacity: 1;
+    }
+  }
+}
+// For 20 s after Stop the thumbs row is added to the start screen. The two place-holders give their
+// room to it, so the screen does not grow past the panel and scroll.
+// While the strip shows, an invisible space under the start screen is as tall as the note that
+// replaces the strip (the note and the gap above it), so closing the strip moves nothing. It gives
+// way first when the window is short, so it never adds a scrollbar.
+.vf-autopilot.is-idle:has(> .vf-mic-strip:not(.is-space))::after {
+  content: '';
+  flex: 0 1 $vf-mic-note-space;
+  min-height: 0;
+}
+.vf-autopilot:has(.vf-rate) {
+  .vf-mic-strip.is-space {
+    display: none;
+  }
+  .vf-ap-start {
+    gap: 13px;
+  }
+}
+.vf-mic-note {
+  // Even space above (the picker) and below (the computer check): 22px each, the same as the
+  // space between the computer check and the help links.
+  margin: 4px 0 0;
+  color: $vf-caution;
+  font-size: 12.5px;
+  font-weight: 600;
+  button {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+}
+// The guide's fonts, shipped with the app (the guide itself loads them from Google Fonts).
+@font-face {
+  font-family: 'VF Guide Serif';
+  font-style: normal;
+  font-weight: 400;
+  src: url('../fonts/dm-serif-display-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'VF Guide Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  src: url('../fonts/inter-latin.woff2') format('woff2');
+}
+.vf-sound-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.vf-sound-card {
+  position: relative;
+  // the guide's column (748px) plus the padding: the guide's part shows at full size when it fits
+  width: 796px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 22px 24px 18px;
+  border-radius: 10px;
+  background: #fff;
+  color: #222;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+  text-align: left;
+  h2 {
+    margin: 0 28px 6px 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  p {
+    margin: 0 0 12px;
+    color: #6b6b6b;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  // The guide's part (www/assets/docs/sound-guide-panel.html) in the guide's own look: these rules
+  // are copied from the guide (research/av-guide/autopilot-guide.html, .av), and its fonts ship with
+  // the app, so it looks the same without internet. The box is as wide as the guide's printed column
+  // (748px) and MicAdvice.jsx scales it to fit the panel, so lines break where they do in the PDF.
+  .vf-sound-guide {
+    --navy: #1f2f5c;
+    --orange: #d9822b;
+    --sand: #f0c58a;
+    --ink: #1c2440;
+    --ink-2: #565d73;
+    --line: #e3e0d8;
+    --tint: #eef1fa;
+    --warm: #fcf5ec;
+    width: 748px;
+    margin: 0 auto;
+    color: var(--ink);
+    font-family:
+      'VF Guide Inter',
+      Inter,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      sans-serif;
+    font-size: 14px;
+    line-height: 1.45;
+    section {
+      padding: 18px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    section:first-of-type {
+      padding-top: 0;
+    }
+    .eyebrow {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--orange);
+    }
+    h2 {
+      font-family: 'VF Guide Serif', Georgia, 'Times New Roman', serif;
+      font-weight: 400;
+      font-size: 19px;
+      color: var(--navy);
+      margin: 0;
+      line-height: 1.2;
+    }
+    p {
+      margin: 0;
+      color: inherit;
+      font-size: inherit;
+      line-height: inherit;
+    }
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    svg text {
+      font-family: 'VF Guide Inter', Inter, system-ui, sans-serif;
+    }
+    .paths {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .path {
+      border: 1.5px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      min-width: 0;
+    }
+    .path.best {
+      background: var(--warm);
+      border-color: var(--sand);
+    }
+    .pic {
+      background: var(--tint);
+      border-radius: 8px;
+      padding: 6px;
+    }
+    .path.best .pic {
+      background: #fff;
+    }
+    .chip {
+      align-self: flex-start;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--navy);
+      color: #fff;
+    }
+    .chip.alt {
+      background: var(--tint);
+      color: var(--navy);
+    }
+    .buy {
+      font-size: 12.5px;
+      color: var(--ink-2);
+      border-top: 1px dashed var(--line);
+      padding-top: 7px;
+      margin-top: auto;
+    }
+    .buy b {
+      color: var(--ink);
+    }
+    .buy a {
+      color: var(--navy);
+      font-weight: 600;
+      text-decoration: underline;
+      text-decoration-color: var(--orange);
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+    .tip {
+      background: var(--tint);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+    }
+  }
+  .vf-sound-close {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    border: 0;
+    padding: 4px 8px;
+    background: none;
+    color: #6b6b6b;
+    font-size: 17px;
+    cursor: pointer;
+  }
+  .vf-sound-links {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 13px;
+    // The panel sits outside the Autopilot panel, so its link colours are set here.
+    .vf-hw-link {
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .vf-help-guide {
+      color: #b5651d;
+    }
+    .vf-help-wa {
+      color: #1a8a47;
+    }
+  }
+  &:focus {
+    outline: none;
+  }
+  .vf-sound-choices {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+    font-size: 13px;
+    span {
+      color: #6b6b6b;
+      margin-right: 2px;
+    }
+    button {
+      padding: 6px 12px;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+      border-radius: 6px;
+      background: #fff;
+      color: #222;
+      font: inherit;
+      cursor: pointer;
+      &:hover {
+        background: rgba(127, 127, 127, 0.12);
+      }
+    }
   }
 }

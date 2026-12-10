@@ -13,6 +13,7 @@ import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
 import HwCheck from './HwCheck';
 import HelpLinks from './HelpLinks';
+import MicAdvice from './MicAdvice';
 
 const anvaad = require('anvaad-js');
 const { ipcRenderer, shell } = require('electron');
@@ -7372,6 +7373,7 @@ const VoiceFollow = () => {
   };
   const autopilotView = (
     <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
+      {!active && !micDenied && <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" />}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">
@@ -7430,6 +7432,7 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
+          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
           <HwCheck />
           <HelpLinks />
           {dlBar}

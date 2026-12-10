@@ -5,7 +5,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { guidePath, openGuide, GUIDE_FILE, GUIDE_URL, WHATSAPP_URL } = require('./guideLinks');
+const {
+  guidePath,
+  openGuide,
+  openGuideAt,
+  GUIDE_FILE,
+  GUIDE_URL,
+  SOUND_GUIDE_PAGE,
+  WHATSAPP_URL,
+} = require('./guideLinks');
 
 describe('Voice Autopilot help links', () => {
   it('finds the guide from the compiled panel folder', () => {
@@ -91,5 +99,51 @@ describe('Voice Autopilot help links', () => {
 
   it('links to a WhatsApp group invite', () => {
     assert.match(WHATSAPP_URL, /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+$/);
+  });
+
+  it('opens the Sound Guide at its own page in an app window', async () => {
+    const opened = [];
+    const from = path.join(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      '..',
+      'js',
+      'addons',
+      'voice-follow',
+      'components',
+    );
+    const shell = { openPath: async () => assert.fail('system viewer not needed') };
+    const url = await openGuideAt(SOUND_GUIDE_PAGE, async (u) => opened.push(u), shell, from);
+    assert.deepEqual(opened, [url]);
+    assert.match(url, /^file:.*voice-autopilot-guide\.pdf#page=4$/);
+  });
+
+  it('opens the whole guide the usual way when the app window fails', async () => {
+    const from = path.join(
+      __dirname,
+      '..',
+      '..',
+      '..',
+      '..',
+      'js',
+      'addons',
+      'voice-follow',
+      'components',
+    );
+    const paths = [];
+    const shell = {
+      openPath: async (p) => {
+        paths.push(p);
+        return '';
+      },
+    };
+    const failing = async () => {
+      throw new Error('no window');
+    };
+    const target = await openGuideAt(SOUND_GUIDE_PAGE, failing, shell, from);
+    assert.deepEqual(paths, [target]);
+    assert.ok(target.endsWith(GUIDE_FILE));
   });
 });
