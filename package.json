@@ -11,7 +11,7 @@
     "test:lint": "run-p test:lint:*",
     "test:lint:html": "htmlhint --config .htmlhintrc www",
     "test:lint:js": "eslint app.js packaging www/main",
-    "test:unit": "node --test www/main/addons/voice-follow/components/ www/main/addons/voice-follow/shadow/bus.test.js www/main/addons/voice-follow/shadow/mic.test.js www/main/addons/voice-follow/engine/hwcheck.test.js && node www/main/addons/voice-follow/components/switchPolicy.eval.js && node --test www/main/data-recording/azure-upload.test.js",
+    "test:unit": "node --test www/main/data-recording/azure-upload.test.js",
     "start": "npm run build:local && concurrently --kill-others \"npm run watch-css\" \"npm run watch-js\" \"cross-env NODE_ENV=development electron .\"",
     "smoke": "npm run build:local && cross-env VF_SMOKE=1 electron .",
     "debug": "npm run build:local && cross-env NODE_ENV=development electron . --remote-debugging-port=9222",
@@ -37,8 +37,7 @@
     "watch-css": "nodemon --watch www -e scss -x \"npm run build-css\"",
     "rebuild-realm": "$(npm bin)/electron-rebuild -f -w realm",
     "rebuild-sqlite": "cross-env npm_config_build_from_source=true electron-rebuild -f --only better-sqlite3",
-    "postinstall": "electron-builder install-app-deps && npm run rebuild-sqlite",
-    "test:voice-follow": "node --test test/voice-follow/*.test.js"
+    "postinstall": "electron-builder install-app-deps && npm run rebuild-sqlite"
   },
   "repository": {
     "type": "git",
@@ -120,7 +119,6 @@
     "node-fetch-progress": "^1.0.2",
     "node-gyp": "^9.4.0",
     "noty": "^3.2.0-beta",
-    "onnxruntime-node": "^1.18.0",
     "portfinder": "1.0.32",
     "prop-types": "^15.8.1",
     "qrcode": "^1.5.3",
@@ -168,9 +166,7 @@
       "!www/assets/*.db"
     ],
     "asarUnpack": [
-      "node_modules/better-sqlite3/**/*",
-      "node_modules/onnxruntime-node/bin/**/*",
-      "www/assets/docs/**/*"
+      "node_modules/better-sqlite3/**/*"
     ],
     "npmRebuild": false,
     "extraResources": [
@@ -190,7 +186,7 @@
       "hardenedRuntime": true,
       "artifactName": "SikhiToTheMax-${version}-${os}-${arch}.${ext}",
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "STTM uses the microphone for voice search and Voice Autopilot",
+        "NSMicrophoneUsageDescription": "STTM uses the microphone for voice search and STTM Data recording",
         "NSCameraUsageDescription": "Please give us access to your camera",
         "com.apple.security.device.audio-input": true,
         "com.apple.security.device.camera": true
@@ -216,7 +212,6 @@
       }
     },
     "afterSign": "./notarize.js",
-    "afterPack": "./packaging/after-pack-vc-runtime.js",
     "nsis": {
       "artifactName": "SikhiToTheMaxSetup-${version}.${ext}",
       "deleteAppDataOnUninstall": true,
@@ -241,11 +236,7 @@
       "icon": "assets"
     },
     "extraResources": [
-      "data.db",
-      {
-        "from": "build-resources/voice-follow/model.int8.onnx",
-        "to": "voice-follow/model.int8.onnx"
-      }
+      "data.db"
     ],
     "publish": {
       "provider": "s3",

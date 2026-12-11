@@ -81,6 +81,10 @@
     "LABEL": "Experimental build",
     "DESCRIPTION": "You're using an experimental build of SikhiToTheMax ({{version}}). It's for trying out new features before they're released, so some things may be unfinished or may not work. Please use the stable SikhiToTheMax app for live programs, and report any problems you find."
   },
+  "DATA_BUILD": {
+    "LABEL": "STTM Data",
+    "DESCRIPTION": "You're using the STTM Data build of SikhiToTheMax ({{version}}). It records the diwan audio with the pangtis you show, to help improve Gurbani recognition. Do your STTM seva as usual and press Record."
+  },
   "CHROMECAST": {
     "CANCEL": "Cancel",
     "MSG_SENT": "Message sent: ",

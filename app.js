@@ -41,9 +41,6 @@ const maxChangeLogSeenCount = 5;
 const Store = require('./www/js/store');
 const { UPLOAD_SAS: injectedUploadSas } = require('./www/js/addons/voice-follow/shadow/config');
 const {
-  registerRetrievalService,
-} = require('./www/js/addons/voice-follow/engine/retrieval/main-service');
-const {
   savedSettingsCamelCase,
 } = require('./www/js/common/store/user-settings/get-saved-user-settings');
 /* eslint-enable */
@@ -99,50 +96,6 @@ if (currentTheme === undefined) {
 }
 
 let mainWindow;
-const voiceFollowRetrieval = registerRetrievalService({
-  ipcMain,
-  userData: app.getPath('userData'),
-  isAllowed: (sender) =>
-    !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents,
-});
-app.once('will-quit', () => {
-  voiceFollowRetrieval.dispose().catch(() => {});
-});
-// Tester build: hold the quit up to 20 s to upload the session that just ended.
-// Anything going wrong here must never stop the app from quitting.
-let shadowFlushed = false;
-app.on('will-quit', (e) => {
-  if (shadowFlushed) return;
-  shadowFlushed = true;
-  // Voice Autopilot recording turned off in Settings: nothing is uploaded, not even at quit.
-  // (Read fresh: the sevadaar may have switched it off during this run.)
-  try {
-    if (savedSettingsCamelCase().shadowRecording === false) return;
-  } catch (_) {
-    /* unreadable settings: fall through to the usual flush */
-  }
-  e.preventDefault();
-  // The windows are gone while the session uploads: let a relaunch start normally (not find us).
-  app.releaseSingleInstanceLock();
-  try {
-    // eslint-disable-next-line global-require
-    const shadowUploader = require('./www/js/addons/voice-follow/shadow/uploader');
-    // The second quit must come on a later turn of the event loop: a quit issued while
-    // this will-quit is still being dispatched (nothing left to upload resolves at once)
-    // is swallowed and the app stays open with no window. Whatever happens, exit.
-    const quitAgain = () => setTimeout(() => app.quit(), 50);
-    const hardExit = setTimeout(() => app.exit(0), 30000);
-    shadowUploader
-      .flush(path.join(app.getPath('userData'), 'voice-follow', 'shadow'), 20000)
-      .catch(() => {})
-      .finally(() => {
-        clearTimeout(hardExit);
-        quitAgain();
-      });
-  } catch (_) {
-    setTimeout(() => app.quit(), 50);
-  }
-});
 let viewerWindow = false;
 let projectionWindow = false;
 /** Embedded controller <webview> (in-app preview) — kept separate from external BrowserWindows */
@@ -451,13 +404,6 @@ const sendControl = (res, channel, value) => {
 };
 
 const parseControlJson = express.json({ limit: '1kb' });
-controlApi.get('/autopilot', (req, res) => sendControl(res, 'control-api:autopilot'));
-controlApi.put('/autopilot', parseControlJson, (req, res) => {
-  if (typeof req.body?.enabled !== 'boolean') {
-    return res.status(400).json({ error: 'Expected a JSON boolean in enabled' });
-  }
-  return sendControl(res, 'control-api:autopilot', req.body.enabled);
-});
 controlApi.put('/display', parseControlJson, (req, res) => {
   if (!['vaheguru', 'blank'].includes(req.body?.slide)) {
     return res.status(400).json({ error: 'Expected slide to be vaheguru or blank' });
@@ -2011,20 +1957,6 @@ ipcMain.on('update-global-setting', (event, setting) => {
 
 ipcMain.on('set-user-setting', (event, settingChanger) => {
   mainWindow.webContents.send('set-user-setting', settingChanger);
-});
-
-// Voice-Follow's start screen: the system microphone permission, read without asking.
-// 'denied'/'restricted' show the "Microphone access needed" screen; 'unknown' where the
-// system has no such setting (Linux).
-ipcMain.handle('voice-follow:mic-access', () => {
-  try {
-    if ((platform === 'darwin' || platform === 'win32') && systemPreferences.getMediaAccessStatus) {
-      return systemPreferences.getMediaAccessStatus('microphone');
-    }
-  } catch (error) {
-    // Fall through: the screen then relies on the capture error instead.
-  }
-  return 'unknown';
 });
 
 ipcMain.on('get-media-access-status', async (event, mediaType) => {

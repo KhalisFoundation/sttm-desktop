@@ -19,6 +19,7 @@ const release = async () => {
   else if (branch === 'master') track = 'beta';
   else if (branch === 'release') track = '';
   else if (branch === 'experimental-release') track = 'experimental';
+  else if (branch === 'data-release') track = 'data';
   else track = branch;
 
   console.log(`Platform: ${platform}`);
@@ -63,17 +64,17 @@ const release = async () => {
     pkg.build.mac.icon = 'assets/STTM.icns';
     pkg.build.win.icon = 'assets/STTM.ico';
   }
-  // Experimental builds get their own identity so they install alongside the stable app
+  // Experimental and STTM Data builds get their own identity so they install alongside the stable app
   // (separate bundle id / Windows install entry, and a separate updater cache dir)
-  if (track === 'experimental') {
-    pkg.name = `${pkg.name}-experimental`;
-    pkg.build.appId = `${pkg.build.appId}.experimental`;
+  if (track === 'experimental' || track === 'data') {
+    pkg.name = `${pkg.name}-${track}`;
+    pkg.build.appId = `${pkg.build.appId}.${track}`;
   }
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2));
 
   // macArm builds use their own electron-builder config, so keep its icon (and appId) in sync
   let macArmConfig = originalMacArmConfig.replace(/icon: ".*"/, `icon: "${pkg.build.mac.icon}"`);
-  if (track === 'experimental') {
+  if (track === 'experimental' || track === 'data') {
     macArmConfig = `appId: ${pkg.build.appId}\n${macArmConfig}`;
   }
   fs.writeFileSync(macArmConfigPath, macArmConfig);
@@ -118,6 +119,7 @@ if (
   branch === 'master' ||
   branch === 'dev' ||
   branch === 'experimental-release' ||
+  branch === 'data-release' ||
   branch === 'github-action'
 ) {
   release();

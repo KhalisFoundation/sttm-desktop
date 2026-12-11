@@ -5,7 +5,6 @@ const search = require('./realm-search');
 const {
   query,
   loadShabad,
-  loadFirstLetterIndex,
   loadBanis,
   loadBani,
   loadBaniIndex,
@@ -25,7 +24,6 @@ module.exports = {
   CONSTS,
   query,
   loadShabad,
-  loadFirstLetterIndex,
   loadBanis,
   loadBani,
   loadBaniIndex,

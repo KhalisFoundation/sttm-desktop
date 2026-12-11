@@ -93,7 +93,7 @@
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
-      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "overlay-server-port", "shadow-recording", "data-recording"]
+      "settings": ["limit-change-log", "statistics", "overlay-server-port"]
     }
   },
   "settings": {
@@ -407,27 +407,6 @@
       "initialValue": false,
       "notes": "NETWORK_CONTROL_API_MSG"
     },
-    "voice-follow-enabled": {
-      "title": "VOICE_FOLLOW_ENABLED",
-      "dontApplyClass": true,
-      "initialValue": true,
-      "notes": "VOICE_FOLLOW_ENABLED_MSG"
-    },
-    "autopilot-transliteration": {
-      "title": "AUTOPILOT_TRANSLITERATION",
-      "notes": "AUTOPILOT_TRANSLITERATION_MSG",
-      "initialValue": false
-    },
-    "autopilot-english": {
-      "title": "AUTOPILOT_ENGLISH",
-      "initialValue": false
-    },
-    "shadow-recording": {
-      "title": "SHADOW_RECORDING",
-      "dontApplyClass": true,
-      "initialValue": true,
-      "notes": "SHADOW_RECORDING_MSG"
-    },
     "shadow-notice": {
       "title": "SHADOW_NOTICE",
       "dontApplyClass": true,
@@ -446,13 +425,8 @@
     "data-recording": {
       "title": "DATA_RECORDING",
       "dontApplyClass": true,
-      "initialValue": false,
-      "notes": "DATA_RECORDING_MSG"
-    },
-    "improve-voice-follow": {
-      "title": "IMPROVE_VOICE_FOLLOW",
       "initialValue": true,
-      "notes": "IMPROVE_VOICE_FOLLOW_MSG"
+      "notes": "DATA_RECORDING_MSG"
     },
     "theme": {
       "title": "THEME",

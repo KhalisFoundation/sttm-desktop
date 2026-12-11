@@ -22,8 +22,6 @@ import {
   isFlowerVerse,
 } from './utils';
 
-const { listScrollAction } = require('../../addons/voice-follow/components/autopilotScreen');
-
 const baniLengthCols = {
   short: 'existsSGPC',
   medium: 'existsMedium',
@@ -51,12 +49,7 @@ export const ShabadText = ({
   const listScrollRef = useRef(null);
   // Id of the shabad/bani whose verses are currently in filteredItems.
   const loadedShabadIdRef = useRef(null);
-  // The sevadaar's own scrolling of this list (controller only): while Autopilot moves the
-  // line, a recent scroll keeps their view where it is (see listScrollAction).
-  const userScrollAtRef = useRef(0);
-  const visibleRangeRef = useRef(null);
   const positionItemsRef = useRef(null);
-  const autopilotLive = useStoreState((state) => state.app.autopilotLive);
   const isRecording = useRecordingState();
 
   const {
@@ -103,22 +96,9 @@ export const ShabadText = ({
 
   const isAsaDiVaar = baniType === 'bani' && Number(shabadId) === ASA_DI_VAAR_BANI_ID;
 
-  // Scroll the list to a line Autopilot (or a controller) selected, unless the sevadaar is
-  // looking around the list by hand (then only the highlight moves).
+  // Scroll the list to a line a controller selected.
   const followToVerse = (verseId, items, behavior) => {
-    const action = listScrollAction({
-      autopilotLive,
-      lastUserScrollAt: userScrollAtRef.current,
-      now: Date.now(),
-      activeIndex: items.findIndex((v) => v.verseId === verseId),
-      range: visibleRangeRef.current,
-    });
-    if (action === 'keep') return;
-    if (action === 'resume') userScrollAtRef.current = 0;
     scrollToVerse(verseId, items, virtuosoRef, isAsaDiVaar, behavior);
-  };
-  const markUserScroll = () => {
-    userScrollAtRef.current = Date.now();
   };
 
   const updateTraversedVerse = (newTraversedVerse, verseIndex, crossPlatformId = null) => {
@@ -619,20 +599,7 @@ export const ShabadText = ({
 
   return (
     <div className="shabad-list">
-      <div
-        className="verse-block"
-        ref={isProjection ? listScrollRef : undefined}
-        onWheel={isProjection ? undefined : markUserScroll}
-        onTouchMove={isProjection ? undefined : markUserScroll}
-        onPointerDown={
-          isProjection
-            ? undefined
-            : (e) => {
-                // A press on the list's scrollbar (beyond its content width) drags it.
-                if (e.nativeEvent.offsetX >= e.target.clientWidth) markUserScroll();
-              }
-        }
-      >
+      <div className="verse-block" ref={isProjection ? listScrollRef : undefined}>
         {isProjection ? (
           // Full list on Display 2 — every row is in the DOM (no Virtuoso windowing).
           // Controller keeps Virtuoso for performance; projection needs last lines reachable.
@@ -650,7 +617,6 @@ export const ShabadText = ({
             ref={virtuosoRef}
             totalCount={filteredItems.length}
             rangeChanged={(range) => {
-              visibleRangeRef.current = range;
               if (projectionSource && !isProjection) {
                 ipcRenderer.send('projection-range', { paneId: currentPane, ...range });
               }

@@ -15,7 +15,6 @@ import {
   LockScreen,
   AuthDialog,
   Announcement,
-  VoiceFollow,
 } from '../addons';
 import { Settings } from '../settings/';
 
@@ -306,7 +305,6 @@ const Launchpad = () => {
         <InputContext.Provider value={ref}>
           <Navigator />
         </InputContext.Provider>
-        <VoiceFollow />
       </div>
     </>
   );

@@ -12,6 +12,7 @@ const PRERELEASE_TRACKS = {
   dev: 'alpha',
   master: 'beta',
   'experimental-release': 'experimental',
+  'data-release': 'data',
 };
 
 module.exports = (branch, lastTag) => {
