@@ -6,11 +6,13 @@
 //   later : "I'll set it up later"         -> a small note for this run, the strip again next run
 //   cant  : "I can't connect a mixer here" -> only the small note, asked again after 60 days
 //   mixer : "This is already my mixer"     -> nothing more for this input
+//   phone : chosen on purpose in "Use a phone as the microphone" (PhoneMic.jsx) -> no reminder;
+//           a short placement tip shows under the picker instead
 // Answers are kept per input name on this computer (localStorage). The input kind comes from
 // its name (common/mic-check micKind), so it can be wrong: hence the "mixer" answer.
 const KEY = 'vfMicAdvice';
 const WARN_KINDS = ['laptop', 'webcam', 'phone', 'bluetooth'];
-const CHOICES = ['later', 'cant', 'mixer'];
+const CHOICES = ['later', 'cant', 'mixer', 'phone'];
 const REASK_MS = 60 * 24 * 60 * 60 * 1000;
 
 // Inputs whose strip was closed in this app run (it comes back on the next run).
@@ -36,7 +38,7 @@ const load = (storage = store()) => {
 const adviceFor = (kind, label, now = Date.now(), storage = store()) => {
   if (!WARN_KINDS.includes(kind) || !label) return 'none';
   const saved = load(storage)[label];
-  if (saved && saved.choice === 'mixer') return 'none';
+  if (saved && (saved.choice === 'mixer' || saved.choice === 'phone')) return 'none';
   if (saved && saved.choice === 'cant' && now - saved.at < REASK_MS) return 'note';
   return closedThisRun.has(label) ? 'note' : 'strip';
 };
@@ -55,6 +57,12 @@ const choose = (label, choice, now = Date.now(), storage = store()) => {
 };
 
 const resetRun = () => closedThisRun.clear();
+
+// True when this input was picked on purpose as a phone microphone.
+const chosenAsPhone = (label, storage = store()) => {
+  const saved = label ? load(storage)[label] : null;
+  return !!saved && saved.choice === 'phone';
+};
 
 // micKind (common/mic-check) sorts inputs broadly. The red strip needs to be sure, so it narrows two kinds:
 // - laptop: only names that say the microphone is built in. A desktop's sound card (Realtek) also
@@ -78,4 +86,5 @@ module.exports = {
   subscribe,
   resetRun,
   reminderKind,
+  chosenAsPhone,
 };

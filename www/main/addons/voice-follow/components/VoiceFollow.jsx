@@ -14,6 +14,7 @@ import { useAutopilotSlot } from './autopilotSlot';
 import HwCheck from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
+import PhoneMic from './PhoneMic';
 
 const anvaad = require('anvaad-js');
 const { ipcRenderer, shell } = require('electron');
@@ -7433,6 +7434,11 @@ const VoiceFollow = () => {
             </span>
           </label>
           <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
+          <PhoneMic
+            shownId={shownMic ? shownMic.deviceId : ''}
+            shownLabel={shownMic ? shownMic.label : ''}
+            onChoose={chooseMic}
+          />
           <HwCheck />
           <HelpLinks />
           {dlBar}

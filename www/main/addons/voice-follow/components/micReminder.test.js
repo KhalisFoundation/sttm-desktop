@@ -2,7 +2,15 @@
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { adviceFor, choose, resetRun, reminderKind, KEY, REASK_MS } = require('./micReminder');
+const {
+  adviceFor,
+  choose,
+  resetRun,
+  reminderKind,
+  chosenAsPhone,
+  KEY,
+  REASK_MS,
+} = require('./micReminder');
 
 const fakeStorage = () => {
   const data = {};
@@ -80,5 +88,17 @@ describe('Voice Autopilot microphone reminder', () => {
       ['mixer', 'USB Audio CODEC', 'mixer'],
     ];
     cases.forEach(([kind, label, want]) => assert.equal(reminderKind(kind, label), want, label));
+  });
+
+  it('a phone picked on purpose gets no reminder, on this run and the next', () => {
+    const phone = 'Sevadaar\u2019s iPhone Microphone';
+    assert.equal(adviceFor('phone', phone, 0, storage), 'strip');
+    assert.equal(chosenAsPhone(phone, storage), false);
+    choose(phone, 'phone', 0, storage);
+    assert.equal(adviceFor('phone', phone, 1, storage), 'none');
+    resetRun();
+    assert.equal(adviceFor('phone', phone, 2, storage), 'none');
+    assert.equal(chosenAsPhone(phone, storage), true);
+    assert.equal(chosenAsPhone('MacBook Pro Microphone (Built-in)', storage), false);
   });
 });
