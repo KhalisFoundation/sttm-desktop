@@ -262,12 +262,13 @@ const toShabadOrderIndex = (ids, shabadIds) => {
   return { lastId: ids[lastPosition], skip };
 };
 
-// Runs `step` when the app is idle, or soon where requestIdleCallback is
-// missing (the main process). `step` gets a function returning the
-// milliseconds left before it should give way.
+// Runs `step` when the app is idle, or after a second if it stays busy, so the
+// work always finishes. Runs it soon where requestIdleCallback is missing (the
+// main process). `step` gets a function returning the milliseconds left before
+// it should give way.
 const whenIdle = (step) => {
   if (typeof requestIdleCallback === 'function') {
-    requestIdleCallback((deadline) => step(() => deadline.timeRemaining()));
+    requestIdleCallback((deadline) => step(() => deadline.timeRemaining()), { timeout: 1000 });
   } else {
     setTimeout(() => {
       const until = Date.now() + 16;
