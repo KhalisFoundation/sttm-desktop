@@ -138,7 +138,7 @@ let recordingVisibility = 'private';
 // Kind of input, inferred from its name in the Record card (RecordingControls.jsx micKind).
 const MIC_SOURCES = ['mixer', 'laptop', 'webcam', 'phone', 'bluetooth', 'virtual', 'other'];
 let recordingMic = null; // { source, label } of the input recorded from
-// "Always record" (set once in the Record card): recording starts by itself whenever STTM opens
+// Auto-record (set up once from the Record card): recording starts by itself whenever STTM opens
 // and is saved in parts, so each part uploads while the diwan goes on and nobody has to press
 // Stop. Every part is a recording folder of its own; series + part tie them together.
 const RECORDING_PART_MS = Number(process.env.STTM_DATA_PART_MS) || 10 * 60 * 1000;
@@ -252,19 +252,15 @@ function toggleRecording(payload = {}) {
       source: MIC_SOURCES.includes(payload.mic) ? payload.mic : null,
       label: typeof payload.micLabel === 'string' ? payload.micLabel.slice(0, 120) : '',
     };
-    // The Record card says whether to always record; remembered for the next launches.
-    if (typeof payload.always === 'boolean') {
-      store.set(
-        'recording.always',
-        payload.always
-          ? {
-              kind: recordingKind,
-              visibility: recordingVisibility,
-              mic: recordingMic.source,
-              micLabel: recordingMic.label,
-            }
-          : null,
-      );
+    // Auto-record was set up in the Record card: remembered for the next launches. A one-off
+    // recording leaves it as it is (it is turned off from the card: set-recording-always-off).
+    if (payload.always === true) {
+      store.set('recording.always', {
+        kind: recordingKind,
+        visibility: recordingVisibility,
+        mic: recordingMic.source,
+        micLabel: recordingMic.label,
+      });
     }
     recordingAlways = payload.always === true;
     recordingSeries = recordingSessionId;
@@ -1792,6 +1788,13 @@ ipcMain.on('recording-upload-result', (_event, { ok, seconds } = {}) => {
 });
 
 ipcMain.handle('get-recording-settings', () => recordingPrefs());
+
+// Auto-record turned off from the Record card: nothing starts by itself at the next launch. A
+// recording under way carries on until Stop.
+ipcMain.handle('set-recording-always-off', () => {
+  store.set('recording.always', null);
+  return recordingPrefs();
+});
 
 ipcMain.handle('save-recording-settings', (_event, { gurdwaraName } = {}) => {
   const wasReady = recordingReady();

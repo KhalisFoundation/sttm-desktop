@@ -931,24 +931,51 @@ ul {
     }
   }
 
-  .always-record {
-    align-items: flex-start;
-    cursor: pointer;
-    display: flex;
+  .vis-option.path {
+    color: #1f2937;
+    width: 100%;
+
+    > .fa:first-child {
+      color: #0f766e;
+      font-size: 18px;
+      width: 20px;
+    }
+
+    .go {
+      color: #9ca3af;
+      margin-left: auto;
+    }
+
+    &:hover {
+      border-color: #0f766e;
+    }
+  }
+
+  .auto-intro,
+  .auto-state {
+    color: #374151;
     font-size: 12px;
-    gap: 8px;
+    margin: 0;
+  }
 
-    input {
-      margin-top: 2px;
+  .auto-intro {
+    background: #ecfdf5;
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .auto-state {
+    .fa {
+      color: #0f766e;
     }
 
-    b,
-    small {
-      display: block;
-    }
-
-    small {
-      color: #4b5563;
+    .link {
+      background: none;
+      border: 0;
+      color: #b91c1c;
+      cursor: pointer;
+      padding: 0;
+      text-decoration: underline;
     }
   }
 
