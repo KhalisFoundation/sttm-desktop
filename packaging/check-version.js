@@ -46,8 +46,8 @@ module.exports = (branch, lastTag) => {
       throw new Error('Release cannot be older than previous version');
     }
 
-    // The experimental track's name and icons are set by the release script
-    if (track !== 'experimental') {
+    // The experimental and data tracks' name and icons are set by the release script
+    if (track !== 'experimental' && track !== 'data') {
       packageJSON.version = currentRelease;
       packageJSON.productName = `${packageJSON.productName} ${track
         .charAt(0)
