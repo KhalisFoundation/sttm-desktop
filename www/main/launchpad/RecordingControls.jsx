@@ -98,6 +98,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   // starts by itself whenever STTM opens.
   const [mode, setMode] = useState('once');
   const [alwaysOn, setAlwaysOn] = useState(false); // this recording is an Auto-record one
+  const [armed, setArmed] = useState(false); // Auto-record is on, waiting for the first pangti
   const autoStartedRef = useRef(false);
   const isRecordingRef = useRef(false);
   isRecordingRef.current = isRecording;
@@ -164,9 +165,20 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     const onToggle = (_e, state) => {
       setStartedAt(state.isRecording ? state.startedAt : null);
       setAlwaysOn(Boolean(state.isRecording && state.always));
+      setArmed(Boolean(state.armed));
+      if (state.isRecording && state.always) {
+        // Started by the first pangti, with the answers from the Auto-record setup.
+        setKind(state.kind);
+        setVisibility(state.visibility);
+      }
     };
+    const onArm = (_e, state) => setArmed(Boolean(state.armed));
     ipcRenderer.on('recording-toggle', onToggle);
-    return () => ipcRenderer.removeListener('recording-toggle', onToggle);
+    ipcRenderer.on('recording-arm', onArm);
+    return () => {
+      ipcRenderer.removeListener('recording-toggle', onToggle);
+      ipcRenderer.removeListener('recording-arm', onArm);
+    };
   }, []);
 
   useEffect(() => {
@@ -290,6 +302,14 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
         <span className="dot" />
         {isRecording ? 'Stop' : 'Record'}
       </button>
+      {!isRecording && armed && (
+        <span
+          className="recording-status"
+          title="Auto-record is on (Settings > Recording Settings). It records from the first pangti of a diwan until after the last."
+        >
+          <i className="fa fa-refresh" /> Auto-record on · starts with the first pangti
+        </span>
+      )}
       {isRecording && (
         <span className="recording-status">
           {kindLabel}
@@ -331,8 +351,9 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
             <>
               {mode === 'auto' && (
                 <p className="auto-intro">
-                  <b>Auto-record setup.</b> Answer once. These answers go with every recording until
-                  you change them.
+                  <b>Auto-record setup.</b> Answer once. Recording then starts by itself with the
+                  first pangti of each diwan and ends after the last. These answers go with every
+                  recording.
                 </p>
               )}
               <h3>

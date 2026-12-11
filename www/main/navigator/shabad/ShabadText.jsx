@@ -3,7 +3,6 @@ import { useStoreActions, useStoreState } from 'easy-peasy';
 import { Virtuoso } from 'react-virtuoso';
 import { ipcRenderer } from 'electron';
 import PropTypes from 'prop-types';
-import { useRecordingState } from '../../common/hooks';
 
 import { loadShabad, loadBani, loadCeremony } from '../utils';
 import { ShabadVerse } from '../../common/sttm-ui';
@@ -50,7 +49,6 @@ export const ShabadText = ({
   // Id of the shabad/bani whose verses are currently in filteredItems.
   const loadedShabadIdRef = useRef(null);
   const positionItemsRef = useRef(null);
-  const isRecording = useRecordingState();
 
   const {
     activeVerseId,
@@ -145,9 +143,9 @@ export const ShabadText = ({
       activeShabadId,
       paneAttributes,
     });
-    if (isRecording) {
-      ipcRenderer.send('recording-event', { event: 'verse', verseId: newTraversedVerse });
-    }
+    // Always sent: Auto-record starts with the first pangti. The main process ignores it when
+    // nothing is recording or waiting.
+    ipcRenderer.send('recording-event', { event: 'verse', verseId: newTraversedVerse });
   };
 
   const updateHomeVerse = (verseIndex) => {

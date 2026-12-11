@@ -27,18 +27,6 @@ const readJson = (f, d) => {
   }
 };
 
-const readJsonl = (f) => {
-  try {
-    return fs
-      .readFileSync(f, 'utf8')
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => JSON.parse(l));
-  } catch (_) {
-    return [];
-  }
-};
-
 const readSession = (dir) => readJson(path.join(dir, 'session.json'), null);
 
 // Second copy, in the one Hugging Face dataset. True when the local copy is no longer needed for
@@ -62,46 +50,50 @@ const pushToHuggingFace = async (dir) => {
   }
 };
 
-// Upload one finished recording to Azure, then add it to the Hugging Face dataset. The local copy
-// is removed once both have it. If Azure fails (offline) it stays and is retried at the next
-// launch; so does a recording whose Hugging Face copy did not go through yet.
-// Always record: a part with almost no sound and no pangti shown (an empty hall, the PC left on)
-// is not kept. A block (128 ms) counts as sound when its loudness (RMS, 0..1) reaches SOUND_LEVEL:
-// a fan or an empty hall is about 0.001 to 0.003, a diwan through a mixer or laptop mic is far above.
+// Auto-record keeps this much audio from just before the first pangti goes up (the line is usually
+// being sung while the sevadaar is still finding it).
+const PRE_ROLL_S = 20;
+
+// How much of a recording had sound, kept with it (soundShare). A block (128 ms) counts as sound
+// when its loudness (RMS, 0..1) reaches SOUND_LEVEL: a fan or an empty hall is about 0.001 to
+// 0.003, a diwan through a mixer or laptop mic is far above.
 const SOUND_LEVEL = 0.006;
-const QUIET_SHARE = 0.05;
 
 const sending = new Set(); // recordings being uploaded right now
 let activeDir = null; // the recording being made: never touched until it has stopped
 const RETRY_MS = 5 * 60 * 1000;
 
+// Each copy is sent on its own: a build without the Azure key still sends the Hugging Face copy,
+// and the other way round.
+const anyUpload = () => uploadsOn() || hf.configured(HF_TOKEN);
+
 const pushRecordingOnce = async (dir) => {
   const session = readSession(dir);
-  if (!session || !uploadsOn()) return false;
+  if (!session || !anyUpload()) return false;
   const started = Date.now();
   const azureDone = path.join(dir, 'azure-pushed.json');
-  try {
-    if (!fs.existsSync(azureDone)) {
+  let azureOk = !uploadsOn() || fs.existsSync(azureDone);
+  if (!azureOk) {
+    try {
       const repo = await azure.pushRecording(dir, { url: UPLOAD_URL, sas: UPLOAD_SAS });
       fs.writeFileSync(azureDone, JSON.stringify({ at: new Date().toISOString() }));
+      azureOk = true;
       // eslint-disable-next-line no-console
       console.log(`recording: pushed ${path.basename(dir)} -> ${repo}`);
-      ipcRenderer.send('recording-upload-result', {
-        ok: true,
-        seconds: (Date.now() - started) / 1000,
-      });
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn(`recording: upload of ${path.basename(dir)} failed: ${e.message}`);
     }
-  } catch (e) {
-    // eslint-disable-next-line no-console
-    console.warn(`recording: upload of ${path.basename(dir)} failed: ${e.message}`);
     ipcRenderer.send('recording-upload-result', {
-      ok: false,
+      ok: azureOk,
       seconds: (Date.now() - started) / 1000,
     });
-    return false;
   }
-  if (await pushToHuggingFace(dir)) fs.rmSync(dir, { recursive: true, force: true });
-  return true;
+  const hfOk = await pushToHuggingFace(dir);
+  // The local copy goes once every copy this build makes has it. Otherwise it stays and is
+  // tried again (when the internet is back, every few minutes, and at the next launch).
+  if (azureOk && hfOk) fs.rmSync(dir, { recursive: true, force: true });
+  return azureOk && hfOk;
 };
 
 const pushRecording = async (dir) => {
@@ -119,7 +111,7 @@ const pushRecording = async (dir) => {
 const pushPending = async () => {
   const prefs = await ipcRenderer.invoke('get-recording-settings');
   const root = prefs && prefs.recordingsDir;
-  if (!root || !uploadsOn() || !fs.existsSync(root)) return;
+  if (!root || !anyUpload() || !fs.existsSync(root)) return;
   const dirs = fs
     .readdirSync(root)
     .map((id) => path.join(root, id))
@@ -148,6 +140,7 @@ export const useAudioRecorder = () => {
   const streamRef = useRef(null);
   const pendingRef = useRef(null); // a start that is still opening the microphone
   const soundRef = useRef({ blocks: 0, loud: 0 }); // of the part being recorded
+  const armedRef = useRef(false); // Auto-record is on: the microphone stays open between diwans
 
   useEffect(() => {
     pushPending();
@@ -155,8 +148,9 @@ export const useAudioRecorder = () => {
     window.addEventListener('online', retry);
     const retryTimer = setInterval(retry, RETRY_MS);
 
-    const startCapture = async (sessionId, folderPath) => {
-      activeDir = folderPath;
+    // Opens the chosen microphone. holdSeconds > 0: audio from before a file is begun is kept
+    // (Auto-record waiting for the first pangti).
+    const openMic = async (holdSeconds) => {
       let deviceId = 'default';
       try {
         deviceId = window.localStorage.getItem('sttm-data-mic-device') || 'default';
@@ -174,8 +168,8 @@ export const useAudioRecorder = () => {
       });
       streamRef.current = stream;
       soundRef.current = { blocks: 0, loud: 0 };
-      const rec = await pcm.open(stream, {
-        holdSeconds: 0,
+      recRef.current = await pcm.open(stream, {
+        holdSeconds,
         onChunk: (block) => {
           let sum = 0;
           for (let i = 0; i < block.length; i += 1) sum += block[i] * block[i];
@@ -183,36 +177,66 @@ export const useAudioRecorder = () => {
           if (Math.sqrt(sum / block.length) / 32768 >= SOUND_LEVEL) soundRef.current.loud += 1;
         },
       });
-      recRef.current = rec;
+    };
+
+    const closeMic = async () => {
+      const rec = recRef.current;
+      recRef.current = null;
+      if (rec) await rec.close();
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    };
+
+    const startCapture = async (sessionId, folderPath) => {
+      activeDir = folderPath;
+      if (!recRef.current) await openMic(0);
+      const rec = recRef.current;
+      // Audio kept from before this moment is written first, so the file starts that much earlier.
+      const held = rec.heldSeconds();
+      soundRef.current = { blocks: 0, loud: 0 };
       const audioDir = path.join(folderPath, 'audio');
       fs.mkdirSync(audioDir, { recursive: true });
       rec.begin(path.join(audioDir, `${sessionId}.wav`));
-      ipcRenderer.send('recording-audio-started', { at: Date.now() });
+      ipcRenderer.send('recording-audio-started', { at: Date.now() - held * 1000 });
+    };
+
+    // Auto-record on: wait with the microphone open (nothing is saved until the first pangti).
+    // Off: close the microphone unless a recording is being made.
+    const handleArm = async (_event, { armed }) => {
+      if (pendingRef.current) await pendingRef.current.catch(() => {});
+      armedRef.current = armed;
+      if (armed && !recRef.current) {
+        pendingRef.current = openMic(PRE_ROLL_S).catch((e) => {
+          // eslint-disable-next-line no-console
+          console.warn(`recording: microphone did not start: ${e.message}`);
+        });
+      } else if (!armed && recRef.current && !activeDir) {
+        closeMic();
+      }
     };
 
     // A part (or a whole recording) is finished: note how complete its audio is, then upload it.
-    // An Always-record part that was quiet, with no pangti shown during it, is not kept.
     const finishPart = (folderPath, health, sound) => {
       const soundShare = sound.blocks ? Math.round((sound.loud / sound.blocks) * 1000) / 1000 : 0;
       let session = null;
       try {
         const f = path.join(folderPath, 'session.json');
         session = JSON.parse(fs.readFileSync(f, 'utf8'));
-        // health covers the whole run of the recorder; partSeconds and soundShare are this part's.
-        const partSeconds = Math.round(((sound.blocks * 2048) / pcm.RATE) * 10) / 10;
-        session = { ...session, audio: { ...health, partSeconds, soundShare } };
+        // partSeconds: the length of this file's audio, from the file itself.
+        const id = path.basename(folderPath);
+        const bytes = fs.statSync(path.join(folderPath, 'audio', `${id}.wav`)).size;
+        const partSeconds = Math.round(((bytes - 44) / 2 / health.rate) * 10) / 10;
+        // An Auto-record microphone is open long before and between recordings, so the whole-run
+        // numbers say nothing about this file.
+        const whole = session.always
+          ? { rate: health.rate, writeErrors: health.writeErrors }
+          : health;
+        session = { ...session, audio: { ...whole, partSeconds, soundShare } };
         fs.writeFileSync(f, JSON.stringify(session, null, 1));
       } catch (_) {
         /* session.json missing: upload still works from the WAV */
-      }
-      if (session && session.always && soundShare < QUIET_SHARE) {
-        const shown = readJsonl(path.join(folderPath, 'human.jsonl')).some((h) => !h.carried);
-        if (!shown) {
-          // eslint-disable-next-line no-console
-          console.log(`recording: ${path.basename(folderPath)} was quiet, not kept`);
-          fs.rmSync(folderPath, { recursive: true, force: true });
-          return;
-        }
       }
       pushRecording(folderPath);
     };
@@ -220,21 +244,23 @@ export const useAudioRecorder = () => {
     const stopCapture = async (folderPath) => {
       if (pendingRef.current) await pendingRef.current.catch(() => {});
       const rec = recRef.current;
-      recRef.current = null;
-      let health = null;
-      if (rec) {
-        health = rec.health();
-        await rec.close();
-      }
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
+      const health = rec ? rec.health() : null;
+      const sound = soundRef.current;
+      soundRef.current = { blocks: 0, loud: 0 };
+      if (armedRef.current && rec) {
+        await rec.end(); // Auto-record keeps waiting for the next diwan
+      } else {
+        await closeMic();
       }
       activeDir = null;
-      finishPart(folderPath, health, soundRef.current);
+      if (!rec) {
+        fs.rmSync(folderPath, { recursive: true, force: true }); // the microphone never opened
+        return;
+      }
+      finishPart(folderPath, health, sound);
     };
 
-    // Always record: the main process closed one part and opened the next. The WAV switches
+    // Auto-record: the main process closed one part and opened the next. The WAV switches
     // between two samples, so nothing is lost; the finished part then uploads.
     const handleRoll = async (_event, { prev, next }) => {
       if (pendingRef.current) await pendingRef.current.catch(() => {});
@@ -257,8 +283,9 @@ export const useAudioRecorder = () => {
       finishPart(prev.folderPath, health, sound);
     };
 
-    const handleToggle = (_event, { isRecording, sessionId, folderPath }) => {
+    const handleToggle = async (_event, { isRecording, sessionId, folderPath }) => {
       if (isRecording) {
+        if (pendingRef.current) await pendingRef.current.catch(() => {}); // still opening
         pendingRef.current = startCapture(sessionId, folderPath).catch((e) => {
           // eslint-disable-next-line no-console
           console.warn(`recording: microphone did not start: ${e.message}`);
@@ -270,9 +297,11 @@ export const useAudioRecorder = () => {
 
     ipcRenderer.on('recording-toggle', handleToggle);
     ipcRenderer.on('recording-roll', handleRoll);
+    ipcRenderer.on('recording-arm', handleArm);
     return () => {
       ipcRenderer.removeListener('recording-toggle', handleToggle);
       ipcRenderer.removeListener('recording-roll', handleRoll);
+      ipcRenderer.removeListener('recording-arm', handleArm);
       window.removeEventListener('online', retry);
       clearInterval(retryTimer);
     };

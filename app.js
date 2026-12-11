@@ -146,6 +146,14 @@ let recordingAlways = false;
 let recordingSeries = null; // id of the first part
 let recordingPart = 1;
 let recordingPartTimer = null;
+// Auto-record does not record all day. It waits ("armed", microphone open, nothing saved) until
+// the first pangti goes up, records while pangtis keep changing, and ends the recording once
+// none has changed for RECORDING_IDLE_MS: the diwan is over. The next pangti starts a new one.
+const RECORDING_IDLE_MS = Number(process.env.STTM_DATA_IDLE_MS) || 10 * 60 * 1000;
+let autoArmed = null; // { kind, visibility, mic, micLabel } while Auto-record is waiting or recording
+let lastVerseAt = 0; // when the last pangti went up
+let recordingIdleTimer = null;
+let recordingEnd = null; // how the recording ended; only on its last part
 
 const uploadKeyOk = () => Boolean(injectedUploadSas && !injectedUploadSas.startsWith('__'));
 
@@ -159,6 +167,7 @@ function recordingPrefs() {
     recordingsDir,
     // { kind, visibility, mic, micLabel } when "Always record" is on, else null
     always: store.get('recording.always') || null,
+    armed: Boolean(autoArmed), // Auto-record is waiting for, or recording, a diwan right now
   };
 }
 
@@ -198,7 +207,17 @@ function writeRecordingFiles() {
         kind: recordingKind,
         visibility: recordingVisibility,
         mic: recordingMic,
-        ...(recordingAlways && { always: true, series: recordingSeries, part: recordingPart }),
+        ...(recordingAlways && {
+          always: true,
+          series: recordingSeries,
+          part: recordingPart,
+          // seconds from the last pangti going up to the end of this part's audio
+          sinceLastPangtiS: Math.round((Date.now() - lastVerseAt) / 100) / 10,
+        }),
+        // On the last part of an Auto-record recording: why it ended. 'idle' = no pangti went up
+        // for idleS seconds, so the diwan ended around the last pangti; the audio after it is
+        // the tail (the last pangti being sung, then whatever followed).
+        ...(recordingEnd && { end: recordingEnd }),
         tester: { gurdwara: recordingPrefs().gurdwaraName },
         consent: store.get('recording.consent') || null,
         startedAt: new Date(recordingStartTime).toISOString(),
@@ -225,6 +244,7 @@ function rollRecording() {
   recordingSessionDir = path.join(recordingsDir, recordingSessionId);
   fs.mkdirSync(recordingSessionDir, { recursive: true });
   // What is on screen now is still on screen when the next part begins.
+  recordingEnd = null;
   recordingEvents = last ? [{ verseId: last.verseId, t: 0, carried: true }] : [];
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('recording-roll', {
@@ -234,8 +254,32 @@ function rollRecording() {
   }
 }
 
-function toggleRecording(payload = {}) {
+function sendArmed() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('recording-arm', { armed: Boolean(autoArmed) });
+  }
+}
+
+// auto: started or ended by Auto-record itself (first pangti / no pangti for a while), not by the
+// Record button. reason: why it ended.
+function toggleRecording(payload = {}, { auto = false, reason = 'stop' } = {}) {
   if (!recordingReady()) return;
+
+  // Auto-record set up (the card in Settings) or STTM just opened with it on: remember the
+  // answers and wait for the first pangti. Nothing is recorded yet.
+  if (!isRecording && !auto && payload.always === true) {
+    autoArmed = {
+      kind: RECORDING_KINDS.includes(payload.kind) ? payload.kind : 'kirtan',
+      visibility: RECORDING_VISIBILITY.includes(payload.visibility)
+        ? payload.visibility
+        : 'private',
+      mic: MIC_SOURCES.includes(payload.mic) ? payload.mic : null,
+      micLabel: typeof payload.micLabel === 'string' ? payload.micLabel.slice(0, 120) : '',
+    };
+    store.set('recording.always', autoArmed);
+    sendArmed();
+    return;
+  }
 
   if (!isRecording) {
     isRecording = true;
@@ -252,29 +296,39 @@ function toggleRecording(payload = {}) {
       source: MIC_SOURCES.includes(payload.mic) ? payload.mic : null,
       label: typeof payload.micLabel === 'string' ? payload.micLabel.slice(0, 120) : '',
     };
-    // Auto-record was set up in the Record card: remembered for the next launches. A one-off
-    // recording leaves it as it is (it is turned off from the card: set-recording-always-off).
-    if (payload.always === true) {
-      store.set('recording.always', {
-        kind: recordingKind,
-        visibility: recordingVisibility,
-        mic: recordingMic.source,
-        micLabel: recordingMic.label,
-      });
-    }
-    recordingAlways = payload.always === true;
+    recordingAlways = auto;
     recordingSeries = recordingSessionId;
     recordingPart = 1;
+    recordingEnd = null;
+    lastVerseAt = Date.now();
     clearInterval(recordingPartTimer);
-    if (recordingAlways) recordingPartTimer = setInterval(rollRecording, RECORDING_PART_MS);
+    clearInterval(recordingIdleTimer);
+    if (recordingAlways) {
+      recordingPartTimer = setInterval(rollRecording, RECORDING_PART_MS);
+      recordingIdleTimer = setInterval(
+        () => {
+          if (isRecording && Date.now() - lastVerseAt >= RECORDING_IDLE_MS) {
+            toggleRecording({}, { auto: true, reason: 'idle' });
+          }
+        },
+        Math.min(30000, RECORDING_IDLE_MS / 4),
+      );
+    }
     trackRecording('recording-started', {
       value: `${recordingKind}/${recordingVisibility}${recordingAlways ? '/always' : ''}`,
     });
   } else {
     isRecording = false;
     clearInterval(recordingPartTimer);
+    clearInterval(recordingIdleTimer);
+    if (recordingAlways) {
+      recordingEnd = { reason, idleS: RECORDING_IDLE_MS / 1000 };
+      // Stop pressed during an Auto-record recording: it stays off until STTM is opened again.
+      if (!auto) autoArmed = null;
+    }
     writeRecordingFiles();
-    trackRecording('recording-stopped');
+    recordingEnd = null;
+    trackRecording('recording-stopped', { value: recordingAlways ? reason : '' });
   }
 
   const state = {
@@ -285,6 +339,7 @@ function toggleRecording(payload = {}) {
     visibility: recordingVisibility,
     startedAt: recordingStartTime,
     always: recordingAlways,
+    armed: Boolean(autoArmed),
   };
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('recording-toggle', state);
@@ -431,9 +486,12 @@ controlApi.use((req, res, next) => {
     return res.status(404).json({ error: 'Control API is disabled' });
   }
   const host = /^(\[[^\]]+\]|[^:]+)(?::\d+)?$/.exec(req.get('host') || '')?.[1];
-  const validHost = host && (host.toLowerCase() === 'localhost' || isIP(host.replace(/^\[|\]$/g, '')));
+  const validHost =
+    host && (host.toLowerCase() === 'localhost' || isIP(host.replace(/^\[|\]$/g, '')));
   if (!validHost || req.get('origin')) {
-    return res.status(403).json({ error: 'Use an HTTP client with the STTM IP address or localhost' });
+    return res
+      .status(403)
+      .json({ error: 'Use an HTTP client with the STTM IP address or localhost' });
   }
   return next();
 });
@@ -1685,6 +1743,8 @@ app.on('ready', () => {
     if (isRecording) {
       isRecording = false;
       clearInterval(recordingPartTimer);
+      clearInterval(recordingIdleTimer);
+      if (recordingAlways) recordingEnd = { reason: 'app-closed', idleS: RECORDING_IDLE_MS / 1000 };
       try {
         writeRecordingFiles();
       } catch (_) {
@@ -1778,7 +1838,14 @@ ipcMain.on('toggle-recording', (_event, payload) => {
 // The renderer's microphone really started: time the verse events from here, so the
 // verse timestamps line up with the WAV.
 ipcMain.on('recording-audio-started', (_event, { at } = {}) => {
-  if (isRecording && Number.isFinite(at)) recordingStartTime = at;
+  if (!isRecording || !Number.isFinite(at)) return;
+  // Pangtis noted before this arrived were timed from a start that was a little off (or, for
+  // Auto-record, from before the seconds of audio kept from just before the first pangti).
+  const shift = (recordingStartTime - at) / 1000;
+  recordingEvents.forEach((e) => {
+    if (!e.carried) e.t = Math.max(0, e.t + shift);
+  });
+  recordingStartTime = at;
 });
 
 ipcMain.on('recording-upload-result', (_event, { ok, seconds } = {}) => {
@@ -1789,10 +1856,14 @@ ipcMain.on('recording-upload-result', (_event, { ok, seconds } = {}) => {
 
 ipcMain.handle('get-recording-settings', () => recordingPrefs());
 
-// Auto-record turned off from the Record card: nothing starts by itself at the next launch. A
-// recording under way carries on until Stop.
+// Auto-record switched off in Settings: it stops waiting for pangtis, and a recording it started
+// ends now (kept and uploaded). Nothing starts by itself at the next launch.
 ipcMain.handle('set-recording-always-off', () => {
   store.set('recording.always', null);
+  const wasAuto = isRecording && recordingAlways;
+  autoArmed = null;
+  if (wasAuto) toggleRecording({}, { auto: true, reason: 'switched-off' });
+  sendArmed();
   return recordingPrefs();
 });
 
@@ -1818,9 +1889,13 @@ ipcMain.handle('give-recording-consent', () => {
 });
 
 ipcMain.on('recording-event', (_event, payload) => {
-  if (!isRecording || !payload || payload.event !== 'verse' || payload.verseId == null) {
-    return;
+  if (!payload || payload.event !== 'verse' || payload.verseId == null) return;
+  if (!isRecording) {
+    // Auto-record is waiting: the first pangti starts the recording.
+    if (!autoArmed || !recordingReady()) return;
+    toggleRecording(autoArmed, { auto: true });
   }
+  lastVerseAt = Date.now();
 
   recordingEvents.push({
     verseId: payload.verseId,

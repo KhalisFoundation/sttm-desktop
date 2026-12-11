@@ -81,8 +81,8 @@ const RecordingSettings = () => {
           {auto
             ? `On: ${AUTO_KINDS[auto.kind] || 'Recording'}, ${
                 auto.visibility === 'public' ? 'Public' : 'Private'
-              }. Recording starts by itself whenever STTM opens. Switch off and on again to change the setup.`
-            : 'For a Gurdwara Sahib that uses STTM regularly. Set up once; after that recording starts by itself whenever STTM opens and uploads as it goes. Nobody presses Record or Stop.'}
+              }. Each diwan is recorded from its first pangti until after its last, with nobody pressing Record or Stop. Switch off and on again to change the setup.`
+            : 'For a Gurdwara Sahib that uses STTM regularly. Set up once; after that every diwan is recorded by itself, from its first pangti until after its last, and uploads as it goes. Nobody presses Record or Stop.'}
         </p>
       </div>
     </div>

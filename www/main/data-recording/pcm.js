@@ -187,6 +187,8 @@ async function open(stream, { onChunk, holdSeconds = HOLD_S } = {}) {
       heldSamples = 0;
     },
     end,
+    // Seconds of audio held while no file is open; begin() writes them at the start of the file.
+    heldSeconds: () => heldSamples / rate,
     setStream(next) {
       try {
         src.disconnect();
