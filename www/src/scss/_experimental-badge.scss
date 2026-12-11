@@ -17,6 +17,12 @@
   white-space: nowrap;
 }
 
+// STTM Data build: its own colour, so it is not mistaken for Experimental
+.experimental-badge.data-build-badge {
+  background-color: #0f766e;
+  color: $white;
+}
+
 // Right end of the workspace bar: the Voice Autopilot recording chip, then this badge, with a gap so
 // they never overlap. The bar styles every div as a tab, so the group undoes that.
 .workspace-bar .workspace-bar-right {

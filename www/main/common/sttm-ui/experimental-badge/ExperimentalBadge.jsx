@@ -12,7 +12,7 @@ const ExperimentalBadge = ({ className }) => {
   if (IS_DATA_BUILD) {
     return (
       <div
-        className={`experimental-badge ${className}`.trim()}
+        className={`experimental-badge data-build-badge ${className}`.trim()}
         title={i18n.t('DATA_BUILD.DESCRIPTION', { version: remote.app.getVersion() })}
       >
         <i className="fa fa-microphone" /> {i18n.t('DATA_BUILD.LABEL')}
