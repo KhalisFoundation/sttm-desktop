@@ -4,6 +4,7 @@
 const git = require('simple-git');
 const util = require('util');
 const exec = util.promisify(require('child_process').exec);
+const execFile = util.promisify(require('child_process').execFile);
 const fs = require('fs');
 const path = require('path');
 
@@ -12,6 +13,48 @@ const {
 } = require('yargs');
 
 const checkVersion = require('./check-version');
+
+// Uploads the installers just built to <os>-<arch>/SikhiToTheMax-Data-latest-*.{dmg,exe} in the
+// release bucket (next to the versioned ones, same public-read access), using the AWS CLI on
+// the build machine and the same credentials electron-builder publishes with.
+const publishLatestCopy = async (version) => {
+  const root = path.join(__dirname, '..');
+  const found = [];
+  ['builds', 'dist'].forEach((d) => {
+    const dir = path.join(root, d);
+    if (!fs.existsSync(dir)) return;
+    fs.readdirSync(dir).forEach((f) => {
+      if (f.includes(version) && /\.(dmg|exe)$/.test(f)) found.push(path.join(dir, f));
+    });
+  });
+  // eslint-disable-next-line no-restricted-syntax
+  for (const file of found) {
+    const name = path.basename(file);
+    const mac = name.match(/-mac-(arm64|x64)\.dmg$/);
+    let key = null;
+    if (mac) key = `mac-${mac[1]}/SikhiToTheMax-Data-latest-mac-${mac[1]}.dmg`;
+    else if (/^SikhiToTheMaxSetup-.*\.exe$/.test(name)) {
+      key = 'win-x64/SikhiToTheMax-Data-latest-Setup.exe';
+    }
+    if (key) {
+      console.log(`Publishing ${name} as ${key}`);
+      // eslint-disable-next-line no-await-in-loop
+      await execFile('aws', [
+        's3',
+        'cp',
+        file,
+        `s3://sttm-releases/${key}`,
+        '--region',
+        'us-west-2',
+        '--acl',
+        'public-read',
+        '--cache-control',
+        'no-cache',
+        '--only-show-errors',
+      ]);
+    }
+  }
+};
 
 const release = async () => {
   let track = '';
@@ -102,6 +145,16 @@ const release = async () => {
       `Dry run complete: ${releaseVersion} built locally (builds/, or dist/ for macArm), not published or tagged`,
     );
     return;
+  }
+
+  // STTM Data: a copy of each installer under a name that never changes, so one link always
+  // gives the newest build. A failure here never blocks the release.
+  if (track === 'data') {
+    try {
+      await publishLatestCopy(releaseVersion);
+    } catch (err) {
+      console.log('Error publishing the stable "latest" copy, continuing..', err.message);
+    }
   }
 
   try {
