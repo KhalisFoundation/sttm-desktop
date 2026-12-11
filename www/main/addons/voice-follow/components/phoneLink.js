@@ -15,9 +15,11 @@ const { phonePageUrl } = require('./phoneInputs');
 const PHONE_ID = 'phone:web';
 const LABEL = 'Phone (scan a code)';
 // Where the phone page is served (it must be https: phones only give the microphone to secure pages).
+// For now a copy of www/phone-mic on GitHub Pages (github.com/JashanSingh126/sttm-phone-mic); it moves
+// to sikhitothemax.org when the feature leaves the experimental release.
 const PAGE =
   (process.env.NODE_ENV === 'development' && process.env.STTM_PHONE_MIC_PAGE) ||
-  'https://www.sikhitothemax.org/mic';
+  'https://jashansingh126.github.io/sttm-phone-mic/';
 const RETRY_MS = 5000;
 
 // status: 'off' | 'starting' | 'offline' | 'waiting' (code shown, no phone yet) | 'connected'
