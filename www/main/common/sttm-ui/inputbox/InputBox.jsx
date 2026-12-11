@@ -8,7 +8,15 @@ const remote = require('@electron/remote');
 
 const analytics = remote.getGlobal('analytics');
 
-const InputBox = ({ placeholder, disabled, className, databaseProgress, query, setQuery }) => {
+const InputBox = ({
+  placeholder,
+  disabled,
+  className,
+  databaseProgress,
+  query,
+  setQuery,
+  onResults,
+}) => {
   const { currentSearchType, currentSource, searchQuery, shortcuts } = useStoreState(
     (state) => state.navigator,
   );
@@ -53,11 +61,15 @@ const InputBox = ({ placeholder, disabled, className, databaseProgress, query, s
     const isAng = !!searchTypeInt;
     if (databaseProgress >= 1 && searchQuery) {
       if (isAng) {
-        loadAng(searchTypeInt).then((rows) => setSearchData(rows));
+        loadAng(searchTypeInt).then((rows) => {
+          setSearchData(rows);
+          onResults(searchQuery, rows);
+        });
       } else {
-        searchShabads(searchQuery, currentSearchType, currentSource).then((rows) =>
-          searchQuery ? setSearchData(rows) : setSearchData([]),
-        );
+        searchShabads(searchQuery, currentSearchType, currentSource).then((rows) => {
+          setSearchData(rows);
+          onResults(searchQuery, rows);
+        });
       }
     }
   }, [searchQuery, currentSearchType, currentSource]);
@@ -86,6 +98,7 @@ InputBox.propTypes = {
   databaseProgress: PropTypes.number,
   query: PropTypes.string,
   setQuery: PropTypes.func,
+  onResults: PropTypes.func,
 };
 
 export default InputBox;
