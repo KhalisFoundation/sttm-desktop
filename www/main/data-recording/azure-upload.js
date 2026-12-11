@@ -2,7 +2,7 @@
 // key (create, write and list; no read or delete) the Voice Autopilot Shadower uses, but in a
 // folder of their own so the source is always clear:
 //
-//   sttm-data/<private|public>/<kirtan|paath|akhand_kirtan>/<gurdwara>/<recording id>/
+//   sttm-data/<private|public>/<kirtan|raag_darbar|paath|akhand_kirtan>/<gurdwara>/<recording id>/
 //       <id>.wav             16 kHz mono 16-bit, as recorded
 //       verse_timestamps.csv verseId,timestamp_seconds: the pangtis shown, by verse ID
 //       human.jsonl          the same, as recorded

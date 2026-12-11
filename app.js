@@ -116,7 +116,15 @@ let endChangelogOpenTimer;
 // the renderer (data-recording/azure-upload.js). Kept in userData so the installed app can
 // always write them; a recording is deleted locally once it is uploaded.
 const recordingsDir = path.join(app.getPath('userData'), 'recordings');
-const RECORDING_KINDS = ['kirtan', 'paath', 'sung_bani', 'akhand_kirtan', 'katha', 'other'];
+const RECORDING_KINDS = [
+  'kirtan',
+  'raag_darbar',
+  'paath',
+  'sung_bani',
+  'akhand_kirtan',
+  'katha',
+  'other',
+];
 const RECORDING_VISIBILITY = ['public', 'private'];
 const RECORDING_CONSENT_VERSION = 3;
 let isRecording = false;
