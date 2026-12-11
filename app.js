@@ -1627,6 +1627,16 @@ app.on('ready', () => {
 
   // Close all other windows if closing the main
   mainWindow.on('close', () => {
+    // Closed while still recording: keep what was recorded. The files Stop would have written are
+    // written now, so the recording uploads at the next launch.
+    if (isRecording) {
+      isRecording = false;
+      try {
+        writeRecordingFiles();
+      } catch (_) {
+        /* the audio stays on disk either way */
+      }
+    }
     if (display2Connected) {
       trackDisplay('display-2-disconnected');
       display2Connected = false;

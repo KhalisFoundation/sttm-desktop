@@ -53,7 +53,11 @@ const pushToHuggingFace = async (dir) => {
 // Upload one finished recording to Azure, then add it to the Hugging Face dataset. The local copy
 // is removed once both have it. If Azure fails (offline) it stays and is retried at the next
 // launch; so does a recording whose Hugging Face copy did not go through yet.
-const pushRecording = async (dir) => {
+const sending = new Set(); // recordings being uploaded right now
+let activeDir = null; // the recording being made: never touched until it has stopped
+const RETRY_MS = 5 * 60 * 1000;
+
+const pushRecordingOnce = async (dir) => {
   const session = readSession(dir);
   if (!session || !uploadsOn()) return false;
   const started = Date.now();
@@ -82,7 +86,18 @@ const pushRecording = async (dir) => {
   return true;
 };
 
-// Recordings left from an earlier run (closed or offline before the upload finished).
+const pushRecording = async (dir) => {
+  if (sending.has(dir)) return true; // already on its way
+  sending.add(dir);
+  try {
+    return await pushRecordingOnce(dir);
+  } finally {
+    sending.delete(dir);
+  }
+};
+
+// Recordings not uploaded yet (offline at the time, or the app was closed first). Tried at
+// launch, whenever the internet comes back, and every few minutes while the app is open.
 const pushPending = async () => {
   const prefs = await ipcRenderer.invoke('get-recording-settings');
   const root = prefs && prefs.recordingsDir;
@@ -93,6 +108,7 @@ const pushPending = async () => {
     .filter((d) => {
       const id = path.basename(d);
       return (
+        d !== activeDir &&
         fs.existsSync(path.join(d, 'session.json')) &&
         fs.existsSync(path.join(d, 'audio', `${id}.wav`))
       );
@@ -116,8 +132,12 @@ export const useAudioRecorder = () => {
 
   useEffect(() => {
     pushPending();
+    const retry = () => pushPending().catch(() => {});
+    window.addEventListener('online', retry);
+    const retryTimer = setInterval(retry, RETRY_MS);
 
     const startCapture = async (sessionId, folderPath) => {
+      activeDir = folderPath;
       let deviceId = 'default';
       try {
         deviceId = window.localStorage.getItem('sttm-data-mic-device') || 'default';
@@ -163,6 +183,7 @@ export const useAudioRecorder = () => {
       } catch (_) {
         /* session.json missing: upload still works from the WAV */
       }
+      activeDir = null;
       pushRecording(folderPath);
     };
 
@@ -178,6 +199,10 @@ export const useAudioRecorder = () => {
     };
 
     ipcRenderer.on('recording-toggle', handleToggle);
-    return () => ipcRenderer.removeListener('recording-toggle', handleToggle);
+    return () => {
+      ipcRenderer.removeListener('recording-toggle', handleToggle);
+      window.removeEventListener('online', retry);
+      clearInterval(retryTimer);
+    };
   }, []);
 };
