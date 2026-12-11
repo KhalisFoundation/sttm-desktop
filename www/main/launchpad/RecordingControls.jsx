@@ -64,6 +64,9 @@ const VIS = [
   ['public', 'fa-globe', 'Public', 'Livestreamed or posted (YouTube, Instagram, Facebook...).'],
 ];
 
+// Settings shows whether Auto-record is on: tell it whenever that may have changed.
+const tellSettings = () => window.dispatchEvent(new Event('sttm-data-auto-changed'));
+
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 // STTM Data recording bar (top right of the workspace): pick what is being recorded,
@@ -90,9 +93,10 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   // Start was pressed once while the input was silent: the next press records anyway.
   const [silentOk, setSilentOk] = useState(false);
   const [recDevice, setRecDevice] = useState(null); // the input being recorded from
-  // Record has two paths. 'once': this diwan, Record then Stop. 'auto': Auto-record, set up once,
-  // then recording starts by itself whenever STTM opens. null: the card that asks which.
-  const [mode, setMode] = useState(null);
+  // The card is used two ways. 'once': Record was pressed, for this diwan. 'auto': the one-time
+  // setup of Auto-record every diwan, opened from Settings > Recording Settings; recording then
+  // starts by itself whenever STTM opens.
+  const [mode, setMode] = useState('once');
   const [alwaysOn, setAlwaysOn] = useState(false); // this recording is an Auto-record one
   const autoStartedRef = useRef(false);
   const isRecordingRef = useRef(false);
@@ -173,8 +177,8 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   }, [isRecording]);
 
   // Each recording: ask whether this diwan is online anywhere, then start.
-  const askThenStart = () => {
-    setMode(null);
+  const askThenStart = (nextMode = 'once') => {
+    setMode(nextMode);
     setChoice(null);
     setKindChoice(null);
     setSilentOk(false);
@@ -210,12 +214,13 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     });
     if (mode === 'auto') {
       autoStartedRef.current = true; // it is running now; nothing more to start this launch
-      ipcRenderer.invoke('get-recording-settings').then(setPrefs);
+      ipcRenderer.invoke('get-recording-settings').then(setPrefs).then(tellSettings);
     }
   };
 
-  const turnAutoOff = () => {
-    ipcRenderer.invoke('set-recording-always-off').then(setPrefs);
+  const closeCard = () => {
+    setAskVis(false);
+    if (mode === 'auto') tellSettings();
   };
 
   const toggle = () => {
@@ -225,12 +230,31 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       return;
     }
     if (!prefs.consentGiven) {
-      setStartAfter(true);
+      setStartAfter('once');
       setWelcome(true);
       return;
     }
     askThenStart();
   };
+
+  // Settings > Recording Settings > Auto-record every diwan was switched on: do its setup now.
+  const toggleRef = useRef(null);
+  toggleRef.current = { prefs, isRecording };
+  useEffect(() => {
+    const onSetup = () => {
+      const cur = toggleRef.current;
+      if (!cur.prefs) return;
+      if (cur.isRecording) ipcRenderer.send('toggle-recording', {}); // kept and uploaded
+      if (!cur.prefs.consentGiven) {
+        setStartAfter('auto');
+        setWelcome(true);
+        return;
+      }
+      askThenStart('auto');
+    };
+    window.addEventListener('sttm-data-auto-setup', onSetup);
+    return () => window.removeEventListener('sttm-data-auto-setup', onSetup);
+  }, []);
 
   const agree = () => {
     ipcRenderer
@@ -239,7 +263,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       .then((next) => {
         setPrefs(next);
         setWelcome(false);
-        if (startAfter) askThenStart();
+        if (startAfter) askThenStart(startAfter);
         setStartAfter(false);
       });
   };
@@ -298,206 +322,171 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     <>
       {slot ? createPortal(bar, slot) : bar}
       {askVis && (
-        <div className="recording-consent-backdrop" role="dialog" aria-modal="true">
+        <div
+          className={`recording-consent-backdrop${mode === 'auto' ? ' over-settings' : ''}`}
+          role="dialog"
+          aria-modal="true"
+        >
           <div className="recording-consent recording-vis">
-            {mode === null && (
-              <>
-                <h3>How do you want to record?</h3>
-                <button type="button" className="vis-option path" onClick={() => setMode('once')}>
-                  <i className="fa fa-dot-circle-o" />
-                  <span>
-                    <b>Record this diwan</b>
-                    <small>You press Record now and Stop when it ends.</small>
-                  </span>
-                  <i className="fa fa-chevron-right go" />
-                </button>
-                <button type="button" className="vis-option path" onClick={() => setMode('auto')}>
-                  <i className="fa fa-refresh" />
-                  <span>
-                    <b>Auto-record every diwan</b>
-                    <small>
-                      Set up once. Recording then starts by itself whenever STTM opens. Nobody
-                      presses Record or Stop.
-                    </small>
-                  </span>
-                  <i className="fa fa-chevron-right go" />
-                </button>
-                {prefs.always && (
-                  <p className="auto-state">
-                    <i className="fa fa-check-circle" /> Auto-record is on (
-                    {kindName(prefs.always.kind)},{' '}
-                    {prefs.always.visibility === 'public' ? 'Public' : 'Private'}).{' '}
-                    <button type="button" className="link" onClick={turnAutoOff}>
-                      Turn off
-                    </button>
-                  </p>
-                )}
-                <div className="recording-consent-actions">
-                  <button type="button" className="secondary" onClick={() => setAskVis(false)}>
-                    Cancel
-                  </button>
-                </div>
-              </>
-            )}
-            {mode !== null && (
-              <>
-                {mode === 'auto' && (
-                  <p className="auto-intro">
-                    <b>Auto-record setup.</b> Answer once. These answers go with every recording
-                    until you change them.
-                  </p>
-                )}
-                <h3>
-                  {mode === 'auto' ? 'What is usually recorded here?' : 'What are you recording?'}
-                </h3>
-                <div className="vis-kinds">
-                  {(mode === 'auto' ? [...KINDS, VARIES] : KINDS).map(([v, label, icon, eg]) => (
-                    <button
-                      key={v}
-                      type="button"
-                      className={`vis-option kind${kindChoice === v ? ' on' : ''}`}
-                      onClick={() => setKindChoice(v)}
-                    >
-                      <i
-                        className={`fa ${kindChoice === v ? 'fa-check-circle' : 'fa-circle-thin'} tick`}
-                      />
-                      <i className={`fa ${icon} kind-icon`} />
-                      <b>{label}</b>
-                      <small>{eg}</small>
-                    </button>
-                  ))}
-                </div>
-                <h3>
-                  {mode === 'auto'
-                    ? 'Are the diwans here online anywhere?'
-                    : 'Is this diwan online anywhere?'}
-                </h3>
-                {VIS.map(([v, icon, title, text]) => (
+            <>
+              {mode === 'auto' && (
+                <p className="auto-intro">
+                  <b>Auto-record setup.</b> Answer once. These answers go with every recording until
+                  you change them.
+                </p>
+              )}
+              <h3>
+                {mode === 'auto' ? 'What is usually recorded here?' : 'What are you recording?'}
+              </h3>
+              <div className="vis-kinds">
+                {(mode === 'auto' ? [...KINDS, VARIES] : KINDS).map(([v, label, icon, eg]) => (
                   <button
                     key={v}
                     type="button"
-                    className={`vis-option ${v}${choice === v ? ' on' : ''}`}
-                    onClick={() => setChoice(v)}
+                    className={`vis-option kind${kindChoice === v ? ' on' : ''}`}
+                    onClick={() => setKindChoice(v)}
                   >
                     <i
-                      className={`fa ${choice === v ? 'fa-check-circle' : 'fa-circle-thin'} tick`}
+                      className={`fa ${kindChoice === v ? 'fa-check-circle' : 'fa-circle-thin'} tick`}
                     />
-                    <i className={`fa ${icon}`} />
-                    <span>
-                      <b>{title}</b>
-                      <small>{text}</small>
-                    </span>
+                    <i className={`fa ${icon} kind-icon`} />
+                    <b>{label}</b>
+                    <small>{eg}</small>
                   </button>
                 ))}
-                {inputs.length > 0 && (
-                  <label className="mic-device" htmlFor="recording-mic-device">
-                    <span>Recording from</span>
-                    <select
-                      id="recording-mic-device"
-                      className="disable-kb-shortcuts"
-                      value={inputs.some((d) => d.id === device) ? device : inputs[0].id}
-                      onChange={(e) => {
-                        setDevice(e.target.value);
-                        setSilentOk(false);
-                      }}
-                    >
-                      {(() => {
-                        const opt = (d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.label}
-                          </option>
-                        );
-                        const mixers = inputs.filter((d) => micKind(d.label) === 'mixer');
-                        if (!mixers.length) return inputs.map(opt);
-                        return [
-                          <optgroup key="mixer" label="Mixer">
-                            {mixers.map(opt)}
-                          </optgroup>,
-                          <optgroup key="other" label="Other inputs">
-                            {inputs.filter((d) => micKind(d.label) !== 'mixer').map(opt)}
-                          </optgroup>,
-                        ];
-                      })()}
-                    </select>
-                  </label>
-                )}
-                {inputs.length > 0 &&
-                  (() => {
-                    // Under the input: how it sounds, then one note. Silence comes first (a mic that
-                    // hears nothing records nothing); otherwise the mixer is thanked, a laptop mic is
-                    // welcomed (with a nudge to the mixer when one can be connected), and an input
-                    // picked by accident (webcam, phone, Bluetooth, virtual) is pointed out.
-                    // Start is never blocked.
-                    const kindNow = micKind((inputs.find((d) => d.id === cardDevice) || {}).label);
-                    const { heard } = cardLevel;
-                    let tip = null;
-                    if (heard === false) {
-                      tip = (
-                        <span className={`mic-note ${silentOk ? 'warn' : 'quiet'}`}>
-                          <i className="fa fa-exclamation-circle" />{' '}
-                          {silentOk
-                            ? 'Press again to record anyway.'
-                            : 'Is it on? Or pick another input.'}
-                        </span>
-                      );
-                    } else if (kindNow === 'mixer') {
-                      tip = (
-                        <span className="mic-note good">
-                          <i className="fa fa-check-circle" /> Mixer connected. Thank you!
-                        </span>
-                      );
-                    } else {
-                      tip = (
-                        <span className={`mic-note${WRONG_KINDS.includes(kindNow) ? ' warn' : ''}`}>
-                          <i className="fa fa-info-circle" />{' '}
-                          {WRONG_KINDS.includes(kindNow)
-                            ? `${MIC_WARN[kindNow]} The laptop mic or the mixer works better.`
-                            : 'This works. A mixer is even better.'}
-                        </span>
-                      );
-                    }
-                    return (
-                      <div className="mic-status">
-                        <LevelMeter level={cardLevel.level} heard={heard} compact />
-                        <span
-                          className={`mic-heard${heard === true ? ' on' : ''}${heard === false ? ' off' : ''}`}
-                        >
-                          {HEARD_TEXT[String(heard)]}
-                        </span>
-                        {tip}
-                      </div>
-                    );
-                  })()}
-                <div className="recording-consent-actions">
-                  <button type="button" className="secondary" onClick={() => setMode(null)}>
-                    Back
-                  </button>
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={!choice || !kindChoice}
-                    onClick={() => {
-                      // A silent input: say so once; a second press records anyway.
-                      if (cardLevel.heard === false && !silentOk) {
-                        setSilentOk(true);
-                        return;
-                      }
-                      startWith(kindChoice, choice);
+              </div>
+              <h3>
+                {mode === 'auto'
+                  ? 'Are the diwans here online anywhere?'
+                  : 'Is this diwan online anywhere?'}
+              </h3>
+              {VIS.map(([v, icon, title, text]) => (
+                <button
+                  key={v}
+                  type="button"
+                  className={`vis-option ${v}${choice === v ? ' on' : ''}`}
+                  onClick={() => setChoice(v)}
+                >
+                  <i className={`fa ${choice === v ? 'fa-check-circle' : 'fa-circle-thin'} tick`} />
+                  <i className={`fa ${icon}`} />
+                  <span>
+                    <b>{title}</b>
+                    <small>{text}</small>
+                  </span>
+                </button>
+              ))}
+              {inputs.length > 0 && (
+                <label className="mic-device" htmlFor="recording-mic-device">
+                  <span>Recording from</span>
+                  <select
+                    id="recording-mic-device"
+                    className="disable-kb-shortcuts"
+                    value={inputs.some((d) => d.id === device) ? device : inputs[0].id}
+                    onChange={(e) => {
+                      setDevice(e.target.value);
+                      setSilentOk(false);
                     }}
                   >
                     {(() => {
-                      if (cardLevel.heard === false && silentOk) return 'Record anyway';
-                      return mode === 'auto' ? 'Turn on auto-record' : 'Start recording';
+                      const opt = (d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.label}
+                        </option>
+                      );
+                      const mixers = inputs.filter((d) => micKind(d.label) === 'mixer');
+                      if (!mixers.length) return inputs.map(opt);
+                      return [
+                        <optgroup key="mixer" label="Mixer">
+                          {mixers.map(opt)}
+                        </optgroup>,
+                        <optgroup key="other" label="Other inputs">
+                          {inputs.filter((d) => micKind(d.label) !== 'mixer').map(opt)}
+                        </optgroup>,
+                      ];
                     })()}
-                  </button>
-                </div>
-              </>
-            )}
+                  </select>
+                </label>
+              )}
+              {inputs.length > 0 &&
+                (() => {
+                  // Under the input: how it sounds, then one note. Silence comes first (a mic that
+                  // hears nothing records nothing); otherwise the mixer is thanked, a laptop mic is
+                  // welcomed (with a nudge to the mixer when one can be connected), and an input
+                  // picked by accident (webcam, phone, Bluetooth, virtual) is pointed out.
+                  // Start is never blocked.
+                  const kindNow = micKind((inputs.find((d) => d.id === cardDevice) || {}).label);
+                  const { heard } = cardLevel;
+                  let tip = null;
+                  if (heard === false) {
+                    tip = (
+                      <span className={`mic-note ${silentOk ? 'warn' : 'quiet'}`}>
+                        <i className="fa fa-exclamation-circle" />{' '}
+                        {silentOk
+                          ? 'Press again to record anyway.'
+                          : 'Is it on? Or pick another input.'}
+                      </span>
+                    );
+                  } else if (kindNow === 'mixer') {
+                    tip = (
+                      <span className="mic-note good">
+                        <i className="fa fa-check-circle" /> Mixer connected. Thank you!
+                      </span>
+                    );
+                  } else {
+                    tip = (
+                      <span className={`mic-note${WRONG_KINDS.includes(kindNow) ? ' warn' : ''}`}>
+                        <i className="fa fa-info-circle" />{' '}
+                        {WRONG_KINDS.includes(kindNow)
+                          ? `${MIC_WARN[kindNow]} The laptop mic or the mixer works better.`
+                          : 'This works. A mixer is even better.'}
+                      </span>
+                    );
+                  }
+                  return (
+                    <div className="mic-status">
+                      <LevelMeter level={cardLevel.level} heard={heard} compact />
+                      <span
+                        className={`mic-heard${heard === true ? ' on' : ''}${heard === false ? ' off' : ''}`}
+                      >
+                        {HEARD_TEXT[String(heard)]}
+                      </span>
+                      {tip}
+                    </div>
+                  );
+                })()}
+              <div className="recording-consent-actions">
+                <button type="button" className="secondary" onClick={closeCard}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={!choice || !kindChoice}
+                  onClick={() => {
+                    // A silent input: say so once; a second press records anyway.
+                    if (cardLevel.heard === false && !silentOk) {
+                      setSilentOk(true);
+                      return;
+                    }
+                    startWith(kindChoice, choice);
+                  }}
+                >
+                  {(() => {
+                    if (cardLevel.heard === false && silentOk) return 'Record anyway';
+                    return mode === 'auto' ? 'Turn on auto-record' : 'Start recording';
+                  })()}
+                </button>
+              </div>
+            </>
           </div>
         </div>
       )}
       {welcome && (
-        <div className="recording-consent-backdrop" role="dialog" aria-modal="true">
+        <div
+          className={`recording-consent-backdrop${startAfter === 'auto' ? ' over-settings' : ''}`}
+          role="dialog"
+          aria-modal="true"
+        >
           <div className="recording-consent">
             <h3>May we record, with your permission?</h3>
             <p className="recording-ask">
@@ -540,6 +529,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
                 className="secondary"
                 onClick={() => {
                   setWelcome(false);
+                  if (startAfter === 'auto') tellSettings();
                   setStartAfter(false);
                 }}
               >

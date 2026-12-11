@@ -727,7 +727,12 @@ ul {
   inset: 0;
   justify-content: center;
   position: fixed;
-  z-index: 1000;
+  z-index: 1300; // above the Settings overlay (1200): the Auto-record setup opens from there
+
+  // Opened over Settings: dim it, so the card reads as the one thing to answer.
+  &.over-settings {
+    background: rgba(17, 24, 39, 0.45);
+  }
 }
 
 .recording-consent {
@@ -931,52 +936,13 @@ ul {
     }
   }
 
-  .vis-option.path {
-    color: #1f2937;
-    width: 100%;
-
-    > .fa:first-child {
-      color: #0f766e;
-      font-size: 18px;
-      width: 20px;
-    }
-
-    .go {
-      color: #9ca3af;
-      margin-left: auto;
-    }
-
-    &:hover {
-      border-color: #0f766e;
-    }
-  }
-
-  .auto-intro,
-  .auto-state {
-    color: #374151;
-    font-size: 12px;
-    margin: 0;
-  }
-
   .auto-intro {
     background: #ecfdf5;
     border-radius: 8px;
+    color: #374151;
+    font-size: 12px;
+    margin: 0;
     padding: 8px 10px;
-  }
-
-  .auto-state {
-    .fa {
-      color: #0f766e;
-    }
-
-    .link {
-      background: none;
-      border: 0;
-      color: #b91c1c;
-      cursor: pointer;
-      padding: 0;
-      text-decoration: underline;
-    }
   }
 
   .mic-device {
