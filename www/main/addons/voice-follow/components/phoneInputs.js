@@ -26,4 +26,13 @@ const namesHidden = (devices) => {
   return inputs.length > 0 && inputs.every((d) => !d.label);
 };
 
-module.exports = { isPhoneInput, phoneInputs, namesHidden };
+// The address the phone opens (the QR code): the phone page, the code for this computer and, away
+// from the live sync server, which sync server to meet on.
+const LIVE_API = 'https://api.sikhitothemax.org';
+const phonePageUrl = (page, code, api) => {
+  if (!page || !code) return '';
+  const where = api && api !== LIVE_API ? `&api=${encodeURIComponent(api)}` : '';
+  return `${page}${page.includes('?') ? '&' : '?'}c=${encodeURIComponent(code)}${where}`;
+};
+
+module.exports = { isPhoneInput, phoneInputs, namesHidden, phonePageUrl, LIVE_API };

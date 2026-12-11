@@ -1,9 +1,11 @@
 import { version as appVersion } from '../../../../package.json';
 
 const useStageAPI = appVersion.includes('alpha') || process.env.NODE_ENV === 'development';
-export const API_ENDPOINT = useStageAPI
-  ? 'https://stgapi.sikhitothemax.org'
-  : 'https://api.sikhitothemax.org';
+const hosted = useStageAPI ? 'https://stgapi.sikhitothemax.org' : 'https://api.sikhitothemax.org';
+// Development only: STTM_SYNC_API points the app at a local stand-in for the sync server
+// (test/phone-mic/relay.js), so nothing in a test reaches the real one.
+const local = process.env.NODE_ENV === 'development' ? process.env.STTM_SYNC_API : '';
+export const API_ENDPOINT = local || hosted;
 
 export const SOCKET_SCRIPT_SOURCE = `${API_ENDPOINT}/socket.io/socket.io.js`;
 

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101418" />
+    <title>SikhiToTheMax microphone</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="main">
+      <div id="dot" aria-hidden="true">&#127908;</div>
+      <h1 id="title">Connecting…</h1>
+      <p id="text">Allow the microphone when your phone asks.</p>
+      <div id="bar"><div id="fill"></div></div>
+      <button id="go" type="button">Turn on the microphone</button>
+    </main>
+    <script>
+      // The phone side of "Phone (scan a code)" in SikhiToTheMax Voice Autopilot.
+      // The address carries the code of the computer to join (?c=CODE). This page opens the phone's
+      // microphone and sends its sound straight to that computer over the local network (WebRTC).
+      // The sync server only passes the short hand-shake between the two.
+      (function () {
+        'use strict';
+        var LIVE = 'https://api.sikhitothemax.org';
+        var STAGE = 'https://stgapi.sikhitothemax.org';
+        var q = new URLSearchParams(location.search);
+        var code = (q.get('c') || '').trim();
+        // Another sync server is taken from the address only for the staging one, or for a local
+        // one while this page itself is opened from the same computer (testing).
+        var api = LIVE;
+        var asked = q.get('api') || '';
+        var here = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+        if (asked === STAGE) api = STAGE;
+        else if (here && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(asked)) api = asked;
+
+        var main = document.getElementById('main');
+        var title = document.getElementById('title');
+        var text = document.getElementById('text');
+        var fill = document.getElementById('fill');
+        var go = document.getElementById('go');
+        var show = function (cls, head, body) {
+          main.className = cls;
+          title.textContent = head;
+          text.textContent = body;
+        };
+
+        var stream = null;
+        var socket = null;
+        var pc = null;
+        var again = null;
+        var lock = null;
+
+        var keepAwake = function () {
+          if (!navigator.wakeLock || document.visibilityState !== 'visible') return;
+          navigator.wakeLock
+            .request('screen')
+            .then(function (l) {
+              lock = l;
+            })
+            .catch(function () {});
+        };
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible' && stream) keepAwake();
+        });
+
+        var send = function (kind, more) {
+          if (!socket) return;
+          var msg = { type: 'phone-mic', from: 'phone', kind: kind };
+          Object.keys(more || {}).forEach(function (k) {
+            msg[k] = more[k];
+          });
+          socket.emit('data', msg);
+        };
+
+        var waiting = function () {
+          show(
+            '',
+            'Looking for the computer…',
+            'Keep SikhiToTheMax open on the computer, on the same Wi-Fi as this phone.',
+          );
+        };
+
+        var offer = function () {
+          if (!stream || !socket) return;
+          clearTimeout(again);
+          if (pc) {
+            pc.onconnectionstatechange = null;
+            pc.close();
+          }
+          var peer = new RTCPeerConnection({ iceServers: [] });
+          pc = peer;
+          stream.getAudioTracks().forEach(function (track) {
+            peer.addTrack(track, stream);
+          });
+          peer.onicecandidate = function (e) {
+            if (e.candidate) send('ice', { candidate: e.candidate });
+          };
+          peer.onconnectionstatechange = function () {
+            if (pc !== peer) return;
+            if (peer.connectionState === 'connected') {
+              show(
+                'on',
+                'Microphone connected',
+                'Place this phone near the Raagi or a speaker. Keep this page open, the screen on and the phone charging. Next time, open this same page (add it to your Home Screen) and it connects by itself, no scan.',
+              );
+            }
+            if (peer.connectionState === 'failed' || peer.connectionState === 'disconnected') {
+              waiting();
+              again = setTimeout(offer, 2000);
+            }
+          };
+          peer
+            .createOffer()
+            .then(function (o) {
+              return peer.setLocalDescription(o);
+            })
+            .then(function () {
+              if (pc === peer) send('offer', { offer: peer.localDescription });
+            })
+            .catch(function () {
+              again = setTimeout(offer, 2000);
+            });
+        };
+
+        var onData = function (msg) {
+          if (!msg || msg.type !== 'phone-mic' || msg.from !== 'app') return;
+          if (msg.kind === 'hello') offer();
+          if (msg.kind === 'answer' && pc && msg.answer)
+            pc.setRemoteDescription(msg.answer).catch(function () {});
+          if (msg.kind === 'ice' && pc && msg.candidate)
+            pc.addIceCandidate(msg.candidate).catch(function () {});
+          if (msg.kind === 'bye') {
+            if (pc) pc.close();
+            pc = null;
+            waiting();
+          }
+        };
+
+        var join = function () {
+          var script = document.createElement('script');
+          script.src = api + '/socket.io/socket.io.js';
+          script.onerror = function () {
+            show(
+              'bad',
+              'No connection',
+              'This phone could not reach the internet. Check the Wi-Fi and open the code again.',
+            );
+          };
+          script.onload = function () {
+            socket = window.io(api + '/' + encodeURIComponent(code));
+            socket.on('data', onData);
+            socket.on('connect', function () {
+              waiting();
+              offer();
+            });
+          };
+          document.body.appendChild(script);
+        };
+
+        var meter = function () {
+          var Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          var ctx = new Ctx();
+          var analyser = ctx.createAnalyser();
+          analyser.fftSize = 1024;
+          ctx.createMediaStreamSource(stream).connect(analyser);
+          // Some phones only run the level bar after a touch; the sound itself is sent either way.
+          var wake = function () {
+            if (ctx.state === 'suspended') ctx.resume();
+          };
+          wake();
+          document.addEventListener('touchend', wake);
+          var buf = new Float32Array(analyser.fftSize);
+          setInterval(function () {
+            analyser.getFloatTimeDomainData(buf);
+            var peak = 0;
+            for (var i = 0; i < buf.length; i += 1) peak = Math.max(peak, Math.abs(buf[i]));
+            var db = 20 * Math.log10(peak || 1e-6);
+            fill.style.width = Math.round(Math.max(0, Math.min(1, (db + 60) / 60)) * 100) + '%';
+          }, 100);
+        };
+
+        var start = function () {
+          main.className = '';
+          navigator.mediaDevices
+            .getUserMedia({
+              audio: {
+                channelCount: 1,
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false,
+              },
+            })
+            .then(function (s) {
+              stream = s;
+              keepAwake();
+              meter();
+              join();
+            })
+            .catch(function (e) {
+              var blocked = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+              show(
+                'ask bad',
+                blocked ? 'Microphone not allowed' : 'Microphone not available',
+                blocked
+                  ? 'Allow the microphone for this page in the browser, then tap the button.'
+                  : 'This phone did not give a microphone. Tap the button to try again.',
+              );
+            });
+        };
+
+        go.addEventListener('click', start);
+        if (!code) {
+          show(
+            'bad',
+            'Scan the code again',
+            'Open this page by scanning the code shown in SikhiToTheMax on the computer.',
+          );
+        } else if (
+          !navigator.mediaDevices ||
+          !navigator.mediaDevices.getUserMedia ||
+          !window.RTCPeerConnection
+        ) {
+          show(
+            'bad',
+            'This browser cannot do it',
+            'Open the code with Safari on an iPhone or Chrome on Android.',
+          );
+        } else {
+          start();
+        }
+      })();
+    </script>
+  </body>
+</html>

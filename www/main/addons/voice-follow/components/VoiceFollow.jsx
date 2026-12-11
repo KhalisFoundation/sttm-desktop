@@ -1079,6 +1079,10 @@ const MODES = {
 // The microphone chosen on the start screen (a deviceId; empty = the system default).
 // Per-computer convenience, so browser storage is enough.
 const MIC_PREF_KEY = 'vf-mic-device';
+const phoneLink = require('./phoneLink');
+const { isPhoneInput } = require('./phoneInputs');
+const micReminder = require('./micReminder');
+
 const readMicPref = () => {
   try {
     return window.localStorage.getItem(MIC_PREF_KEY) || '';
@@ -3152,9 +3156,14 @@ const VoiceFollow = () => {
     let stream;
     try {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
-        });
+        // "Phone (scan a code)": the phone's sound as it arrives (throws NotFoundError when no
+        // phone is connected, which is handled like an unplugged microphone below).
+        stream =
+          wanted === phoneLink.PHONE_ID
+            ? phoneLink.openStream()
+            : await navigator.mediaDevices.getUserMedia({
+                audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
+              });
       } catch (e) {
         // The chosen microphone was unplugged: listen through the system default instead.
         const gone = e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
@@ -3176,7 +3185,10 @@ const VoiceFollow = () => {
     rankedViewRef.current = 0;
     setRankedView([]);
     setCurrentView(null);
-    const device = stream.getAudioTracks?.()[0]?.label || 'Microphone';
+    const device =
+      (wanted === phoneLink.PHONE_ID && phoneLink.connected() && phoneLink.LABEL) ||
+      stream.getAudioTracks?.()[0]?.label ||
+      'Microphone';
     setAudioView({ seconds: 0, level: 0, rms: 0, peak: 0, device });
     volumeRef.current = { hist: [], state: 'good' };
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -6903,9 +6915,33 @@ const VoiceFollow = () => {
   const chooseMic = (deviceId) => {
     setMicId(deviceId);
     saveMicPref(deviceId);
+    // An iPhone picked by hand is picked on purpose: no microphone reminder for it.
+    const picked = mics.list.find((d) => d.deviceId === deviceId);
+    if (picked && isPhoneInput(picked.label)) micReminder.choose(picked.label, 'phone');
   };
+  const phoneChosen = micId === phoneLink.PHONE_ID;
+  // The link to the phone is kept up while the phone is the chosen microphone, and on a computer
+  // a phone has connected to before (so that phone only has to open its page again).
+  const [phoneUp, setPhoneUp] = useState(phoneLink.connected);
+  useEffect(() => phoneLink.subscribe(() => setPhoneUp(phoneLink.connected())), []);
+  useEffect(() => {
+    phoneLink.want(phoneChosen || phoneLink.paired());
+  }, [phoneChosen]);
+  // A phone that connects becomes the microphone by itself (opening its page was the choice),
+  // except in the middle of a session.
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    if (!phoneUp) return;
+    phoneLink.markPaired();
+    if (!activeRef.current && micIdRef.current !== phoneLink.PHONE_ID) {
+      setMicId(phoneLink.PHONE_ID);
+      saveMicPref(phoneLink.PHONE_ID);
+    }
+  }, [phoneUp]);
   // The picker shows the saved microphone, else the system default, else the first one.
   const shownMic =
+    (phoneChosen && { deviceId: phoneLink.PHONE_ID, label: '' }) ||
     mics.list.find((d) => d.deviceId === micId) ||
     mics.list.find((d) => mics.defaultGroup && d.groupId === mics.defaultGroup) ||
     mics.list[0] ||
@@ -7420,7 +7456,6 @@ const VoiceFollow = () => {
               <i className="fa fa-microphone" aria-hidden="true" />
               <select
                 value={shownMic ? shownMic.deviceId : ''}
-                disabled={mics.list.length < 2}
                 title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
                 onChange={(e) => chooseMic(e.target.value)}
               >
@@ -7430,15 +7465,14 @@ const VoiceFollow = () => {
                     {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
                   </option>
                 ))}
+                <option value={phoneLink.PHONE_ID}>
+                  {i18n.t(`VOICE_FOLLOW.${phoneUp ? 'PHONE_MIC_OPTION_ON' : 'PHONE_MIC_OPTION'}`)}
+                </option>
               </select>
             </span>
           </label>
           <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
-          <PhoneMic
-            shownId={shownMic ? shownMic.deviceId : ''}
-            shownLabel={shownMic ? shownMic.label : ''}
-            onChoose={chooseMic}
-          />
+          <PhoneMic chosen={phoneChosen} shownLabel={shownMic ? shownMic.label : ''} />
           <HwCheck />
           <HelpLinks />
           {dlBar}
