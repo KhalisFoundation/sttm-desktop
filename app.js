@@ -120,6 +120,7 @@ const RECORDING_KINDS = [
   'kirtan',
   'raag_darbar',
   'paath',
+  'sangat_paath',
   'sung_bani',
   'akhand_kirtan',
   'katha',

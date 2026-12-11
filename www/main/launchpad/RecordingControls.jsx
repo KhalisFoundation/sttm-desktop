@@ -5,7 +5,7 @@ import { ipcRenderer } from 'electron';
 import { useStoreState, useStoreActions } from 'easy-peasy';
 
 import { useKeys, useRecordingState } from '../common/hooks';
-import { micKind, useInputLevel, LevelMeter } from '../common/mic-check';
+import { MIC_WARN, micKind, useInputLevel, LevelMeter } from '../common/mic-check';
 
 const HEARD_TEXT = { true: 'Hearing it', null: 'Listening', false: 'No sound' };
 // Inputs that are probably the wrong one (kinds from common/mic-check): their note is red.
@@ -15,8 +15,15 @@ const WRONG_KINDS = ['webcam', 'phone', 'bluetooth', 'virtual'];
 const KINDS = [
   ['kirtan', 'Kirtan', 'fa-music', 'Shabad Kirtan by Ragi Singhs'],
   ['raag_darbar', 'Raag Darbar Kirtan', 'fa-volume-up', 'Raag Kirtan, long drawn-out singing'],
-  ['paath', 'Paath', 'fa-book', 'Japji Sahib Ji, Rehras Sahib Ji'],
-  ['akhand_kirtan', 'Sangat Roopi Kirtan', 'fa-refresh', 'Akhand Kirtan, AKJ Smagams'],
+  ['akhand_kirtan', 'Sangat Kirtan', 'fa-refresh', 'Sangat sings together: AKJ, Dodra'],
+  ['paath', 'Paath', 'fa-book', 'One person reciting: Japji Sahib Ji, Sukhmani Sahib Ji'],
+  ['sangat_paath', 'Sangat Paath', 'fa-users', 'Sangat recites together'],
+  [
+    'sung_bani',
+    'Sung Paath',
+    'fa-leaf',
+    'Bani sung as Kirtan: Asa Di Vaar, Kirtan Roopi Rehras Sahib',
+  ],
 ];
 const DEVICE_KEY = 'sttm-data-mic-device'; // the input chosen on this PC (useAudioRecorder reads it)
 
@@ -295,7 +302,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
                     const mixers = inputs.filter((d) => micKind(d.label) === 'mixer');
                     if (!mixers.length) return inputs.map(opt);
                     return [
-                      <optgroup key="mixer" label="Mixer: best for training">
+                      <optgroup key="mixer" label="Mixer">
                         {mixers.map(opt)}
                       </optgroup>,
                       <optgroup key="other" label="Other inputs">
@@ -309,8 +316,10 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
             {inputs.length > 0 &&
               (() => {
                 // Under the input: how it sounds, then one note. Silence comes first (a mic that
-                // hears nothing records nothing); otherwise the mixer is thanked and anything else
-                // is told it is less useful for training. Start is never blocked.
+                // hears nothing records nothing); otherwise the mixer is thanked, a laptop mic is
+                // welcomed (with a nudge to the mixer when one can be connected), and an input
+                // picked by accident (webcam, phone, Bluetooth, virtual) is pointed out.
+                // Start is never blocked.
                 const kindNow = micKind((inputs.find((d) => d.id === cardDevice) || {}).label);
                 const { heard } = cardLevel;
                 let tip = null;
@@ -326,13 +335,16 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
                 } else if (kindNow === 'mixer') {
                   tip = (
                     <span className="mic-note good">
-                      <i className="fa fa-check-circle" /> Mixer: best for training. Thank you!
+                      <i className="fa fa-check-circle" /> Mixer connected. Thank you!
                     </span>
                   );
                 } else {
                   tip = (
                     <span className={`mic-note${WRONG_KINDS.includes(kindNow) ? ' warn' : ''}`}>
-                      <i className="fa fa-info-circle" /> Not the mixer: less useful for training.
+                      <i className="fa fa-info-circle" />{' '}
+                      {WRONG_KINDS.includes(kindNow)
+                        ? `${MIC_WARN[kindNow]} The laptop mic or the mixer works better.`
+                        : 'This works. A mixer is even better.'}
                     </span>
                   );
                 }
