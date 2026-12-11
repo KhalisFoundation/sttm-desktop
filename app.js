@@ -185,7 +185,8 @@ function trackRecording(action, fields = {}) {
 function recordingReady() {
   const prefs = recordingPrefs();
   // No upload token (a local build): recordings are still made and kept in userData/recordings.
-  return prefs.consentGiven; // the Gurdwara Sahib name is optional
+  // The Gurdwara Sahib's name is required: every recording is filed under it.
+  return prefs.consentGiven && Boolean(prefs.gurdwaraName.trim());
 }
 
 // Written at Stop, next to the WAV the renderer saves into <dir>/audio/: the verses the sevadaar
@@ -1869,7 +1870,10 @@ ipcMain.handle('set-recording-always-off', () => {
 
 ipcMain.handle('save-recording-settings', (_event, { gurdwaraName } = {}) => {
   const wasReady = recordingReady();
-  if (typeof gurdwaraName === 'string') store.set('recording.gurdwaraName', gurdwaraName);
+  // An empty name is not saved: the last name given stays.
+  if (typeof gurdwaraName === 'string' && gurdwaraName.trim()) {
+    store.set('recording.gurdwaraName', gurdwaraName.trim());
+  }
   if (!wasReady && recordingReady()) {
     trackRecording('recording-settings-saved');
   }

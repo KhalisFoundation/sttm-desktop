@@ -72,7 +72,7 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 // STTM Data recording bar (top right of the workspace): pick what is being recorded,
 // Private (not online anywhere: the most valuable, kept for fair testing, never trained on) or
 // Public (livestreamed or shared: used for training), then Record / Stop. A short welcome card
-// with the consent (and an optional Gurdwara Sahib name) shows once, when the app opens.
+// with the consent and the Gurdwara Sahib name (required) shows when the app opens, until given.
 const RecordingControls = ({ refreshKey, searchRef }) => {
   // STTM Data build: recording is always on (no Voice Autopilot in this build).
   const { dataRecording } = useStoreState((state) => state.userSettings);
@@ -123,7 +123,8 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     ipcRenderer.invoke('get-recording-settings').then((p) => {
       setPrefs(p);
       setGurdwara(p.gurdwaraName || '');
-      if (!p.consentGiven && !welcomedRef.current) setWelcome(true);
+      // Asked once per launch until there is both the OK and the Gurdwara Sahib's name.
+      if ((!p.consentGiven || !p.gurdwaraName) && !welcomedRef.current) setWelcome(true);
       welcomedRef.current = true;
     });
   }, [refreshKey, enabled]);
@@ -142,7 +143,15 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
 
   // Auto-record is set up: start by itself, once per launch, a moment after the app has opened.
   useEffect(() => {
-    if (!prefs || !prefs.always || !prefs.consentGiven || autoStartedRef.current) return undefined;
+    if (
+      !prefs ||
+      !prefs.always ||
+      !prefs.consentGiven ||
+      !prefs.gurdwaraName ||
+      autoStartedRef.current
+    ) {
+      return undefined;
+    }
     const t = setTimeout(() => {
       autoStartedRef.current = true;
       if (isRecordingRef.current) return;
@@ -241,7 +250,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       ipcRenderer.send('toggle-recording', {});
       return;
     }
-    if (!prefs.consentGiven) {
+    if (!prefs.consentGiven || !prefs.gurdwaraName) {
       setStartAfter('once');
       setWelcome(true);
       return;
@@ -257,7 +266,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       const cur = toggleRef.current;
       if (!cur.prefs) return;
       if (cur.isRecording) ipcRenderer.send('toggle-recording', {}); // kept and uploaded
-      if (!cur.prefs.consentGiven) {
+      if (!cur.prefs.consentGiven || !cur.prefs.gurdwaraName) {
         setStartAfter('auto');
         setWelcome(true);
         return;
@@ -269,6 +278,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   }, []);
 
   const agree = () => {
+    if (!gurdwara.trim()) return; // the name is required: every recording is filed under it
     ipcRenderer
       .invoke('save-recording-settings', { gurdwaraName: gurdwara.trim() })
       .then(() => ipcRenderer.invoke('give-recording-consent'))
@@ -540,7 +550,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
                 id="recording-gurdwara"
                 className="disable-kb-shortcuts"
                 value={gurdwara}
-                placeholder="Gurdwara Sahib (optional)"
+                placeholder="Gurdwara Sahib name (required)"
                 onChange={(e) => setGurdwara(e.target.value)}
               />
             </label>
@@ -556,7 +566,13 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
               >
                 Not now
               </button>
-              <button type="button" className="primary" onClick={agree}>
+              <button
+                type="button"
+                className="primary"
+                disabled={!gurdwara.trim()}
+                title={gurdwara.trim() ? '' : 'Type the Gurdwara Sahib name first'}
+                onClick={agree}
+              >
                 {startAfter ? 'Yes, record' : 'Yes, I agree'}
               </button>
             </div>
