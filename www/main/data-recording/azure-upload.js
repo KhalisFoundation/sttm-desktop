@@ -9,7 +9,7 @@
 //       session.json         kind, Private/Public, mic, Gurdwara Sahib, consent, audio health
 //       complete.json        written last: the recording is fully uploaded
 //
-// Moving recordings on to Hugging Face is done later, outside the app. uploaded.json in the
+// A second copy goes to one Hugging Face dataset (hf-upload.js). uploaded.json in the
 // recording folder keeps what has been sent, so an interrupted upload resumes.
 const fs = require('fs');
 const path = require('path');

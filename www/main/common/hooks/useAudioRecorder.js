@@ -4,36 +4,71 @@ import { ipcRenderer } from 'electron';
 const fs = require('fs');
 const path = require('path');
 const azure = require('../../data-recording/azure-upload');
-// The Shadower's Azure container and its append-only key, injected at build (VF_UPLOAD_SAS).
-const { UPLOAD_URL, UPLOAD_SAS } = require('../../addons/voice-follow/shadow/config');
+const hf = require('../../data-recording/hf-upload');
+// The Shadower's Azure container and its append-only key, injected at build (VF_UPLOAD_SAS),
+// and the Hugging Face write token for the second copy (VF_HF_TOKEN).
+const {
+  UPLOAD_URL,
+  UPLOAD_SAS,
+  HF_TOKEN,
+  HF_NAMESPACE,
+} = require('../../addons/voice-follow/shadow/config');
 const pcm = require('../../data-recording/pcm');
 
 const uploadsOn = () => azure.configured(UPLOAD_URL, UPLOAD_SAS);
+// The Hugging Face copy is tried this many times (one per launch) before the local copy is let go.
+const HF_MAX_TRIES = 5;
 
-const readSession = (dir) => {
+const readJson = (f, d) => {
   try {
-    return JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8'));
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
   } catch (_) {
-    return null;
+    return d;
   }
 };
 
-// Upload one finished recording; on success the local copy is removed (it is in Azure).
-// On failure (offline) it stays and is retried at the next launch.
+const readSession = (dir) => readJson(path.join(dir, 'session.json'), null);
+
+// Second copy, in the one Hugging Face dataset. True when the local copy is no longer needed for
+// it: pushed, not set up in this build, the key was rejected, or it has failed too many times
+// (the recording is safe in Azure either way).
+const pushToHuggingFace = async (dir) => {
+  if (!hf.configured(HF_TOKEN) || fs.existsSync(path.join(dir, 'hf-pushed.json'))) return true;
+  const id = path.basename(dir);
+  try {
+    const where = await hf.pushRecording(dir, { token: HF_TOKEN, namespace: HF_NAMESPACE });
+    // eslint-disable-next-line no-console
+    console.log(`recording: pushed ${id} -> ${where}`);
+    return true;
+  } catch (e) {
+    const triesFile = path.join(dir, 'hf-tries.json');
+    const tries = (readJson(triesFile, {}).tries || 0) + 1;
+    fs.writeFileSync(triesFile, JSON.stringify({ tries, last: e.message.slice(0, 200) }));
+    // eslint-disable-next-line no-console
+    console.warn(`recording: Hugging Face copy of ${id} failed (${tries}): ${e.message}`);
+    return e.status === 401 || e.status === 403 || tries >= HF_MAX_TRIES;
+  }
+};
+
+// Upload one finished recording to Azure, then add it to the Hugging Face dataset. The local copy
+// is removed once both have it. If Azure fails (offline) it stays and is retried at the next
+// launch; so does a recording whose Hugging Face copy did not go through yet.
 const pushRecording = async (dir) => {
   const session = readSession(dir);
   if (!session || !uploadsOn()) return false;
   const started = Date.now();
+  const azureDone = path.join(dir, 'azure-pushed.json');
   try {
-    const repo = await azure.pushRecording(dir, { url: UPLOAD_URL, sas: UPLOAD_SAS });
-    // eslint-disable-next-line no-console
-    console.log(`recording: pushed ${path.basename(dir)} -> ${repo}`);
-    fs.rmSync(dir, { recursive: true, force: true });
-    ipcRenderer.send('recording-upload-result', {
-      ok: true,
-      seconds: (Date.now() - started) / 1000,
-    });
-    return true;
+    if (!fs.existsSync(azureDone)) {
+      const repo = await azure.pushRecording(dir, { url: UPLOAD_URL, sas: UPLOAD_SAS });
+      fs.writeFileSync(azureDone, JSON.stringify({ at: new Date().toISOString() }));
+      // eslint-disable-next-line no-console
+      console.log(`recording: pushed ${path.basename(dir)} -> ${repo}`);
+      ipcRenderer.send('recording-upload-result', {
+        ok: true,
+        seconds: (Date.now() - started) / 1000,
+      });
+    }
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn(`recording: upload of ${path.basename(dir)} failed: ${e.message}`);
@@ -43,6 +78,8 @@ const pushRecording = async (dir) => {
     });
     return false;
   }
+  if (await pushToHuggingFace(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  return true;
 };
 
 // Recordings left from an earlier run (closed or offline before the upload finished).
