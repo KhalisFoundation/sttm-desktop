@@ -27,6 +27,18 @@ const readJson = (f, d) => {
   }
 };
 
+const readJsonl = (f) => {
+  try {
+    return fs
+      .readFileSync(f, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+  } catch (_) {
+    return [];
+  }
+};
+
 const readSession = (dir) => readJson(path.join(dir, 'session.json'), null);
 
 // Second copy, in the one Hugging Face dataset. True when the local copy is no longer needed for
@@ -53,6 +65,12 @@ const pushToHuggingFace = async (dir) => {
 // Upload one finished recording to Azure, then add it to the Hugging Face dataset. The local copy
 // is removed once both have it. If Azure fails (offline) it stays and is retried at the next
 // launch; so does a recording whose Hugging Face copy did not go through yet.
+// Always record: a part with almost no sound and no pangti shown (an empty hall, the PC left on)
+// is not kept. A block (128 ms) counts as sound when its loudness (RMS, 0..1) reaches SOUND_LEVEL:
+// a fan or an empty hall is about 0.001 to 0.003, a diwan through a mixer or laptop mic is far above.
+const SOUND_LEVEL = 0.006;
+const QUIET_SHARE = 0.05;
+
 const sending = new Set(); // recordings being uploaded right now
 let activeDir = null; // the recording being made: never touched until it has stopped
 const RETRY_MS = 5 * 60 * 1000;
@@ -129,6 +147,7 @@ export const useAudioRecorder = () => {
   const recRef = useRef(null);
   const streamRef = useRef(null);
   const pendingRef = useRef(null); // a start that is still opening the microphone
+  const soundRef = useRef({ blocks: 0, loud: 0 }); // of the part being recorded
 
   useEffect(() => {
     pushPending();
@@ -154,12 +173,48 @@ export const useAudioRecorder = () => {
         },
       });
       streamRef.current = stream;
-      const rec = await pcm.open(stream, { holdSeconds: 0 });
+      soundRef.current = { blocks: 0, loud: 0 };
+      const rec = await pcm.open(stream, {
+        holdSeconds: 0,
+        onChunk: (block) => {
+          let sum = 0;
+          for (let i = 0; i < block.length; i += 1) sum += block[i] * block[i];
+          soundRef.current.blocks += 1;
+          if (Math.sqrt(sum / block.length) / 32768 >= SOUND_LEVEL) soundRef.current.loud += 1;
+        },
+      });
       recRef.current = rec;
       const audioDir = path.join(folderPath, 'audio');
       fs.mkdirSync(audioDir, { recursive: true });
       rec.begin(path.join(audioDir, `${sessionId}.wav`));
       ipcRenderer.send('recording-audio-started', { at: Date.now() });
+    };
+
+    // A part (or a whole recording) is finished: note how complete its audio is, then upload it.
+    // An Always-record part that was quiet, with no pangti shown during it, is not kept.
+    const finishPart = (folderPath, health, sound) => {
+      const soundShare = sound.blocks ? Math.round((sound.loud / sound.blocks) * 1000) / 1000 : 0;
+      let session = null;
+      try {
+        const f = path.join(folderPath, 'session.json');
+        session = JSON.parse(fs.readFileSync(f, 'utf8'));
+        // health covers the whole run of the recorder; partSeconds and soundShare are this part's.
+        const partSeconds = Math.round(((sound.blocks * 2048) / pcm.RATE) * 10) / 10;
+        session = { ...session, audio: { ...health, partSeconds, soundShare } };
+        fs.writeFileSync(f, JSON.stringify(session, null, 1));
+      } catch (_) {
+        /* session.json missing: upload still works from the WAV */
+      }
+      if (session && session.always && soundShare < QUIET_SHARE) {
+        const shown = readJsonl(path.join(folderPath, 'human.jsonl')).some((h) => !h.carried);
+        if (!shown) {
+          // eslint-disable-next-line no-console
+          console.log(`recording: ${path.basename(folderPath)} was quiet, not kept`);
+          fs.rmSync(folderPath, { recursive: true, force: true });
+          return;
+        }
+      }
+      pushRecording(folderPath);
     };
 
     const stopCapture = async (folderPath) => {
@@ -175,16 +230,31 @@ export const useAudioRecorder = () => {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
-      // How complete the audio is (1.0 = nothing missing), kept with the recording.
-      try {
-        const f = path.join(folderPath, 'session.json');
-        const session = JSON.parse(fs.readFileSync(f, 'utf8'));
-        fs.writeFileSync(f, JSON.stringify({ ...session, audio: health }, null, 1));
-      } catch (_) {
-        /* session.json missing: upload still works from the WAV */
-      }
       activeDir = null;
-      pushRecording(folderPath);
+      finishPart(folderPath, health, soundRef.current);
+    };
+
+    // Always record: the main process closed one part and opened the next. The WAV switches
+    // between two samples, so nothing is lost; the finished part then uploads.
+    const handleRoll = async (_event, { prev, next }) => {
+      if (pendingRef.current) await pendingRef.current.catch(() => {});
+      const rec = recRef.current;
+      if (!rec) {
+        // The microphone never opened: there is no audio for that part.
+        fs.rmSync(prev.folderPath, { recursive: true, force: true });
+        return;
+      }
+      const sound = soundRef.current;
+      soundRef.current = { blocks: 0, loud: 0 };
+      const health = rec.health();
+      const done = rec.end();
+      const audioDir = path.join(next.folderPath, 'audio');
+      fs.mkdirSync(audioDir, { recursive: true });
+      rec.begin(path.join(audioDir, `${next.sessionId}.wav`));
+      activeDir = next.folderPath;
+      ipcRenderer.send('recording-audio-started', { at: Date.now() });
+      await done;
+      finishPart(prev.folderPath, health, sound);
     };
 
     const handleToggle = (_event, { isRecording, sessionId, folderPath }) => {
@@ -199,8 +269,10 @@ export const useAudioRecorder = () => {
     };
 
     ipcRenderer.on('recording-toggle', handleToggle);
+    ipcRenderer.on('recording-roll', handleRoll);
     return () => {
       ipcRenderer.removeListener('recording-toggle', handleToggle);
+      ipcRenderer.removeListener('recording-roll', handleRoll);
       window.removeEventListener('online', retry);
       clearInterval(retryTimer);
     };

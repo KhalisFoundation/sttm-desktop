@@ -138,6 +138,14 @@ let recordingVisibility = 'private';
 // Kind of input, inferred from its name in the Record card (RecordingControls.jsx micKind).
 const MIC_SOURCES = ['mixer', 'laptop', 'webcam', 'phone', 'bluetooth', 'virtual', 'other'];
 let recordingMic = null; // { source, label } of the input recorded from
+// "Always record" (set once in the Record card): recording starts by itself whenever STTM opens
+// and is saved in parts, so each part uploads while the diwan goes on and nobody has to press
+// Stop. Every part is a recording folder of its own; series + part tie them together.
+const RECORDING_PART_MS = Number(process.env.STTM_DATA_PART_MS) || 10 * 60 * 1000;
+let recordingAlways = false;
+let recordingSeries = null; // id of the first part
+let recordingPart = 1;
+let recordingPartTimer = null;
 
 const uploadKeyOk = () => Boolean(injectedUploadSas && !injectedUploadSas.startsWith('__'));
 
@@ -149,6 +157,8 @@ function recordingPrefs() {
     consentGiven: Boolean(consent && consent.version === RECORDING_CONSENT_VERSION),
     consentVersion: RECORDING_CONSENT_VERSION,
     recordingsDir,
+    // { kind, visibility, mic, micLabel } when "Always record" is on, else null
+    always: store.get('recording.always') || null,
   };
 }
 
@@ -174,7 +184,8 @@ function recordingReady() {
 function writeRecordingFiles() {
   fs.mkdirSync(recordingSessionDir, { recursive: true });
   const human = recordingEvents
-    .map((e) => JSON.stringify({ t: e.t, verseId: e.verseId }))
+    // carried: the pangti was already on screen when this part began
+    .map((e) => JSON.stringify({ t: e.t, verseId: e.verseId, ...(e.carried && { carried: true }) }))
     .join('\n');
   fs.writeFileSync(path.join(recordingSessionDir, 'human.jsonl'), human ? `${human}\n` : '');
   fs.writeFileSync(
@@ -187,6 +198,7 @@ function writeRecordingFiles() {
         kind: recordingKind,
         visibility: recordingVisibility,
         mic: recordingMic,
+        ...(recordingAlways && { always: true, series: recordingSeries, part: recordingPart }),
         tester: { gurdwara: recordingPrefs().gurdwaraName },
         consent: store.get('recording.consent') || null,
         startedAt: new Date(recordingStartTime).toISOString(),
@@ -198,6 +210,28 @@ function writeRecordingFiles() {
       1,
     ),
   );
+}
+
+// Always record: close the part being recorded and carry straight on into the next one. The
+// audio is not interrupted (the renderer switches files between two samples).
+function rollRecording() {
+  if (!isRecording || !recordingAlways) return;
+  const prev = { sessionId: recordingSessionId, folderPath: recordingSessionDir };
+  const last = recordingEvents[recordingEvents.length - 1];
+  writeRecordingFiles();
+  recordingPart += 1;
+  recordingStartTime = Date.now();
+  recordingSessionId = new Date(recordingStartTime).toISOString().replace(/[:.]/g, '-');
+  recordingSessionDir = path.join(recordingsDir, recordingSessionId);
+  fs.mkdirSync(recordingSessionDir, { recursive: true });
+  // What is on screen now is still on screen when the next part begins.
+  recordingEvents = last ? [{ verseId: last.verseId, t: 0, carried: true }] : [];
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('recording-roll', {
+      prev,
+      next: { sessionId: recordingSessionId, folderPath: recordingSessionDir },
+    });
+  }
 }
 
 function toggleRecording(payload = {}) {
@@ -218,9 +252,31 @@ function toggleRecording(payload = {}) {
       source: MIC_SOURCES.includes(payload.mic) ? payload.mic : null,
       label: typeof payload.micLabel === 'string' ? payload.micLabel.slice(0, 120) : '',
     };
-    trackRecording('recording-started', { value: `${recordingKind}/${recordingVisibility}` });
+    // The Record card says whether to always record; remembered for the next launches.
+    if (typeof payload.always === 'boolean') {
+      store.set(
+        'recording.always',
+        payload.always
+          ? {
+              kind: recordingKind,
+              visibility: recordingVisibility,
+              mic: recordingMic.source,
+              micLabel: recordingMic.label,
+            }
+          : null,
+      );
+    }
+    recordingAlways = payload.always === true;
+    recordingSeries = recordingSessionId;
+    recordingPart = 1;
+    clearInterval(recordingPartTimer);
+    if (recordingAlways) recordingPartTimer = setInterval(rollRecording, RECORDING_PART_MS);
+    trackRecording('recording-started', {
+      value: `${recordingKind}/${recordingVisibility}${recordingAlways ? '/always' : ''}`,
+    });
   } else {
     isRecording = false;
+    clearInterval(recordingPartTimer);
     writeRecordingFiles();
     trackRecording('recording-stopped');
   }
@@ -232,6 +288,7 @@ function toggleRecording(payload = {}) {
     kind: recordingKind,
     visibility: recordingVisibility,
     startedAt: recordingStartTime,
+    always: recordingAlways,
   };
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('recording-toggle', state);
@@ -1631,6 +1688,7 @@ app.on('ready', () => {
     // written now, so the recording uploads at the next launch.
     if (isRecording) {
       isRecording = false;
+      clearInterval(recordingPartTimer);
       try {
         writeRecordingFiles();
       } catch (_) {

@@ -86,6 +86,12 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   // Start was pressed once while the input was silent: the next press records anyway.
   const [silentOk, setSilentOk] = useState(false);
   const [recDevice, setRecDevice] = useState(null); // the input being recorded from
+  // Always record: starts by itself whenever STTM opens, with the choices made here once.
+  const [always, setAlways] = useState(false);
+  const [alwaysOn, setAlwaysOn] = useState(false); // this recording is an Always-record one
+  const autoStartedRef = useRef(false);
+  const isRecordingRef = useRef(false);
+  isRecordingRef.current = isRecording;
   const [welcome, setWelcome] = useState(false);
   const [startAfter, setStartAfter] = useState(false);
   const [gurdwara, setGurdwara] = useState('');
@@ -107,6 +113,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     ipcRenderer.invoke('get-recording-settings').then((p) => {
       setPrefs(p);
       setGurdwara(p.gurdwaraName || '');
+      setAlways(Boolean(p.always));
       if (!p.consentGiven && !welcomedRef.current) setWelcome(true);
       welcomedRef.current = true;
     });
@@ -124,8 +131,32 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     setWelcome(false);
   }, [enabled]);
 
+  // Always record is set: start by itself, once per launch, a moment after the app has opened.
   useEffect(() => {
-    const onToggle = (_e, state) => setStartedAt(state.isRecording ? state.startedAt : null);
+    if (!prefs || !prefs.always || !prefs.consentGiven || autoStartedRef.current) return undefined;
+    const t = setTimeout(() => {
+      autoStartedRef.current = true;
+      if (isRecordingRef.current) return;
+      const a = prefs.always;
+      setKind(a.kind);
+      setVisibility(a.visibility);
+      setRecDevice(savedDevice() || 'default');
+      ipcRenderer.send('toggle-recording', {
+        kind: a.kind,
+        visibility: a.visibility,
+        mic: a.mic,
+        micLabel: a.micLabel,
+        always: true,
+      });
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [prefs]);
+
+  useEffect(() => {
+    const onToggle = (_e, state) => {
+      setStartedAt(state.isRecording ? state.startedAt : null);
+      setAlwaysOn(Boolean(state.isRecording && state.always));
+    };
     ipcRenderer.on('recording-toggle', onToggle);
     return () => ipcRenderer.removeListener('recording-toggle', onToggle);
   }, []);
@@ -170,6 +201,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       visibility: vis,
       mic: micKind(label), // inferred from the input's name
       micLabel: label,
+      always,
     });
   };
 
@@ -229,6 +261,12 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
           {visibility === 'private' ? 'Private' : 'Public'}
           {' · '}
           <b>{startedAt ? fmt(Math.max(0, now - startedAt) / 1000) : '0:00'}</b>
+          {alwaysOn && (
+            <>
+              {' · '}
+              <span title="Starts by itself whenever STTM opens. Uploads in parts.">Always on</span>
+            </>
+          )}
           {' · '}
           <LevelMeter level={recLevel.level} heard={recLevel.heard} compact />
           {recLevel.heard === false && (
@@ -360,6 +398,21 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
                   </div>
                 );
               })()}
+            <label className="always-record" htmlFor="recording-always">
+              <input
+                id="recording-always"
+                type="checkbox"
+                checked={always}
+                onChange={(e) => setAlways(e.target.checked)}
+              />
+              <span>
+                <b>Always record</b>
+                <small>
+                  Starts by itself every time STTM opens, with these choices. Uploads as it goes;
+                  quiet times are skipped.
+                </small>
+              </span>
+            </label>
             <div className="recording-consent-actions">
               <button type="button" className="secondary" onClick={() => setAskVis(false)}>
                 Cancel

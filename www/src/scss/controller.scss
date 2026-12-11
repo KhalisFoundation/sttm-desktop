@@ -931,6 +931,27 @@ ul {
     }
   }
 
+  .always-record {
+    align-items: flex-start;
+    cursor: pointer;
+    display: flex;
+    font-size: 12px;
+    gap: 8px;
+
+    input {
+      margin-top: 2px;
+    }
+
+    b,
+    small {
+      display: block;
+    }
+
+    small {
+      color: #4b5563;
+    }
+  }
+
   .mic-device {
     align-items: center;
     display: flex;
