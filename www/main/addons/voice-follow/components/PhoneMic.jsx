@@ -18,7 +18,6 @@ const phoneLink = require('./phoneLink');
 const { chosenAsPhone, subscribe } = require('./micReminder');
 
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
-const IS_MAC = typeof process !== 'undefined' && process.platform === 'darwin';
 const WAIT_TEXT = {
   starting: 'PHONE_MIC_STARTING',
   offline: 'PHONE_MIC_OFFLINE',
@@ -55,7 +54,7 @@ const PhoneCard = () => {
   const showCode = status === 'waiting' && !!url;
   useEffect(() => {
     if (showCode && canvasRef.current) {
-      qrCode.toCanvas(canvasRef.current, url, { width: 132, margin: 1 }, () => {});
+      qrCode.toCanvas(canvasRef.current, url, { width: 96, margin: 1 }, () => {});
     }
   }, [showCode, url]);
   if (status === 'connected') {
@@ -82,7 +81,6 @@ const PhoneCard = () => {
           />{' '}
           {t(WAIT_TEXT[status] || 'PHONE_MIC_STARTING')}
         </div>
-        {IS_MAC && <div className="vf-phone-hint">{t('PHONE_MIC_IPHONE_HINT')}</div>}
       </div>
     </div>
   );
