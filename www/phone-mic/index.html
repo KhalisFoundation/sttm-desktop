@@ -158,6 +158,14 @@
           document.body.appendChild(script);
         };
 
+        // While not connected, offer again every few seconds: the computer may have been closed and
+        // opened again, or a message may have been lost. The phone then comes back by itself.
+        setInterval(function () {
+          var idle =
+            !pc || ['new', 'failed', 'disconnected', 'closed'].indexOf(pc.connectionState) >= 0;
+          if (stream && socket && socket.connected && idle) offer();
+        }, 4000);
+
         var meter = function () {
           var Ctx = window.AudioContext || window.webkitAudioContext;
           if (!Ctx) return;

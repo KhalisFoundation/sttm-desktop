@@ -111,15 +111,20 @@ const onOffer = async (offer) => {
       if (wanted) set({ status: 'waiting' });
     }
   };
-  await peer.setRemoteDescription(offer);
-  const answer = await peer.createAnswer();
-  await peer.setLocalDescription(answer);
-  if (pc === peer) send('answer', { answer: peer.localDescription });
+  try {
+    await peer.setRemoteDescription(offer);
+    const answer = await peer.createAnswer();
+    await peer.setLocalDescription(answer);
+    if (pc === peer) send('answer', { answer: peer.localDescription });
+  } catch (e) {
+    // A newer offer may have replaced this one meanwhile: only the current one is taken down.
+    if (pc === peer) dropPeer();
+  }
 };
 
 const onData = (msg) => {
   if (!msg || msg.type !== 'phone-mic' || msg.from !== 'phone' || !wanted) return;
-  if (msg.kind === 'offer' && msg.offer) onOffer(msg.offer).catch(() => dropPeer());
+  if (msg.kind === 'offer' && msg.offer) onOffer(msg.offer);
   if (msg.kind === 'ice' && msg.candidate && pc) pc.addIceCandidate(msg.candidate).catch(() => {});
   if (msg.kind === 'bye') {
     dropPeer();
@@ -138,6 +143,33 @@ const hostId = () => {
     /* no store: a random id for this run */
   }
   return `mic-${Math.random().toString(36).slice(2, 12)}`;
+};
+
+// The code of this computer's room. The sync server gives a new one each time it is asked, so the
+// one a phone already knows is kept and used again for as long as the server still has it: that is
+// what lets the phone come back without a scan.
+const CODE_KEY = 'vf-phone-code';
+const roomCode = async () => {
+  let saved = '';
+  try {
+    saved = window.localStorage.getItem(CODE_KEY) || '';
+  } catch (e) {
+    /* no storage: a new code */
+  }
+  if (saved) {
+    const still = await fetch(`${API_ENDPOINT}/sync/join/${encodeURIComponent(saved)}`);
+    if (still.ok) return saved;
+  }
+  const res = await fetch(
+    `${API_ENDPOINT}/sync/begin/${encodeURIComponent(hostId())}?ts=${Date.now()}`,
+  );
+  const code = (await res.json()).data.namespaceString;
+  try {
+    window.localStorage.setItem(CODE_KEY, code);
+  } catch (e) {
+    /* this run only */
+  }
+  return code;
 };
 
 const loadIo = () =>
@@ -162,10 +194,7 @@ const connect = async () => {
   set({ status: state.status === 'offline' ? 'offline' : 'starting' });
   try {
     await loadIo();
-    const res = await fetch(
-      `${API_ENDPOINT}/sync/begin/${encodeURIComponent(hostId())}?ts=${Date.now()}`,
-    );
-    const code = (await res.json()).data.namespaceString;
+    const code = await roomCode();
     if (!wanted || socket) return;
     socket = window.io(`${API_ENDPOINT}/${code}`);
     socket.on('data', onData);
