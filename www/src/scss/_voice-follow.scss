@@ -2064,33 +2064,6 @@ $vf-mic-note-space: 40px;
   color: var(--vf-muted);
   font-size: 12.5px;
 }
-.vf-ap-source-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-// "Use a phone" beside the microphone picker: a pill like the picker, filled while the phone is chosen.
-.vf-ap-phone {
-  padding: 6px 12px;
-  border: 1px solid rgba(127, 127, 127, 0.35);
-  border-radius: 8px;
-  background: none;
-  color: var(--vf-ink);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  &:hover {
-    background: rgba(127, 127, 127, 0.12);
-  }
-  &.is-on {
-    border-color: #3c7a4a;
-    background: #3c7a4a;
-    color: #fff;
-  }
-}
 // The code to scan, where the Start button was (same spot, a little larger).
 .vf-phone-qr {
   width: 112px;

@@ -6920,7 +6920,7 @@ const VoiceFollow = () => {
     if (picked && isPhoneInput(picked.label)) micReminder.choose(picked.label, 'phone');
   };
   const phoneChosen = micId === phoneLink.PHONE_ID;
-  // The Phone button beside the picker: on, and off again to the microphone used before it.
+  // "Use a phone" on the microphone reminder strip: on, and off again to the microphone used before it.
   const beforePhoneRef = useRef('');
   const togglePhone = () => {
     if (phoneChosen) {
@@ -7470,39 +7470,31 @@ const VoiceFollow = () => {
               </div>
             </>
           )}
-          <div className="vf-ap-source-row">
-            <label className="vf-ap-source">
-              <span className="vf-ap-source-label">{i18n.t('VOICE_FOLLOW.LISTENING_THROUGH')}</span>
-              <span className="vf-ap-source-pick">
-                <i className="fa fa-microphone" aria-hidden="true" />
-                <select
-                  value={shownMic ? shownMic.deviceId : ''}
-                  title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
-                  onChange={(e) => chooseMic(e.target.value)}
-                >
-                  {!shownMic && <option value="">{i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}</option>}
-                  {mics.list.map((d) => (
-                    <option key={d.deviceId} value={d.deviceId}>
-                      {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
-                    </option>
-                  ))}
+          <label className="vf-ap-source">
+            <span className="vf-ap-source-label">{i18n.t('VOICE_FOLLOW.LISTENING_THROUGH')}</span>
+            <span className="vf-ap-source-pick">
+              <i className="fa fa-microphone" aria-hidden="true" />
+              <select
+                value={shownMic ? shownMic.deviceId : ''}
+                title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
+                onChange={(e) => chooseMic(e.target.value)}
+              >
+                {!shownMic && <option value="">{i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}</option>}
+                {mics.list.map((d) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
+                  </option>
+                ))}
+                {/* The phone sits apart at the end of the list under "No mixer?": easy to notice,
+                    and plainly the choice for when a mixer cannot be connected. */}
+                <optgroup label={i18n.t('VOICE_FOLLOW.PHONE_MIC_GROUP')}>
                   <option value={phoneLink.PHONE_ID}>
                     {i18n.t(`VOICE_FOLLOW.${phoneUp ? 'PHONE_MIC_OPTION_ON' : 'PHONE_MIC_OPTION'}`)}
                   </option>
-                </select>
-              </span>
-            </label>
-            <button
-              type="button"
-              className={`vf-ap-phone${phoneChosen ? ' is-on' : ''}`}
-              onClick={togglePhone}
-              aria-pressed={phoneChosen}
-              title={i18n.t('VOICE_FOLLOW.PHONE_MIC_BUTTON_TIP')}
-            >
-              <i className="fa fa-mobile" aria-hidden="true" />{' '}
-              {i18n.t('VOICE_FOLLOW.PHONE_MIC_BUTTON')}
-            </button>
-          </div>
+                </optgroup>
+              </select>
+            </span>
+          </label>
           <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
           <PhoneMic chosen={phoneChosen} shownLabel={shownMic ? shownMic.label : ''} />
           <HwCheck />
