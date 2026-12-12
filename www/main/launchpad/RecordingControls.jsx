@@ -50,9 +50,9 @@ const listInputs = async () => {
   }
 };
 
-// Auto-record setup only: the Gurdwara Sahib has more than one kind of diwan.
-const VARIES = ['other', 'It varies', 'fa-random', 'Different kinds of diwan here'];
-const kindName = (k) => ([...KINDS, VARIES].find(([v]) => v === k) || [])[1] || '';
+// Auto-record asks nothing: its recordings are filed as 'other' (any kind of diwan) and Private.
+const AUTO_KIND = 'other';
+const kindName = (k) => (k === AUTO_KIND ? 'Diwan' : (KINDS.find(([v]) => v === k) || [])[1] || '');
 
 const VIS = [
   [
@@ -96,7 +96,6 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   // The card is used two ways. 'once': Record was pressed, for this diwan. 'auto': the one-time
   // setup of Auto-record every diwan, opened from Settings > Recording Settings; recording then
   // starts by itself whenever STTM opens.
-  const [mode, setMode] = useState('once');
   const [alwaysOn, setAlwaysOn] = useState(false); // this recording is an Auto-record one
   const [armed, setArmed] = useState(false); // Auto-record is on, waiting for the first pangti
   const autoStartedRef = useRef(false);
@@ -198,8 +197,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   }, [isRecording]);
 
   // Each recording: ask whether this diwan is online anywhere, then start.
-  const askThenStart = (nextMode = 'once') => {
-    setMode(nextMode);
+  const askThenStart = () => {
     setChoice(null);
     setKindChoice(null);
     setSilentOk(false);
@@ -231,18 +229,31 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       visibility: vis,
       mic: micKind(label), // inferred from the input's name
       micLabel: label,
-      always: mode === 'auto',
     });
-    if (mode === 'auto') {
-      autoStartedRef.current = true; // it is running now; nothing more to start this launch
-      ipcRenderer.invoke('get-recording-settings').then(setPrefs).then(tellSettings);
-    }
   };
 
-  const closeCard = () => {
-    setAskVis(false);
-    if (mode === 'auto') tellSettings();
+  // Auto-record switched on in Settings: no questions. It waits for the first pangti, on the
+  // input chosen in Settings (the mixer when there is one and nothing was chosen yet).
+  const startAuto = async () => {
+    const list = await listInputs();
+    const saved = savedDevice();
+    const chosen =
+      list.find((d) => d.id === saved) ||
+      (!saved && list.find((d) => micKind(d.label) === 'mixer')) ||
+      list[0];
+    const label = chosen ? chosen.label : '';
+    ipcRenderer.send('toggle-recording', {
+      kind: AUTO_KIND,
+      visibility: 'private', // never treated as public unless someone says so
+      mic: micKind(label),
+      micLabel: label,
+      always: true,
+    });
+    autoStartedRef.current = true; // on now; nothing more to start this launch
+    ipcRenderer.invoke('get-recording-settings').then(setPrefs).then(tellSettings);
   };
+
+  const closeCard = () => setAskVis(false);
 
   const toggle = () => {
     if (!enabled || !prefs) return;
@@ -271,7 +282,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
         setWelcome(true);
         return;
       }
-      askThenStart('auto');
+      startAuto();
     };
     window.addEventListener('sttm-data-auto-setup', onSetup);
     return () => window.removeEventListener('sttm-data-auto-setup', onSetup);
@@ -285,7 +296,8 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       .then((next) => {
         setPrefs(next);
         setWelcome(false);
-        if (startAfter) askThenStart(startAfter);
+        if (startAfter === 'auto') startAuto();
+        else if (startAfter) askThenStart();
         setStartAfter(false);
       });
   };
@@ -352,25 +364,12 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     <>
       {slot ? createPortal(bar, slot) : bar}
       {askVis && (
-        <div
-          className={`recording-consent-backdrop${mode === 'auto' ? ' over-settings' : ''}`}
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="recording-consent-backdrop" role="dialog" aria-modal="true">
           <div className="recording-consent recording-vis">
             <>
-              {mode === 'auto' && (
-                <p className="auto-intro">
-                  <b>Auto-record setup.</b> Answer once. Recording then starts by itself with the
-                  first pangti of each diwan and ends after the last. These answers go with every
-                  recording.
-                </p>
-              )}
-              <h3>
-                {mode === 'auto' ? 'What is usually recorded here?' : 'What are you recording?'}
-              </h3>
+              <h3>What are you recording?</h3>
               <div className="vis-kinds">
-                {(mode === 'auto' ? [...KINDS, VARIES] : KINDS).map(([v, label, icon, eg]) => (
+                {KINDS.map(([v, label, icon, eg]) => (
                   <button
                     key={v}
                     type="button"
@@ -386,11 +385,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
                   </button>
                 ))}
               </div>
-              <h3>
-                {mode === 'auto'
-                  ? 'Are the diwans here online anywhere?'
-                  : 'Is this diwan online anywhere?'}
-              </h3>
+              <h3>Is this diwan online anywhere?</h3>
               {VIS.map(([v, icon, title, text]) => (
                 <button
                   key={v}
@@ -504,7 +499,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
                 >
                   {(() => {
                     if (cardLevel.heard === false && silentOk) return 'Record anyway';
-                    return mode === 'auto' ? 'Turn on auto-record' : 'Start recording';
+                    return 'Start recording';
                   })()}
                 </button>
               </div>

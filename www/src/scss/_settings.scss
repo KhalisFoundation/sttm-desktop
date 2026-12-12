@@ -213,7 +213,8 @@
           }
         }
 
-        input.recording-field {
+        input.recording-field,
+        select.recording-field {
           box-sizing: border-box;
           height: 28px;
           max-width: 280px;
