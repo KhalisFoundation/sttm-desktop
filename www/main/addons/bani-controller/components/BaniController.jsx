@@ -1,8 +1,9 @@
-import { useStoreState, useStoreActions } from 'easy-peasy';
+import { useStore, useStoreState, useStoreActions } from 'easy-peasy';
 import React, { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 
 import isOnline from 'is-online';
+import Noty from 'noty';
 import { ipcRenderer } from 'electron';
 
 import BaniControllerItem from './BaniControllerItem';
@@ -28,7 +29,7 @@ import { i18n } from '../../../common/i18n';
 const remote = require('@electron/remote');
 
 const analytics = remote.getGlobal('analytics');
-const { tryConnection, onEnd } = shareSync;
+const { tryConnection, onEnd, onStatusChange } = shareSync;
 
 const BaniController = ({ onScreenClose, className }) => {
   const title = 'Mobile device sync';
@@ -87,29 +88,52 @@ const BaniController = ({ onScreenClose, className }) => {
 
   const fontSizes = getControllerFontSizes(userSettings);
 
-  const showSyncError = (errorMessage) => {
-    setCodeLabel(errorMessage);
-    if (code !== null) {
+  // Setting a store value to what it already is breaks the store, so these
+  // check the store as it is now: this can run after Sync's session ended
+  // and the code was already cleared.
+  const globalStore = useStore();
+  const clearSync = () => {
+    const { app, baniController } = globalStore.getState();
+    if (app.isListeners) {
+      setListeners(false);
+    }
+    if (baniController.isConnected) {
+      setConnection(false);
+    }
+    if (baniController.code !== null) {
       setCode(null);
     }
-    if (adminPin !== null) {
+    if (baniController.adminPin !== null) {
       setAdminPin(null);
     }
   };
 
-  const remoteSyncInit = async () => {
+  const showSyncError = (errorMessage) => {
+    setCodeLabel(errorMessage);
+    const { baniController } = globalStore.getState();
+    if (baniController.code !== null) {
+      setCode(null);
+    }
+    if (baniController.adminPin !== null) {
+      setAdminPin(null);
+    }
+  };
+
+  // `sessionEnded`: Sync is getting a new code by itself because the old
+  // one's session is gone, so it says why the code changed.
+  const remoteSyncInit = async (sessionEnded = false) => {
     setFetchingCode(true);
 
     // 1. check onlineValue
     const onlineValue = await isOnline();
     if (onlineValue) {
-      const newCode = await tryConnection();
+      const newCode = await tryConnection(sessionEnded);
 
       if (newCode) {
         const newAdminPin = Math.floor(1000 + Math.random() * 8999);
 
         // Clear an error left by an earlier attempt.
-        setCodeLabel('');
+        setCodeLabel(sessionEnded ? i18n.t('TOOLBAR.SYNC_CONTROLLER.SESSION_ENDED') : '');
         setCode(newCode);
         setAdminPin(newAdminPin);
 
@@ -121,6 +145,13 @@ const BaniController = ({ onScreenClose, className }) => {
           category: 'sync',
           action: 'syncStarted',
         });
+        if (sessionEnded) {
+          new Noty({
+            type: 'warning',
+            text: i18n.t('TOOLBAR.SYNC_CONTROLLER.SESSION_ENDED_NEW_CODE', { code: newCode }),
+            timeout: 10000,
+          }).show();
+        }
       } else {
         showSyncError(i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'));
         analytics.trackEvent({
@@ -154,6 +185,28 @@ const BaniController = ({ onScreenClose, className }) => {
     }
   };
 
+  // The socket dropped, came back, or lost its session (see share-sync).
+  const onSyncStatus = (status) => {
+    if (status === 'reconnecting') {
+      setCodeLabel(i18n.t('TOOLBAR.SYNC_CONTROLLER.RECONNECTING'));
+    } else if (status === 'connected') {
+      setCodeLabel('');
+    } else if (status === 'gone') {
+      // Stop showing the dead code, and get a new one as turning Sync off
+      // and on does.
+      document.body.classList.remove('controller-on');
+      clearSync();
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      }
+      remoteSyncInit(true);
+    }
+  };
+  // share-sync keeps one listener; this ref hands it the latest render's.
+  const syncStatusRef = useRef(onSyncStatus);
+  syncStatusRef.current = onSyncStatus;
+
   const toggleLockScreen = () => {
     if (overlayScreen !== 'lock-screen') {
       setOverlayScreen('lock-screen');
@@ -166,6 +219,7 @@ const BaniController = ({ onScreenClose, className }) => {
   };
 
   useEffect(() => {
+    onStatusChange((status) => syncStatusRef.current(status));
     syncToggle(true);
   }, []);
 
