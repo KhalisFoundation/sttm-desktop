@@ -45,8 +45,15 @@ function withTimeout(promise, ms, message) {
 }
 
 // Opens the socket for a sync code. Resolves with it once it has connected.
+// Websocket first: it is one connection, while long-polling needs every
+// request to reach the same copy of the API. tryAllTransports (Socket.IO 4.8
+// client, which the API serves) falls back to polling where websockets are
+// blocked. A Socket.IO 2 client ignores it and uses websocket only.
 async function connectSocket(io, namespaceString) {
-  const socket = io(`${SYNC_API_URL}/${namespaceString}`);
+  const socket = io(`${SYNC_API_URL}/${namespaceString}`, {
+    transports: ['websocket', 'polling'],
+    tryAllTransports: true,
+  });
   try {
     await withTimeout(
       new Promise((resolve) => {
