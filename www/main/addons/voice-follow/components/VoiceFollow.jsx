@@ -41,6 +41,22 @@ const os = require('os'); // eslint-disable-line import/order
 const fs = require('fs'); // eslint-disable-line import/order
 const path = require('path'); // eslint-disable-line import/order
 
+// Tester builds: every Autopilot decision (why it went to searching, a not-Gurbani hold and what
+// it blocked, Akhand Paath following on and off) also goes into the session's uploaded
+// events.jsonl. Before, these stayed on the PC, so a field report (Wolverhampton, Akhand Paath
+// stuck searching) could not be explained from the uploaded logs. Ids and timings only.
+const BUS_HAS_IT = new Set([
+  'sevadaar_line',
+  'sevadaar_line_next',
+  'sevadaar_line_override',
+  'perf_tier',
+  'audio_backlog',
+]);
+sessionLog.onEvent((type, fields) => {
+  if (!SHADOW_BUILD || !shadowBus.active() || BUS_HAS_IT.has(type)) return;
+  shadowBus.note({ type, ...fields });
+});
+
 // Shadow mode (tester builds): Voice-Follow runs with no panel and never touches the
 // screen; each thing it would show goes to the shadow bus, which scores it live against
 // what the sevadaar shows by hand. These stand in for the screen actions.
