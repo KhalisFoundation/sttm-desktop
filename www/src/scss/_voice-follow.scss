@@ -2064,44 +2064,62 @@ $vf-mic-note-space: 40px;
   color: var(--vf-muted);
   font-size: 12.5px;
 }
-.vf-phone-card {
+.vf-ap-source-row {
   display: flex;
   align-items: center;
-  gap: 14px;
-  width: 400px;
-  max-width: 100%;
-  margin-top: 4px;
-  padding: 8px 12px;
-  border: 1px solid rgba(127, 127, 127, 0.3);
-  border-radius: 10px;
-  text-align: left;
-  font-size: 12.5px;
-  line-height: 1.4;
-  &.is-connected {
-    display: block;
-    .mic-level {
-      margin: 8px 0;
-    }
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+// "Use a phone" beside the microphone picker: a pill like the picker, filled while the phone is chosen.
+.vf-ap-phone {
+  padding: 6px 12px;
+  border: 1px solid rgba(127, 127, 127, 0.35);
+  border-radius: 8px;
+  background: none;
+  color: var(--vf-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover {
+    background: rgba(127, 127, 127, 0.12);
   }
-  .vf-phone-qr {
-    flex: none;
-    border-radius: 6px;
-    background: #fff;
+  &.is-on {
+    border-color: #3c7a4a;
+    background: #3c7a4a;
+    color: #fff;
   }
-  .vf-phone-title {
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .vf-phone-tip {
+}
+// The code to scan, where the Start button was (same spot, a little larger).
+.vf-phone-qr {
+  width: 112px;
+  height: 112px;
+  border-radius: 8px;
+  background: #fff;
+  &.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(127, 127, 127, 0.12);
     color: var(--vf-muted);
+    font-size: 26px;
   }
-  .vf-phone-wait {
-    margin: 4px 0 0;
-    font-weight: 600;
-  }
+}
+// One line under the picker while a phone is connected.
+.vf-phone-on {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12.5px;
   .vf-phone-status {
     color: #3c7a4a;
-    font-size: 14px;
     font-weight: 700;
+    white-space: nowrap;
+  }
+  .mic-level {
+    width: 220px;
   }
 }

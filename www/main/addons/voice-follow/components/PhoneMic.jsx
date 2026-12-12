@@ -2,9 +2,10 @@
 //
 // Where there is no mixer to plug in (many Gurdwara Sahibs, and programs at home), a phone near the
 // Raagi or a speaker hears far better than the computer's own microphone. It is one more choice in
-// the microphone picker, "Phone (scan a code)". Choosing it shows this card under the picker, in
-// place (no window on top): a QR code to scan, then "Phone connected" with a live level. Works with
-// any phone and on Windows and Mac (phoneLink.js).
+// the microphone picker and a Phone button beside it. While the phone is chosen and not connected,
+// the QR code to scan takes the Start button's place (PhoneScan), so the screen grows by nothing;
+// once connected the Start button is back and one line under the picker shows the phone is heard.
+// Works with any phone and on Windows and Mac (phoneLink.js).
 //
 // On a Mac, an iPhone on the same Apple Account is also in the picker by itself; picked there, it
 // gets a short note on where to place it instead of the microphone reminder.
@@ -21,7 +22,6 @@ const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
 const WAIT_TEXT = {
   starting: 'PHONE_MIC_STARTING',
   offline: 'PHONE_MIC_OFFLINE',
-  waiting: 'PHONE_MIC_WAITING',
 };
 
 const useRedrawOn = (sub) => {
@@ -47,50 +47,56 @@ const PhoneLevel = () => {
   return <LevelMeter level={level} heard={heard} />;
 };
 
-const PhoneCard = () => {
+// The code to scan, in the Start button's place while the phone is chosen and not connected yet.
+export const PhoneScan = () => {
   useRedrawOn(phoneLink.subscribe);
   const canvasRef = useRef(null);
   const { status, url } = phoneLink.state;
   const showCode = status === 'waiting' && !!url;
   useEffect(() => {
     if (showCode && canvasRef.current) {
-      qrCode.toCanvas(canvasRef.current, url, { width: 96, margin: 1 }, () => {});
+      qrCode.toCanvas(canvasRef.current, url, { width: 112, margin: 1 }, () => {});
     }
   }, [showCode, url]);
-  if (status === 'connected') {
-    return (
-      <div className="vf-phone-card is-connected">
-        <div className="vf-phone-status">
-          <i className="fa fa-check-circle" aria-hidden="true" /> {t('PHONE_MIC_CONNECTED')}
-        </div>
-        <PhoneLevel />
-        <div className="vf-phone-tip">{t('PHONE_MIC_PLACE')}</div>
-      </div>
-    );
-  }
   return (
-    <div className="vf-phone-card">
-      {showCode && <canvas ref={canvasRef} className="vf-phone-qr" aria-label={url} />}
-      <div className="vf-phone-text">
-        <div className="vf-phone-title">{t('PHONE_MIC_SCAN')}</div>
-        <div className="vf-phone-tip">{t('PHONE_MIC_SCAN_DESC')}</div>
-        <div className="vf-phone-wait" aria-live="polite">
-          <i
-            className={`fa ${status === 'offline' ? 'fa-wifi' : 'fa-circle-o-notch fa-spin'}`}
-            aria-hidden="true"
-          />{' '}
-          {t(WAIT_TEXT[status] || 'PHONE_MIC_STARTING')}
+    <>
+      {showCode ? (
+        <canvas ref={canvasRef} className="vf-phone-qr" aria-label={url} />
+      ) : (
+        <div className="vf-phone-qr is-empty" aria-hidden="true">
+          <i className={`fa ${status === 'offline' ? 'fa-wifi' : 'fa-circle-o-notch fa-spin'}`} />
+        </div>
+      )}
+      <div className="vf-ap-start-text">
+        <div className="vf-ap-start-title">{t('PHONE_MIC_SCAN')}</div>
+        <div className="vf-ap-start-desc" aria-live="polite">
+          {t(
+            status === 'waiting'
+              ? 'PHONE_MIC_SCAN_DESC'
+              : WAIT_TEXT[status] || 'PHONE_MIC_STARTING',
+          )}
         </div>
       </div>
-    </div>
+    </>
   );
 };
+
+// One line under the picker once the phone is connected: it is heard, and how loud.
+const PhoneOn = () => (
+  <div className="vf-phone-on">
+    <span className="vf-phone-status">
+      <i className="fa fa-check-circle" aria-hidden="true" /> {t('PHONE_MIC_CONNECTED')}
+    </span>
+    <PhoneLevel />
+  </div>
+);
 
 // chosen: "Phone (scan a code)" is the chosen microphone. shownLabel: the name of the system input
 // the picker shows (empty for the phone choice).
 const PhoneMic = ({ chosen, shownLabel }) => {
   useRedrawOn(subscribe);
-  if (chosen) return <PhoneCard />;
+  useRedrawOn(phoneLink.subscribe);
+  if (chosen) return phoneLink.connected() ? <PhoneOn /> : null;
   if (chosenAsPhone(shownLabel)) {
     return (
       <div className="vf-phone-note">

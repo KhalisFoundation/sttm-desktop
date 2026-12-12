@@ -14,7 +14,7 @@ import { useAutopilotSlot } from './autopilotSlot';
 import HwCheck from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
-import PhoneMic from './PhoneMic';
+import PhoneMic, { PhoneScan } from './PhoneMic';
 
 const anvaad = require('anvaad-js');
 const { ipcRenderer, shell } = require('electron');
@@ -6920,6 +6920,16 @@ const VoiceFollow = () => {
     if (picked && isPhoneInput(picked.label)) micReminder.choose(picked.label, 'phone');
   };
   const phoneChosen = micId === phoneLink.PHONE_ID;
+  // The Phone button beside the picker: on, and off again to the microphone used before it.
+  const beforePhoneRef = useRef('');
+  const togglePhone = () => {
+    if (phoneChosen) {
+      chooseMic(beforePhoneRef.current);
+      return;
+    }
+    beforePhoneRef.current = micId;
+    chooseMic(phoneLink.PHONE_ID);
+  };
   // The link to the phone is kept up while the phone is the chosen microphone, and on a computer
   // a phone has connected to before (so that phone only has to open its page again).
   const [phoneUp, setPhoneUp] = useState(phoneLink.connected);
@@ -7410,7 +7420,9 @@ const VoiceFollow = () => {
   };
   const autopilotView = (
     <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
-      {!active && !micDenied && <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" />}
+      {!active && !micDenied && (
+        <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" onPhone={togglePhone} />
+      )}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">
@@ -7437,40 +7449,60 @@ const VoiceFollow = () => {
       )}
       {!active && !micDenied && (
         <div className="vf-ap-start">
-          <button
-            type="button"
-            className="vf-ap-mic"
-            onClick={onMainClick}
-            title={startTitle}
-            aria-label={startTitle}
-          >
-            <i className="fa fa-microphone" aria-hidden="true" />
-          </button>
-          <div className="vf-ap-start-text">
-            <div className="vf-ap-start-title">{startTitle}</div>
-            <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
-          </div>
-          <label className="vf-ap-source">
-            <span className="vf-ap-source-label">{i18n.t('VOICE_FOLLOW.LISTENING_THROUGH')}</span>
-            <span className="vf-ap-source-pick">
-              <i className="fa fa-microphone" aria-hidden="true" />
-              <select
-                value={shownMic ? shownMic.deviceId : ''}
-                title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
-                onChange={(e) => chooseMic(e.target.value)}
+          {/* Phone chosen and not connected yet: the code to scan takes the Start button's place
+              (there is nothing to start until the phone is here), so nothing is added below. */}
+          {phoneChosen && !phoneUp ? (
+            <PhoneScan />
+          ) : (
+            <>
+              <button
+                type="button"
+                className="vf-ap-mic"
+                onClick={onMainClick}
+                title={startTitle}
+                aria-label={startTitle}
               >
-                {!shownMic && <option value="">{i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}</option>}
-                {mics.list.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
+                <i className="fa fa-microphone" aria-hidden="true" />
+              </button>
+              <div className="vf-ap-start-text">
+                <div className="vf-ap-start-title">{startTitle}</div>
+                <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
+              </div>
+            </>
+          )}
+          <div className="vf-ap-source-row">
+            <label className="vf-ap-source">
+              <span className="vf-ap-source-label">{i18n.t('VOICE_FOLLOW.LISTENING_THROUGH')}</span>
+              <span className="vf-ap-source-pick">
+                <i className="fa fa-microphone" aria-hidden="true" />
+                <select
+                  value={shownMic ? shownMic.deviceId : ''}
+                  title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
+                  onChange={(e) => chooseMic(e.target.value)}
+                >
+                  {!shownMic && <option value="">{i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}</option>}
+                  {mics.list.map((d) => (
+                    <option key={d.deviceId} value={d.deviceId}>
+                      {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
+                    </option>
+                  ))}
+                  <option value={phoneLink.PHONE_ID}>
+                    {i18n.t(`VOICE_FOLLOW.${phoneUp ? 'PHONE_MIC_OPTION_ON' : 'PHONE_MIC_OPTION'}`)}
                   </option>
-                ))}
-                <option value={phoneLink.PHONE_ID}>
-                  {i18n.t(`VOICE_FOLLOW.${phoneUp ? 'PHONE_MIC_OPTION_ON' : 'PHONE_MIC_OPTION'}`)}
-                </option>
-              </select>
-            </span>
-          </label>
+                </select>
+              </span>
+            </label>
+            <button
+              type="button"
+              className={`vf-ap-phone${phoneChosen ? ' is-on' : ''}`}
+              onClick={togglePhone}
+              aria-pressed={phoneChosen}
+              title={i18n.t('VOICE_FOLLOW.PHONE_MIC_BUTTON_TIP')}
+            >
+              <i className="fa fa-mobile" aria-hidden="true" />{' '}
+              {i18n.t('VOICE_FOLLOW.PHONE_MIC_BUTTON')}
+            </button>
+          </div>
           <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
           <PhoneMic chosen={phoneChosen} shownLabel={shownMic ? shownMic.label : ''} />
           <HwCheck />
