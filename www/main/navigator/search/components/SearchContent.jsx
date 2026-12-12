@@ -5,6 +5,7 @@ import { Virtuoso } from 'react-virtuoso';
 import isOnline from 'is-online';
 
 import banidb from '../../../common/constants/banidb';
+import { prepareSearch } from '../../../banidb';
 import { filters, searchShabads } from '../../utils';
 import { retrieveFilterOption } from '../utils';
 import { SilenceDetector, createAudioAnalyser } from './silence';
@@ -27,6 +28,10 @@ const remote = require('@electron/remote');
 const prodConfig = require('../../../../../config.prod.json');
 
 const analytics = remote.getGlobal('analytics');
+
+// How long typing must pause before a search runs.
+const QUERY_DELAY_MS = 50;
+const SHORT_QUERY_DELAY_MS = 600;
 
 const SearchContent = () => {
   const changeActiveShabad = useNewShabad();
@@ -132,17 +137,51 @@ const SearchContent = () => {
 
   const [filteredShabads, setFilteredShabads] = useState([]);
 
-  const openFirstResult = () => {
-    if (searchQuery.length > 0 && filteredShabads.length > 0) {
+  const filterResults = (rows) =>
+    filters(mapVerseItems(rows), currentWriter, currentRaag, currentSource, writerArray, raagArray);
+
+  // The latest results and the query they are for. Kept apart from
+  // filteredShabads, which catches up with a new search a little later.
+  const resultsRef = useRef({ query: '', rows: [] });
+  // The query Enter was pressed on before its results were in.
+  const openWhenReadyRef = useRef(null);
+
+  const openFirstOf = (rows) => {
+    const shabads = filterResults(rows);
+    if (shabads.length > 0) {
       // Takes { shabadId, verseId, verse } from the first shabad in search result
-      const { shabadId, verseId, verse } = filteredShabads[0];
+      const { shabadId, verseId, verse } = shabads[0];
       changeActiveShabad(shabadId, verseId, verse);
       trackShabadOpen('search-first-result', shabadId);
+    }
+  };
+
+  // Refreshed every render, because results arrive after later renders.
+  const handleResultsRef = useRef(null);
+  handleResultsRef.current = (resultsQuery, rows) => {
+    resultsRef.current = { query: resultsQuery, rows };
+    if (openWhenReadyRef.current === resultsQuery) {
+      openWhenReadyRef.current = null;
+      openFirstOf(rows);
+    }
+  };
+
+  const openFirstResult = () => {
+    if (query.length > 0) {
+      if (query === searchQuery && query === resultsRef.current.query) {
+        openFirstOf(resultsRef.current.rows);
+      } else {
+        // The list is still an earlier search's: search what is in the box
+        // now, and open its first result when it arrives.
+        openWhenReadyRef.current = query;
+        setSearchQuery(query);
+        setSearchResultsCount(40);
+      }
     }
     analytics.trackEvent({
       category: 'search',
       action: 'open-first-result',
-      value: searchQuery,
+      value: query,
     });
   };
 
@@ -158,16 +197,7 @@ const SearchContent = () => {
 
   useEffect(() => {
     setSearchPending(true);
-    setFilteredShabads(
-      filters(
-        mapVerseItems(searchData),
-        currentWriter,
-        currentRaag,
-        currentSource,
-        writerArray,
-        raagArray,
-      ),
-    );
+    setFilteredShabads(filterResults(searchData));
   }, [searchData, currentWriter, currentRaag, currentSource]);
 
   // checks if keyboard shortcut is fired then it invokes the function
@@ -184,6 +214,7 @@ const SearchContent = () => {
   useEffect(() => {
     if (searchQuery.length === 0) {
       setFilteredShabads([]);
+      resultsRef.current = { query: '', rows: [] };
     }
   }, [searchQuery]);
 
@@ -204,18 +235,38 @@ const SearchContent = () => {
     }
   }, [filteredShabads]);
 
+  // Get broad searches ready in idle time. On a first run this fires before the
+  // downloaded database is unzipped, so there the first search does it instead.
+  useEffect(() => {
+    if (databaseProgress >= 1) {
+      prepareSearch();
+    }
+  }, [databaseProgress]);
+
   ipcRenderer.on('database-progress', (data) => {
     const { percent } = JSON.parse(data);
     setDatabaseProgress(percent);
   });
 
   useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      if (query !== searchQuery) {
-        setSearchQuery(query);
-        setSearchResultsCount(40);
-      }
-    }, 50);
+    // Typing on cancels an Enter still waiting for results.
+    if (openWhenReadyRef.current !== query) {
+      openWhenReadyRef.current = null;
+    }
+    // One or two letters match tens of thousands of lines, and on a slow
+    // computer that search blocks typing. Run it only once typing pauses, so
+    // typing on to three or more letters skips it. Ang numbers stay instant.
+    const typed = query.replace(/\s+/g, '');
+    const isShortQuery = typed.length > 0 && typed.length < 3 && !/^\d+$/.test(typed);
+    const timeoutId = setTimeout(
+      () => {
+        if (query !== searchQuery) {
+          setSearchQuery(query);
+          setSearchResultsCount(40);
+        }
+      },
+      isShortQuery ? SHORT_QUERY_DELAY_MS : QUERY_DELAY_MS,
+    );
     return () => {
       clearTimeout(timeoutId);
     };
@@ -509,6 +560,7 @@ const SearchContent = () => {
               databaseProgress={databaseProgress}
               query={query}
               setQuery={setQuery}
+              onResults={(resultsQuery, rows) => handleResultsRef.current(resultsQuery, rows)}
             />
           );
         })()}
