@@ -236,7 +236,7 @@ SoundSetupPanel.propTypes = {
   onChoose: PropTypes.func.isRequired,
 };
 
-const MicAdvice = ({ label, where }) => {
+const MicAdvice = ({ label, where, onPhone }) => {
   const [, redraw] = useState(0);
   // The input the panel was opened for (false when closed): the answer is saved for that input even if
   // the list of microphones changes while the panel is open.
@@ -283,6 +283,17 @@ const MicAdvice = ({ label, where }) => {
       >
         {t('MIC_ADVICE_HOW')}
       </button>
+      {/* The mixer comes first (the filled button); the phone is the quieter second choice. */}
+      {onPhone && (
+        <button
+          type="button"
+          className="vf-mic-strip-alt"
+          onClick={onPhone}
+          tabIndex={hidden ? -1 : undefined}
+        >
+          {t('PHONE_MIC_STRIP')}
+        </button>
+      )}
       <button
         type="button"
         className="vf-mic-strip-x"
@@ -328,6 +339,8 @@ const MicAdvice = ({ label, where }) => {
 MicAdvice.propTypes = {
   label: PropTypes.string,
   where: PropTypes.oneOf(['strip', 'note']).isRequired,
+  // The strip offers "Use a phone" beside "How to connect" when this is given.
+  onPhone: PropTypes.func,
 };
 
 export default MicAdvice;

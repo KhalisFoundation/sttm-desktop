@@ -14,6 +14,7 @@ import { useAutopilotSlot } from './autopilotSlot';
 import HwCheck from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
+import PhoneMic, { PhoneScan } from './PhoneMic';
 
 const anvaad = require('anvaad-js');
 const { ipcRenderer, shell } = require('electron');
@@ -1078,6 +1079,10 @@ const MODES = {
 // The microphone chosen on the start screen (a deviceId; empty = the system default).
 // Per-computer convenience, so browser storage is enough.
 const MIC_PREF_KEY = 'vf-mic-device';
+const phoneLink = require('./phoneLink');
+const { isPhoneInput } = require('./phoneInputs');
+const micReminder = require('./micReminder');
+
 const readMicPref = () => {
   try {
     return window.localStorage.getItem(MIC_PREF_KEY) || '';
@@ -3151,9 +3156,14 @@ const VoiceFollow = () => {
     let stream;
     try {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
-        });
+        // "Phone (scan a code)": the phone's sound as it arrives (throws NotFoundError when no
+        // phone is connected, which is handled like an unplugged microphone below).
+        stream =
+          wanted === phoneLink.PHONE_ID
+            ? phoneLink.openStream()
+            : await navigator.mediaDevices.getUserMedia({
+                audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
+              });
       } catch (e) {
         // The chosen microphone was unplugged: listen through the system default instead.
         const gone = e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
@@ -3175,7 +3185,10 @@ const VoiceFollow = () => {
     rankedViewRef.current = 0;
     setRankedView([]);
     setCurrentView(null);
-    const device = stream.getAudioTracks?.()[0]?.label || 'Microphone';
+    const device =
+      (wanted === phoneLink.PHONE_ID && phoneLink.connected() && phoneLink.LABEL) ||
+      stream.getAudioTracks?.()[0]?.label ||
+      'Microphone';
     setAudioView({ seconds: 0, level: 0, rms: 0, peak: 0, device });
     volumeRef.current = { hist: [], state: 'good' };
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -6902,9 +6915,43 @@ const VoiceFollow = () => {
   const chooseMic = (deviceId) => {
     setMicId(deviceId);
     saveMicPref(deviceId);
+    // An iPhone picked by hand is picked on purpose: no microphone reminder for it.
+    const picked = mics.list.find((d) => d.deviceId === deviceId);
+    if (picked && isPhoneInput(picked.label)) micReminder.choose(picked.label, 'phone');
   };
+  const phoneChosen = micId === phoneLink.PHONE_ID;
+  // "Use a phone" on the microphone reminder strip: on, and off again to the microphone used before it.
+  const beforePhoneRef = useRef('');
+  const togglePhone = () => {
+    if (phoneChosen) {
+      chooseMic(beforePhoneRef.current);
+      return;
+    }
+    beforePhoneRef.current = micId;
+    chooseMic(phoneLink.PHONE_ID);
+  };
+  // The link to the phone is kept up while the phone is the chosen microphone, and on a computer
+  // a phone has connected to before (so that phone only has to open its page again).
+  const [phoneUp, setPhoneUp] = useState(phoneLink.connected);
+  useEffect(() => phoneLink.subscribe(() => setPhoneUp(phoneLink.connected())), []);
+  useEffect(() => {
+    phoneLink.want(phoneChosen || phoneLink.paired());
+  }, [phoneChosen]);
+  // A phone that connects becomes the microphone by itself (opening its page was the choice),
+  // except in the middle of a session.
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  useEffect(() => {
+    if (!phoneUp) return;
+    phoneLink.markPaired();
+    if (!activeRef.current && micIdRef.current !== phoneLink.PHONE_ID) {
+      setMicId(phoneLink.PHONE_ID);
+      saveMicPref(phoneLink.PHONE_ID);
+    }
+  }, [phoneUp]);
   // The picker shows the saved microphone, else the system default, else the first one.
   const shownMic =
+    (phoneChosen && { deviceId: phoneLink.PHONE_ID, label: '' }) ||
     mics.list.find((d) => d.deviceId === micId) ||
     mics.list.find((d) => mics.defaultGroup && d.groupId === mics.defaultGroup) ||
     mics.list[0] ||
@@ -7373,7 +7420,9 @@ const VoiceFollow = () => {
   };
   const autopilotView = (
     <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
-      {!active && !micDenied && <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" />}
+      {!active && !micDenied && (
+        <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" onPhone={togglePhone} />
+      )}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">
@@ -7400,26 +7449,33 @@ const VoiceFollow = () => {
       )}
       {!active && !micDenied && (
         <div className="vf-ap-start">
-          <button
-            type="button"
-            className="vf-ap-mic"
-            onClick={onMainClick}
-            title={startTitle}
-            aria-label={startTitle}
-          >
-            <i className="fa fa-microphone" aria-hidden="true" />
-          </button>
-          <div className="vf-ap-start-text">
-            <div className="vf-ap-start-title">{startTitle}</div>
-            <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
-          </div>
+          {/* Phone chosen and not connected yet: the code to scan takes the Start button's place
+              (there is nothing to start until the phone is here), so nothing is added below. */}
+          {phoneChosen && !phoneUp ? (
+            <PhoneScan />
+          ) : (
+            <>
+              <button
+                type="button"
+                className="vf-ap-mic"
+                onClick={onMainClick}
+                title={startTitle}
+                aria-label={startTitle}
+              >
+                <i className="fa fa-microphone" aria-hidden="true" />
+              </button>
+              <div className="vf-ap-start-text">
+                <div className="vf-ap-start-title">{startTitle}</div>
+                <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
+              </div>
+            </>
+          )}
           <label className="vf-ap-source">
             <span className="vf-ap-source-label">{i18n.t('VOICE_FOLLOW.LISTENING_THROUGH')}</span>
             <span className="vf-ap-source-pick">
               <i className="fa fa-microphone" aria-hidden="true" />
               <select
                 value={shownMic ? shownMic.deviceId : ''}
-                disabled={mics.list.length < 2}
                 title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
                 onChange={(e) => chooseMic(e.target.value)}
               >
@@ -7429,10 +7485,18 @@ const VoiceFollow = () => {
                     {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
                   </option>
                 ))}
+                {/* The phone sits apart at the end of the list under "No mixer?": easy to notice,
+                    and plainly the choice for when a mixer cannot be connected. */}
+                <optgroup label={i18n.t('VOICE_FOLLOW.PHONE_MIC_GROUP')}>
+                  <option value={phoneLink.PHONE_ID}>
+                    {i18n.t(`VOICE_FOLLOW.${phoneUp ? 'PHONE_MIC_OPTION_ON' : 'PHONE_MIC_OPTION'}`)}
+                  </option>
+                </optgroup>
               </select>
             </span>
           </label>
           <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
+          <PhoneMic chosen={phoneChosen} shownLabel={shownMic ? shownMic.label : ''} />
           <HwCheck />
           <HelpLinks />
           {dlBar}

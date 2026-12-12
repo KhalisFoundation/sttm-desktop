@@ -1,0 +1,72 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background: #101418;
+  color: #f2f2f2;
+  font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 100%;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+}
+#dot {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: #3a4048;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  transition: background 0.3s;
+}
+.on #dot {
+  background: #1a8a47;
+}
+.bad #dot {
+  background: #b42318;
+}
+h1 {
+  margin: 0;
+  font-size: 22px;
+}
+p {
+  margin: 0;
+  max-width: 22em;
+  color: #b8bec6;
+  font-size: 15px;
+  line-height: 1.45;
+}
+#bar {
+  width: 220px;
+  height: 8px;
+  border-radius: 4px;
+  background: #2a3038;
+  overflow: hidden;
+}
+#fill {
+  width: 0;
+  height: 100%;
+  background: #16a34a;
+}
+button {
+  display: none;
+  padding: 14px 26px;
+  border: 0;
+  border-radius: 10px;
+  background: #e0a030;
+  color: #111;
+  font-size: 17px;
+  font-weight: 700;
+}
+.ask button {
+  display: block;
+}

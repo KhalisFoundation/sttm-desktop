@@ -16,8 +16,20 @@ const chosenMicId = () => {
   }
 };
 
+// The start screen's "Phone (scan a code)" choice (components/phoneLink.js): not a system input.
+const PHONE_ID = 'phone:web';
+
 async function openMic() {
   const wanted = chosenMicId();
+  if (wanted === PHONE_ID) {
+    try {
+      // eslint-disable-next-line global-require
+      return require('../components/phoneLink').openStream();
+    } catch (e) {
+      // No phone connected right now: the system default, as for an unplugged microphone.
+      return navigator.mediaDevices.getUserMedia({ audio: AUDIO });
+    }
+  }
   if (wanted) {
     try {
       return await navigator.mediaDevices.getUserMedia({

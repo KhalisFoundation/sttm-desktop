@@ -1775,6 +1775,20 @@ $vf-mic-note-space: 40px;
     font-weight: 700;
     white-space: nowrap;
   }
+  // "No mixer? Use a phone": plain underlined text, so the filled "How to connect" stays the first choice.
+  .vf-mic-strip-alt {
+    flex: none;
+    padding: 4px 2px;
+    background: none;
+    color: #fff;
+    font-weight: 600;
+    text-decoration: underline;
+    white-space: nowrap;
+    opacity: 0.92;
+    &:hover {
+      opacity: 1;
+    }
+  }
   .vf-mic-strip-x {
     flex: none;
     padding: 3px 6px;
@@ -2054,5 +2068,45 @@ $vf-mic-note-space: 40px;
         background: rgba(127, 127, 127, 0.12);
       }
     }
+  }
+}
+
+// The phone as the microphone (PhoneMic.jsx): a card under the microphone picker while "Phone (scan
+// a code)" is chosen, and a quiet note for an iPhone picked from the list.
+.vf-phone-note {
+  margin-top: 4px;
+  color: var(--vf-muted);
+  font-size: 12.5px;
+}
+// The code to scan, where the Start button was (same spot, a little larger).
+.vf-phone-qr {
+  width: 112px;
+  height: 112px;
+  border-radius: 8px;
+  background: #fff;
+  &.is-empty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(127, 127, 127, 0.12);
+    color: var(--vf-muted);
+    font-size: 26px;
+  }
+}
+// One line under the picker while a phone is connected.
+.vf-phone-on {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  .vf-phone-status {
+    color: #3c7a4a;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .mic-level {
+    width: 220px;
   }
 }
