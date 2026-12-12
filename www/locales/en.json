@@ -612,7 +612,7 @@
     "PHONE_MIC_GROUP": "No mixer?",
     "PHONE_MIC_OPTION": "📱 Phone (scan a code)",
     "PHONE_MIC_OPTION_ON": "📱 Phone (connected)",
-    "PHONE_MIC_STRIP": "Or use a phone",
+    "PHONE_MIC_STRIP": "No mixer? Use phone",
     "PHONE_MIC_SCAN": "Scan with your phone's camera",
     "PHONE_MIC_SCAN_DESC": "Tap Allow and the phone becomes the microphone. Same Wi-Fi as this computer.",
     "PHONE_MIC_STARTING": "Getting a code…",
