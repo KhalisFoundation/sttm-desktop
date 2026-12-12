@@ -830,36 +830,36 @@ ul {
 
     .vis-kinds {
       display: grid;
-      gap: 6px;
-      grid-template-columns: repeat(2, 1fr);
+      gap: 3px;
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    // What is being recorded: same neutral look as the Private/Public options.
+    // What is being recorded: one slim row each (tick, icon, name, example), quick to skim.
     .vis-option.kind {
-      align-items: center;
-      align-self: stretch;
       color: #1f2937;
-      flex-direction: column;
-      gap: 4px;
-      justify-content: flex-start;
-      min-height: 112px;
-      padding: 10px 8px;
-      text-align: center;
 
       .kind-icon {
         color: #6b7280;
-        font-size: 16px;
+        font-size: 13px;
+        text-align: center;
+        width: 16px;
       }
 
       b {
+        flex: none;
         font-size: 13px;
         white-space: nowrap;
+        width: 128px; // the examples line up in one column
       }
 
       small {
-        color: #4b5563;
-        font-size: 11px;
-        line-height: 1.3;
+        color: #6b7280;
+        flex: 1;
+        font-size: 11.5px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
     }
 
@@ -871,31 +871,41 @@ ul {
   .vis-option {
     align-items: center;
     background: #f6f7f9;
-    border: 2px solid transparent;
-    border-radius: 10px;
+    border: 1.5px solid transparent;
+    border-radius: 7px;
     cursor: pointer;
     display: flex;
-    gap: 10px;
-    padding: 10px 12px;
+    gap: 8px;
+    min-height: 30px;
+    padding: 4px 10px;
     text-align: left;
 
+    &:hover {
+      background: #eef0f3;
+    }
+
+    // Private / Public: name, then the explanation on the same line.
     > span {
-      display: grid;
-      gap: 2px;
+      align-items: baseline;
+      display: flex;
+      gap: 8px;
+      min-width: 0;
     }
 
     b {
-      font-size: 14px;
+      flex: none;
+      font-size: 13px;
     }
 
     small {
       color: #4b5563;
-      font-size: 12px;
+      font-size: 11.5px;
+      line-height: 1.3;
     }
 
     .tick {
       color: #9ca3af;
-      font-size: 18px;
+      font-size: 15px;
     }
 
     &.on {
