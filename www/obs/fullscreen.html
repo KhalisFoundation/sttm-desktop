@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SikhiToTheMax Fullscreen</title>
+  <link rel="stylesheet" href="bundle.css" />
+  <script src="socket.io.js"></script>
+</head>
+
+<body class="fullscreen-page">
+  <main class="fs-screen">
+    <div class="fs-block">
+      <div class="fs-line fs-gurmukhi" data-part="gurmukhi"></div>
+      <div class="fs-line fs-transliteration" data-part="transliteration"></div>
+      <div class="fs-line fs-translation" data-part="translation"></div>
+      <div class="fs-line fs-teeka" data-part="teeka"></div>
+    </div>
+  </main>
+
+  <script>
+    // Fullscreen page for extra screens: open it in a browser on any device on the same
+    // network. It listens on the same socket as the Bani Overlay, so it follows the line
+    // STTM is showing. Options go in the address, e.g.
+    //   fullscreen.html?show=gurmukhi,transliteration        what this screen shows
+    //   fullscreen.html?translit=Devanagari                   English | Devanagari | Shahmukhi
+    //   fullscreen.html?translation=Spanish                   English | Spanish | Hindi
+    //   fullscreen.html?bg=000000&color=ffffff&gurbani=ffd700 colours (hex, no #)
+    // show can list: gurmukhi, transliteration, translation, teeka.
+    const params = new URLSearchParams(document.location.search);
+    const PARTS = ['gurmukhi', 'transliteration', 'translation', 'teeka'];
+    const asked = (params.get('show') || 'gurmukhi,transliteration,translation')
+      .toLowerCase()
+      .split(',')
+      .map((p) => p.trim())
+      .filter((p) => PARTS.includes(p));
+    const show = asked.length ? asked : ['gurmukhi'];
+    // A language named in the address wins for this screen; otherwise the app's setting is used.
+    const pick = (name, options) => {
+      const wanted = (params.get(name) || '').toLowerCase();
+      return options.find((option) => option.toLowerCase() === wanted) || null;
+    };
+    const translitChoice = pick('translit', ['English', 'Devanagari', 'Shahmukhi']);
+    const translationChoice = pick('translation', ['English', 'Spanish', 'Hindi']);
+    const hex = (name) => {
+      const value = params.get(name);
+      return value && /^[0-9a-f]{3,8}$/i.test(value) ? `#${value}` : null;
+    };
+
+    const screenEl = document.querySelector('.fs-screen');
+    const block = document.querySelector('.fs-block');
+    const part = (name) => document.querySelector(`[data-part="${name}"]`);
+
+    PARTS.forEach((name) => {
+      part(name).hidden = !show.includes(name);
+    });
+    if (hex('bg')) document.body.style.background = hex('bg');
+    if (hex('color')) document.body.style.color = hex('color');
+    if (hex('gurbani')) part('gurmukhi').style.color = hex('gurbani');
+
+    // Largest text size (in vh) at which the block fits inside the screen.
+    const fit = () => {
+      const style = getComputedStyle(screenEl);
+      // Measured from the window, not the element: the element can grow with its own text.
+      const maxH = window.innerHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const maxW = window.innerWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      let low = 1;
+      let high = 30;
+      for (let i = 0; i < 12; i += 1) {
+        const mid = (low + high) / 2;
+        block.style.fontSize = `${mid}vh`;
+        // scrollWidth/scrollHeight are whole pixels; the screen's inner size can be fractional.
+        if (block.scrollHeight <= maxH + 1 && block.scrollWidth <= maxW + 1) low = mid;
+        else high = mid;
+      }
+      block.style.fontSize = `${low}vh`;
+    };
+
+    // Text is shown exactly as STTM sends it.
+    const write = (values) => {
+      PARTS.forEach((name) => {
+        part(name).textContent = values[name] || '';
+        part(name).hidden = !show.includes(name);
+      });
+      fit();
+    };
+
+    const socket = io();
+
+    socket.on('show-line', (request) => {
+      const Line = (request && request.Line) || {};
+      // The app also sends messages with an empty Line (pane bookkeeping); they are not a line.
+      if (!Object.keys(Line).length) return;
+      const settings = request.languageSettings || {};
+      const translit = Line.Transliteration || {};
+      write({
+        gurmukhi: Line.Gurmukhi,
+        transliteration:
+          translit[translitChoice] || translit[settings.transliteration] || translit.English,
+        translation: Line[translationChoice] || Line[settings.translation] || Line.English,
+        teeka: Line.Punjabi,
+      });
+    });
+
+    socket.on('show-misc-text', (request) => {
+      const { text, isGurmukhi, isAnnouncement } = request || {};
+      // Same rule as the Bani Overlay: only an announcement typed in English uses the text
+      // font; every slide (Mool Mantr, Waheguru, Dhan Guru) is in the Gurbani font.
+      // Announcements and slides can carry their own markup, as on the Bani Overlay.
+      const target = part(isAnnouncement && !isGurmukhi ? 'translation' : 'gurmukhi');
+      write({});
+      target.innerHTML = text || '';
+      target.hidden = false;
+      fit();
+    });
+
+    // The Gurbani font follows the one chosen in Bani Overlay settings.
+    socket.on('update-prefs', (prefs) => {
+      if (prefs && prefs.gurbaniFont) {
+        part('gurmukhi').style.fontFamily = `'${prefs.gurbaniFont}', 'Anmol Lipi', sans-serif`;
+        part('teeka').style.fontFamily = `'${prefs.gurbaniFont}', 'Anmol Lipi', sans-serif`;
+        fit();
+      }
+    });
+
+    window.addEventListener('resize', fit);
+    // Fonts load when the first line needs them, which changes the text's size: fit again.
+    if (document.fonts) document.fonts.addEventListener('loadingdone', fit);
+  </script>
+</body>
+
+</html>
