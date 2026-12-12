@@ -83,12 +83,16 @@ export const PhoneScan = () => {
 
 // One line under the picker once the phone is connected: it is heard, and how loud.
 const PhoneOn = () => (
-  <div className="vf-phone-on">
-    <span className="vf-phone-status">
-      <i className="fa fa-check-circle" aria-hidden="true" /> {t('PHONE_MIC_CONNECTED')}
-    </span>
-    <PhoneLevel />
-  </div>
+  <>
+    <div className="vf-phone-on">
+      <span className="vf-phone-status">
+        <i className="fa fa-check-circle" aria-hidden="true" /> {t('PHONE_MIC_CONNECTED')}
+      </span>
+      <PhoneLevel />
+    </div>
+    {/* The phone is the backup: the mixer stays the one to aim for. */}
+    <div className="vf-phone-note">{t('PHONE_MIC_BACKUP')}</div>
+  </>
 );
 
 // chosen: "Phone (scan a code)" is the chosen microphone. shownLabel: the name of the system input

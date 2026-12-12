@@ -275,16 +275,6 @@ const MicAdvice = ({ label, where, onPhone }) => {
       <span className="vf-mic-strip-text">
         <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}
       </span>
-      {onPhone && (
-        <button
-          type="button"
-          className="vf-mic-strip-how"
-          onClick={onPhone}
-          tabIndex={hidden ? -1 : undefined}
-        >
-          <i className="fa fa-mobile" aria-hidden="true" /> {t('PHONE_MIC_STRIP')}
-        </button>
-      )}
       <button
         type="button"
         className="vf-mic-strip-how"
@@ -293,6 +283,17 @@ const MicAdvice = ({ label, where, onPhone }) => {
       >
         {t('MIC_ADVICE_HOW')}
       </button>
+      {/* The mixer comes first (the filled button); the phone is the quieter second choice. */}
+      {onPhone && (
+        <button
+          type="button"
+          className="vf-mic-strip-alt"
+          onClick={onPhone}
+          tabIndex={hidden ? -1 : undefined}
+        >
+          {t('PHONE_MIC_STRIP')}
+        </button>
+      )}
       <button
         type="button"
         className="vf-mic-strip-x"

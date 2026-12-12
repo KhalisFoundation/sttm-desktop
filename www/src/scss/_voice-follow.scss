@@ -1775,6 +1775,20 @@ $vf-mic-note-space: 40px;
     font-weight: 700;
     white-space: nowrap;
   }
+  // "No mixer? Use a phone": plain underlined text, so the filled "How to connect" stays the first choice.
+  .vf-mic-strip-alt {
+    flex: none;
+    padding: 4px 2px;
+    background: none;
+    color: #fff;
+    font-weight: 600;
+    text-decoration: underline;
+    white-space: nowrap;
+    opacity: 0.92;
+    &:hover {
+      opacity: 1;
+    }
+  }
   .vf-mic-strip-x {
     flex: none;
     padding: 3px 6px;
