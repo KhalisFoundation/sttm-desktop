@@ -21,11 +21,11 @@ import { i18n } from '../../common/i18n';
 
 const os = require('os');
 const aiTranslationDB = require('../../banidb/pss-db');
-const { createVerseScroller } = require('../utils/verse-scroll');
 
 const platform = os.platform();
 
 const themes = require('../../../configs/themes.json');
+const { createVerseScroller } = require('../utils/verse-scroll');
 
 function ShabadDeck() {
   const {
@@ -72,6 +72,7 @@ function ShabadDeck() {
   };
 
   const verseRefs = useRef({});
+
   // The list on screen in the Akhand Paath view: a new Shabad (or Bani) is a new list.
   let listOf = `s${activeShabadId}`;
   if (isSundarGutkaBani) listOf = `b${sundarGutkaBaniId}`;
@@ -87,11 +88,8 @@ function ShabadDeck() {
     verseRefs.current = {};
     verseRefKeys.current = [];
   }
-  const scrolledListRef = useRef('');
-  // What the Akhand Paath view's list was last loaded for. A step to another pangti of the
-  // same Shabad or Bani keeps the list: loading it again redrew every row on every pangti
-  // (758 rows in Asa Di Vaar), which made the screen stutter.
-  const loadedListRef = useRef('');
+  // The list last shown with its current pangti in place.
+  const shownListRef = useRef('');
   const scrollerRef = useRef(null);
   if (!scrollerRef.current) scrollerRef.current = createVerseScroller();
 
@@ -212,15 +210,8 @@ function ShabadDeck() {
     const isShabadShown = !isSundarGutkaBani && !isCeremonyBani;
     if (!isMiscSlide && activeVerseId && isShabadShown) {
       if (showContinuousVerses) {
-        const wanted = `s${currentShabad}`;
-        if (loadedListRef.current !== wanted) {
-          loadedListRef.current = wanted;
-          loadShabad(currentShabad).then((verses) => {
-            if (loadedListRef.current === wanted) setActiveVerse(verses);
-          });
-        }
+        loadShabad(currentShabad).then((verses) => setActiveVerse(verses));
       } else {
-        loadedListRef.current = '';
         loadShabadVerse(currentShabad, activeVerseId).then((result) =>
           (result || []).map((activeRes) => setActiveVerse([activeRes])),
         );
@@ -238,16 +229,11 @@ function ShabadDeck() {
     }
     if (!isMiscSlide && sundarGutkaBaniId && isSundarGutkaBani) {
       if (akhandpatt) {
-        const wanted = `b${sundarGutkaBaniId}:${baniLength}`;
-        if (loadedListRef.current !== wanted) {
-          loadedListRef.current = wanted;
-          // mangalPosition was removed from 3rd argument of loadBani
-          loadBani(sundarGutkaBaniId, baniLengthCols[baniLength]).then((baniRows) => {
-            if (loadedListRef.current === wanted) setActiveVerse([...baniRows]);
-          });
-        }
+        // mangalPosition was removed from 3rd argument of loadBani
+        loadBani(sundarGutkaBaniId, baniLengthCols[baniLength]).then((baniRows) => {
+          setActiveVerse([...baniRows]);
+        });
       } else {
-        loadedListRef.current = '';
         // load current bani verse from db and set in the state
         loadBaniVerse(
           sundarGutkaBaniId,
@@ -280,7 +266,6 @@ function ShabadDeck() {
       }
     }
     if (!isMiscSlide && ceremonyId && isCeremonyBani) {
-      loadedListRef.current = '';
       loadCeremony(ceremonyId).then((ceremonyVersesArray) => {
         let ceremonyVerses;
         try {
@@ -312,7 +297,6 @@ function ShabadDeck() {
     sundarGutkaBaniId,
     ceremonyId,
     akhandpatt,
-    baniLength,
     displayNextLine,
     isMiscSlide,
     pane1,
@@ -320,31 +304,54 @@ function ShabadDeck() {
     pane3,
   ]);
 
-  // Akhand Paath view: keep the current pangti in the middle of the screen. A step to the
-  // next pangti glides; a new Shabad is shown at its place at once (see verse-scroll.js).
-  // Before paint, so the new Shabad is never seen at the old one's scroll position.
+  // Akhand Paath view, a new Shabad or Bani on screen: show it with the current pangti in
+  // place at once, before it is painted. Scrolling there showed the new list at the top (or
+  // at the old list's position) first and then travelled to the pangti. Moving from one
+  // pangti to the next inside the same list is unchanged (the scrolling below and in Slide).
   useLayoutEffect(() => {
-    // No list on screen (another view, or a slide such as the Waheguru slide is up): the
-    // list is drawn afresh when it comes back, so it is placed at once then, not glided to
-    // from the top.
+    // No list on screen (another view, or a slide is up): when it comes back it is new.
     if (!activeVerseId || !showContinuousVerses || !listKey) {
-      scrolledListRef.current = '';
+      shownListRef.current = '';
       return;
     }
     // The new pangti's id arrives before its Shabad is loaded: wait for the list.
     const verseDOM = verseRefs.current[activeVerseId];
     if (!verseDOM) return;
-    const isNewList = scrolledListRef.current !== listKey;
-    scrolledListRef.current = listKey;
-    if (isNewList) scrollerRef.current.jump(verseDOM);
-    else scrollerRef.current.glide(verseDOM);
+    if (shownListRef.current !== listKey) {
+      shownListRef.current = listKey;
+      scrollerRef.current.show(verseDOM);
+    } else {
+      scrollerRef.current.follow(verseDOM);
+    }
   }, [activeVerseId, showContinuousVerses, listKey]);
 
   useEffect(() => () => scrollerRef.current.stop(), []);
 
   useEffect(() => {
+    if (activeVerseId && showContinuousVerses) {
+      const verseDOM = verseRefs.current[activeVerseId];
+
+      if (!verseDOM) {
+        return;
+      }
+
+      const rect = verseDOM.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const isVisible = rect.top >= 0 && rect.bottom <= viewportHeight;
+
+      if (isVisible) {
+        return;
+      }
+
+      verseDOM.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    }
+  }, [activeVerseId, showContinuousVerses, verseRefKeys.current]);
+
+  useEffect(() => {
     if (isMiscSlide) {
-      loadedListRef.current = '';
       if (activeVerse.length !== 0) {
         setActiveVerse([]);
       }

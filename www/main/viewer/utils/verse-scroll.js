@@ -1,31 +1,19 @@
-// Scrolling for the Akhand Paath view (every pangti of the Shabad in one list).
+// Akhand Paath view (every pangti of the Shabad or Bani in one list): showing a new list.
 //
-// One place decides how the list moves, so each step looks the same:
-//   - the next pangti glides to the middle of the screen, the same ease every time;
-//   - a new Shabad (a new list) is shown at its place at once. Gliding there showed the
-//     new Shabad at the old Shabad's scroll position first, then travelled up to the top;
-//   - a far move inside one list (a jump of more than a screen and a half) is also at once.
+// A new Shabad or Bani is shown with its current pangti already in the middle of the screen.
+// Scrolling there (as the view does from one pangti to the next) showed the new list at the
+// top, or at the old list's position, first and then travelled to the pangti: in Asa Di Vaar
+// the screen went to the beginning of the Bani at every chhakka.
+//
+// Moving from one pangti to the next inside the same list is not done here and is unchanged.
 
-const GLIDE_MS = 450;
-// Further than this many screen heights is a jump, not a step.
-const FAR_SCREENS = 1.5;
 // How long a newly shown list is kept in place while its rows finish drawing.
 const SETTLE_MS = 1500;
 
-// Slow start, slow stop.
-const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-
-// The scroll position that puts the pangti in the middle of the box. A pangti taller than
-// the box starts at the top of it. Kept inside what the box can scroll.
-const centredTop = ({ lineTop, lineHeight, boxHeight, scrollTop, maxTop }) => {
-  const want =
-    lineHeight >= boxHeight
-      ? scrollTop + lineTop
-      : scrollTop + lineTop - (boxHeight - lineHeight) / 2;
-  return Math.max(0, Math.min(maxTop, Math.round(want)));
-};
-
-const isFar = (from, to, boxHeight) => Math.abs(to - from) > boxHeight * FAR_SCREENS;
+// The scroll position that puts the pangti in the middle of the box (where the view's own
+// scrolling puts it), kept inside what the box can scroll.
+const centredTop = ({ lineTop, lineHeight, boxHeight, scrollTop, maxTop }) =>
+  Math.max(0, Math.min(maxTop, Math.round(scrollTop + lineTop - (boxHeight - lineHeight) / 2)));
 
 // The element that scrolls the list: the nearest one above the pangti with more content
 // than height, else the page itself.
@@ -57,13 +45,13 @@ const measure = (el, box) => {
   };
 };
 
-// 'instant' so the page's own CSS smooth scrolling never runs under the glide.
+// 'instant' so the page's own CSS smooth scrolling does not run.
 const place = (box, top) => box.scrollTo({ top, behavior: 'instant' });
 
 const createVerseScroller = () => {
   let frame = 0;
   let settle = 0;
-  // While a newly shown list is still drawing, every move is at once (see jump).
+  // While a newly shown list is still drawing, its current pangti is held in place.
   let drawingUntil = 0;
   const stop = () => {
     if (frame) cancelAnimationFrame(frame);
@@ -72,13 +60,16 @@ const createVerseScroller = () => {
     settle = 0;
   };
 
-  // Show the pangti at once. Its translations (and those of every row above it) are drawn a
-  // moment after the pangti, which pushes it down the list, so for a short while it is put
-  // back in place on every frame, before the screen is painted: the push is never seen.
-  const holdAt = (el) => {
+  // Put the row's pangti in the middle now, and again on every frame until the list has
+  // finished drawing: translations (of this row and of every row above it) are drawn a
+  // moment after the pangtis and push the pangti down the list. Before the screen is
+  // painted, so the push is not seen.
+  const holdAt = (row) => {
     stop();
     const put = () => {
-      if (!el.isConnected) return;
+      if (!row.isConnected) return;
+      // The same element the view's own scrolling centres.
+      const el = row.querySelector('.active-viewer-verse') || row;
       const box = scrollBox(el);
       const m = measure(el, box);
       const to = centredTop(m);
@@ -98,56 +89,21 @@ const createVerseScroller = () => {
       Math.max(0, drawingUntil - Date.now()),
     );
   };
-  const jump = (el) => {
+
+  // A new list is on screen, with this row current.
+  const show = (row) => {
     drawingUntil = Date.now() + SETTLE_MS;
-    holdAt(el);
+    holdAt(row);
   };
 
-  const glide = (el) => {
-    // A step that arrives while the list is still drawing (the pangti named a moment after
-    // the list was shown): a glide would aim at a place that the drawing then moves. The
-    // drawing time is not extended, so steps close together still glide once it is over.
-    if (Date.now() < drawingUntil) {
-      holdAt(el);
-      return;
-    }
-    stop();
-    if (!el.isConnected) return;
-    const box = scrollBox(el);
-    const m = measure(el, box);
-    const from = m.scrollTop;
-    const to = centredTop(m);
-    if (to === from) return;
-    const still =
-      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // A window nobody can see draws no frames, so a glide there would never move.
-    const unseen = document.visibilityState !== 'visible';
-    if (still || unseen || isFar(from, to, m.boxHeight)) {
-      place(box, to);
-      return;
-    }
-    let start = 0;
-    const step = (now) => {
-      if (!start) start = now;
-      const t = Math.min(1, (now - start) / GLIDE_MS);
-      // Aim at where the pangti is now, in case the list changed size under the glide.
-      const aim = el.isConnected ? centredTop(measure(el, box)) : to;
-      place(box, from + (aim - from) * ease(t));
-      if (t < 1) {
-        frame = requestAnimationFrame(step);
-      } else {
-        stop();
-      }
-    };
-    frame = requestAnimationFrame(step);
-    // If the frames stop part-way (the window was covered or minimised), still arrive.
-    settle = setTimeout(() => {
-      stop();
-      place(box, el.isConnected ? centredTop(measure(el, box)) : to);
-    }, GLIDE_MS + 250);
+  // Another row of the same list became current. Only acts while the list is still drawing
+  // (the pangti named a moment after its Shabad was shown); after that the view's own
+  // scrolling moves from pangti to pangti as before.
+  const follow = (row) => {
+    if (Date.now() < drawingUntil) holdAt(row);
   };
 
-  return { jump, glide, stop };
+  return { show, follow, stop };
 };
 
-module.exports = { createVerseScroller, centredTop, isFar, ease, GLIDE_MS, FAR_SCREENS };
+module.exports = { createVerseScroller, centredTop, SETTLE_MS };
