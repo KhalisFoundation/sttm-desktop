@@ -112,6 +112,59 @@ describe('hf-upload.pushRecording', () => {
     assert.equal((put.init.headers || {}).authorization, undefined);
   });
 
+  it('a long recording goes up in parts, with the part links keyed as the Hub gives them', async () => {
+    const id = '2026-12-13T01-02-03-000Z';
+    const dir = makeRecording(root, id, session, 3); // 96,044 bytes
+    const chunk = 40000;
+    const parted = async (url, init) => {
+      const u = String(url);
+      if (u.includes('/info/lfs/objects/batch')) {
+        calls.push({ url: u, init });
+        const { objects } = JSON.parse(init.body);
+        return reply(200, {
+          objects: [
+            {
+              ...objects[0],
+              actions: {
+                upload: {
+                  href: 'https://hub.example/complete',
+                  header: {
+                    chunk_size: String(chunk),
+                    '00001': 'https://lfs.example/part/1',
+                    '00002': 'https://lfs.example/part/2',
+                    '00003': 'https://lfs.example/part/3',
+                  },
+                },
+              },
+            },
+          ],
+        });
+      }
+      if (u.startsWith('https://lfs.example/part/')) {
+        calls.push({ url: u, init });
+        return { ...reply(200), headers: { get: () => `"etag-${u.slice(-1)}"` } };
+      }
+      return fetchImpl(url, init);
+    };
+    await pushRecording(dir, { token: 'hf_x', fetchImpl: parted });
+    const parts = calls.filter((c) => c.url.startsWith('https://lfs.example/part/'));
+    assert.deepEqual(
+      parts.map((c) => [c.url.slice(-1), c.init.body.length]),
+      [
+        ['1', chunk],
+        ['2', chunk],
+        ['3', 96044 - 2 * chunk],
+      ],
+    );
+    const done = JSON.parse(calls.find((c) => c.url === 'https://hub.example/complete').init.body);
+    assert.deepEqual(done.parts, [
+      { partNumber: 1, etag: '"etag-1"' },
+      { partNumber: 2, etag: '"etag-2"' },
+      { partNumber: 3, etag: '"etag-3"' },
+    ]);
+    assert.ok(fs.existsSync(path.join(dir, 'hf-pushed.json')));
+  });
+
   it('anything not marked public goes under private/', () => {
     assert.match(
       folderOf('x', { kind: 'paath', tester: {} }),

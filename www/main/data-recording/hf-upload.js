@@ -97,21 +97,25 @@ const client = (token, doFetch) => {
     const header = up.header || {};
     if (header.chunk_size) {
       const chunk = Number(header.chunk_size);
+      // The part links are keyed by part number, zero-padded by the Hub ("00001"): keep the
+      // key as given to read the link, and use its number for the position in the file.
       const parts = Object.keys(header)
         .filter((k) => /^\d+$/.test(k))
-        .map(Number)
-        .sort((a, b) => a - b);
+        .map((key) => ({ key, n: Number(key) }))
+        .sort((x, y) => x.n - y.n);
       const fd = fs.openSync(file, 'r');
       const etags = [];
       try {
         // eslint-disable-next-line no-restricted-syntax
-        for (const n of parts) {
+        for (const { key, n } of parts) {
           const buf = Buffer.alloc(Math.min(chunk, size - (n - 1) * chunk));
           fs.readSync(fd, buf, 0, buf.length, (n - 1) * chunk);
           // eslint-disable-next-line no-await-in-loop
-          const r = await doFetch(header[String(n)], { method: 'PUT', body: buf });
+          const r = await doFetch(header[key], { method: 'PUT', body: buf });
           if (!r.ok) throw httpError(`lfs part ${n}`, r.status);
-          etags.push({ partNumber: n, etag: r.headers.get('etag') });
+          const etag = r.headers.get('etag');
+          if (!etag) throw new Error(`lfs part ${n}: no etag in the reply`);
+          etags.push({ partNumber: n, etag });
         }
       } finally {
         fs.closeSync(fd);
