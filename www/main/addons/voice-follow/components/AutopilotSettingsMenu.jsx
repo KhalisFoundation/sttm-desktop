@@ -49,11 +49,27 @@ const AutopilotSettingsMenu = () => {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const [advancedOpen, setShowAdvanced] = useState(false);
-  const { autopilotTransliteration, autopilotEnglish, networkControlApi } = useStoreState(
-    (state) => state.userSettings,
-  );
-  const { setAutopilotTransliteration, setAutopilotEnglish, setNetworkControlApi } =
-    useStoreActions((actions) => actions.userSettings);
+  const {
+    autopilotTransliteration,
+    autopilotEnglish,
+    networkControlApi,
+    akhandpatt,
+    displayNextLine,
+  } = useStoreState((state) => state.userSettings);
+  const {
+    setAutopilotTransliteration,
+    setAutopilotEnglish,
+    setNetworkControlApi,
+    setAkhandpatt,
+    setDisplayNextLine,
+  } = useStoreActions((actions) => actions.userSettings);
+
+  // The same as ticking Akhand Paatth View in Settings: that view has no next line, so the
+  // next-line option goes off with it.
+  const setScrollMode = (on) => {
+    if (on && displayNextLine !== false) setDisplayNextLine(false);
+    setAkhandpatt(on);
+  };
 
   useEffect(() => {
     if (!open) return undefined;
@@ -111,6 +127,19 @@ const AutopilotSettingsMenu = () => {
               onChange={setAutopilotEnglish}
             />
           </div>
+          <div className="vf-menu-rule" />
+          {/* Scroll mode is STTM's Akhand Paath view (the same setting as in Settings): the
+              whole Shabad or Bani on the sangat screen, scrolling with the current pangti.
+              Autopilot turns it on by itself during an Akhand Paath; a choice made here is
+              the sevadaar's own and Autopilot leaves it alone. Not counted for the gear's
+              dot, because Autopilot itself changes it. */}
+          <Row
+            id="vf-opt-scroll-mode"
+            label={t('SCROLL_MODE')}
+            tip={t('SCROLL_MODE_TIP')}
+            on={!!akhandpatt}
+            onChange={setScrollMode}
+          />
           <div className="vf-menu-rule" />
           {/* Advanced: folded away unless opened, or already on. */}
           <button
