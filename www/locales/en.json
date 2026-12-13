@@ -572,6 +572,8 @@
       "TRANSLIT_TIP": "Transliteration under the current, next and possible new pangtis",
       "ENGLISH": "English",
       "ENGLISH_TIP": "English translation under the pangtis, in the source chosen in Settings",
+      "SCROLL_MODE": "Scroll mode",
+      "SCROLL_MODE_TIP": "The sangat screen shows the whole Shabad or Bani and scrolls with the current pangti (Akhand Paatth View). Autopilot turns this on by itself during an Akhand Paath",
       "ADVANCED": "Advanced",
       "NETWORK": "Network control API",
       "NETWORK_TIP": "Devices on the network can control Autopilot and slides without a password"
