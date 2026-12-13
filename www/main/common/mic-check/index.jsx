@@ -33,6 +33,37 @@ export const micKind = (label) => {
   const hit = MIC_PATTERNS.find(([, re]) => re.test(label || ''));
   return hit ? hit[0] : 'other';
 };
+// How to open an input for recording or for the level check. A mixer is taken exactly as it
+// comes (its level is set on the desk). Any other input (laptop mic, webcam...) keeps the
+// system's automatic gain, as Voice Autopilot does: without it many laptop microphones (Windows
+// microphone arrays most of all) come in about 100 times too quiet, and the card says it hears
+// nothing. Echo cancelling and noise suppression stay off for every input.
+// Returns { audio, agc }: the getUserMedia constraints, and whether automatic gain is on.
+export const inputConstraints = async (deviceId) => {
+  let label = '';
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const id = !deviceId || deviceId === 'default' ? 'default' : deviceId;
+    const hit =
+      devices.find((d) => d.kind === 'audioinput' && d.deviceId === id) ||
+      devices.find((d) => d.kind === 'audioinput');
+    label = (hit && hit.label) || '';
+  } catch (_) {
+    /* name unknown: treated as not a mixer */
+  }
+  const agc = micKind(label) !== 'mixer';
+  return {
+    agc,
+    audio: {
+      deviceId: !deviceId || deviceId === 'default' ? undefined : { exact: deviceId },
+      channelCount: 1,
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: agc,
+    },
+  };
+};
+
 export const MIC_WARN = {
   webcam: 'This looks like a webcam mic.',
   phone: 'This looks like a phone mic.',
@@ -56,14 +87,8 @@ export const useInputLevel = (deviceId, active) => {
     let lastSound = 0;
     (async () => {
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            deviceId: !deviceId || deviceId === 'default' ? undefined : { exact: deviceId },
-            echoCancellation: false,
-            noiseSuppression: false,
-            autoGainControl: false,
-          },
-        });
+        const { audio } = await inputConstraints(deviceId); // heard as it will be recorded
+        stream = await navigator.mediaDevices.getUserMedia({ audio });
         if (stopped) return;
         ctx = new AudioContext();
         const analyser = ctx.createAnalyser();

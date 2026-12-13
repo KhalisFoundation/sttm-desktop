@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ipcRenderer } from 'electron';
+import { inputConstraints } from '../mic-check';
 
 const fs = require('fs');
 const path = require('path');
@@ -140,6 +141,7 @@ export const useAudioRecorder = () => {
   const streamRef = useRef(null);
   const pendingRef = useRef(null); // a start that is still opening the microphone
   const soundRef = useRef({ blocks: 0, loud: 0 }); // of the part being recorded
+  const agcRef = useRef(false); // the open microphone has automatic gain on
   const armedRef = useRef(false); // Auto-record is on: the microphone stays open between diwans
 
   useEffect(() => {
@@ -157,15 +159,9 @@ export const useAudioRecorder = () => {
       } catch (_) {
         /* the system default */
       }
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          deviceId: deviceId === 'default' ? undefined : { exact: deviceId },
-          channelCount: 1,
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
+      const { audio, agc } = await inputConstraints(deviceId);
+      agcRef.current = agc;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio });
       streamRef.current = stream;
       soundRef.current = { blocks: 0, loud: 0 };
       recRef.current = await pcm.open(stream, {
@@ -233,7 +229,11 @@ export const useAudioRecorder = () => {
         const whole = session.always
           ? { rate: health.rate, writeErrors: health.writeErrors }
           : health;
-        session = { ...session, audio: { ...whole, partSeconds, soundShare } };
+        // agc: recorded with the system's automatic gain (every input except a mixer).
+        session = {
+          ...session,
+          audio: { ...whole, partSeconds, soundShare, agc: agcRef.current },
+        };
         fs.writeFileSync(f, JSON.stringify(session, null, 1));
       } catch (_) {
         /* session.json missing: upload still works from the WAV */
