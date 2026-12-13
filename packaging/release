@@ -13,6 +13,7 @@ const {
 } = require('yargs');
 
 const checkVersion = require('./check-version');
+const { buildWithRetry } = require('./build-with-retry');
 
 // Uploads the installers just built to <os>-<arch>/SikhiToTheMax-Data-latest-*.{dmg,exe} in the
 // release bucket (next to the versioned ones, same public-read access), using the AWS CLI on
@@ -125,7 +126,11 @@ const release = async () => {
   console.log('Building application...');
   try {
     // pack:* scripts build with publishing disabled
-    const { stdout, stderr } = await exec(`npm run ${dryRun ? 'pack' : 'dist'}:${platform}`);
+    // Tried again when macOS could not eject the disk image (see build-with-retry.js).
+    const { stdout, stderr } = await buildWithRetry(
+      `npm run ${dryRun ? 'pack' : 'dist'}:${platform}`,
+      { exec },
+    );
     console.log('stdout:', stdout);
     console.log('stderr:', stderr);
   } catch (err) {
