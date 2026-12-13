@@ -10,7 +10,15 @@
 // stream from openStream(): the phone's sound is mixed into one output here, so a phone that drops
 // and comes back carries on in a running session.
 const { API_ENDPOINT } = require('../../../common/constants/api-urls');
-const { phonePageUrl } = require('./phoneInputs');
+const { phonePageUrl, LIVE_API } = require('./phoneInputs');
+
+// Where the app and the phone meet for the hand-shake. Not the live sync server for now: it runs as
+// several copies that do not share their rooms or connections, so a code made on one copy is unknown
+// to the others and the app and the phone never reach each other (the phone stays on "Looking for
+// the computer"). The staging sync server is a single copy and carries the hand-shake; the phone
+// page accepts it. Back to the live one when it keeps a connection on one copy.
+const STAGE_API = 'https://stgapi.sikhitothemax.org';
+const SIGNAL_API = API_ENDPOINT === LIVE_API ? STAGE_API : API_ENDPOINT;
 
 const PHONE_ID = 'phone:web';
 const LABEL = 'Phone (scan a code)';
@@ -158,11 +166,11 @@ const roomCode = async () => {
     /* no storage: a new code */
   }
   if (saved) {
-    const still = await fetch(`${API_ENDPOINT}/sync/join/${encodeURIComponent(saved)}`);
+    const still = await fetch(`${SIGNAL_API}/sync/join/${encodeURIComponent(saved)}`);
     if (still.ok) return saved;
   }
   const res = await fetch(
-    `${API_ENDPOINT}/sync/begin/${encodeURIComponent(hostId())}?ts=${Date.now()}`,
+    `${SIGNAL_API}/sync/begin/${encodeURIComponent(hostId())}?ts=${Date.now()}`,
   );
   const code = (await res.json()).data.namespaceString;
   try {
@@ -180,7 +188,7 @@ const loadIo = () =>
       return;
     }
     const script = document.createElement('script');
-    script.src = `${API_ENDPOINT}/socket.io/socket.io.js`;
+    script.src = `${SIGNAL_API}/socket.io/socket.io.js`;
     script.onload = () => resolve();
     script.onerror = () => {
       script.remove();
@@ -197,11 +205,11 @@ const connect = async () => {
     await loadIo();
     const code = await roomCode();
     if (!wanted || socket) return;
-    socket = window.io(`${API_ENDPOINT}/${code}`);
+    socket = window.io(`${SIGNAL_API}/${code}`);
     socket.on('data', onData);
     // A phone already on the page offers again when this computer says it is here.
     socket.on('connect', () => send('hello'));
-    set({ status: 'waiting', url: phonePageUrl(PAGE, code, API_ENDPOINT) });
+    set({ status: 'waiting', url: phonePageUrl(PAGE, code, SIGNAL_API) });
   } catch (e) {
     if (!wanted) return;
     set({ status: 'offline', url: '' });
