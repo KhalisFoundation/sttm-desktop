@@ -1338,11 +1338,19 @@ const showLine = async (line, socket = io) => {
   }
 };
 
+// The overlay page (e.g. an OBS browser source) reconnects on its own, also while the main
+// window is closing or already gone (the app waits up to 30 s at quit for uploads). Asking a
+// destroyed window threw "Object has been destroyed" in the main process mid-diwan, so answer
+// from the last prefs the controller sent instead.
+let lastOverlayPrefs = null;
 const updateOverlayVars = (overlayPrefs) => {
   if (overlayPrefs) {
+    lastOverlayPrefs = overlayPrefs;
     io.emit('update-prefs', overlayPrefs);
-  } else {
+  } else if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
     mainWindow.webContents.send('get-overlay-prefs');
+  } else if (lastOverlayPrefs) {
+    io.emit('update-prefs', lastOverlayPrefs);
   }
 };
 
