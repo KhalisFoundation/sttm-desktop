@@ -102,6 +102,8 @@ const Slide = React.memo((props) => {
   }, [verseObj, isMiscSlide, showContinuousVerses]);
 
   useEffect(() => {
+    // The Akhand Paath view scrolls its list in one place (ShabadDeck, verse-scroll.js).
+    if (showContinuousVerses) return;
     setTimeout(() => {
       if (activeVerseRef && activeVerseRef.current?.className.includes('active-viewer-verse')) {
         activeVerseRef.current.scrollIntoView({
@@ -110,7 +112,7 @@ const Slide = React.memo((props) => {
         });
       }
     }, 100);
-  }, [verseObj, akhandpatt]);
+  }, [verseObj, akhandpatt, showContinuousVerses]);
 
   useEffect(() => {
     const markup = [content1, content2, content3].map((content, index) => {
