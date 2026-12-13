@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 
 import Slide from '../Slide/Slide';
@@ -21,6 +21,7 @@ import { i18n } from '../../common/i18n';
 
 const os = require('os');
 const aiTranslationDB = require('../../banidb/pss-db');
+const { createVerseScroller } = require('../utils/verse-scroll');
 
 const platform = os.platform();
 
@@ -71,6 +72,26 @@ function ShabadDeck() {
   };
 
   const verseRefs = useRef({});
+  // The list on screen in the Akhand Paath view: a new Shabad (or Bani) is a new list.
+  let listOf = `s${activeShabadId}`;
+  if (isSundarGutkaBani) listOf = `b${sundarGutkaBaniId}`;
+  else if (isCeremonyBani) listOf = `c${ceremonyId}`;
+  const listKey = activeVerse.length ? `${listOf}:${activeVerse[0].ID}:${activeVerse.length}` : '';
+  const refsListRef = useRef('');
+  if (refsListRef.current !== listKey) {
+    // The same elements are reused for the new list, so the old list's ids must not
+    // point at them any more.
+    refsListRef.current = listKey;
+    verseRefs.current = {};
+    verseRefKeys.current = [];
+  }
+  const scrolledListRef = useRef('');
+  // What the Akhand Paath view's list was last loaded for. A step to another pangti of the
+  // same Shabad or Bani keeps the list: loading it again redrew every row on every pangti
+  // (758 rows in Asa Di Vaar), which made the screen stutter.
+  const loadedListRef = useRef('');
+  const scrollerRef = useRef(null);
+  if (!scrollerRef.current) scrollerRef.current = createVerseScroller();
 
   const updateVerseRef = (verseId, ref) => {
     if (ref) {
@@ -189,8 +210,15 @@ function ShabadDeck() {
     const isShabadShown = !isSundarGutkaBani && !isCeremonyBani;
     if (!isMiscSlide && activeVerseId && isShabadShown) {
       if (showContinuousVerses) {
-        loadShabad(currentShabad).then((verses) => setActiveVerse(verses));
+        const wanted = `s${currentShabad}`;
+        if (loadedListRef.current !== wanted) {
+          loadedListRef.current = wanted;
+          loadShabad(currentShabad).then((verses) => {
+            if (loadedListRef.current === wanted) setActiveVerse(verses);
+          });
+        }
       } else {
+        loadedListRef.current = '';
         loadShabadVerse(currentShabad, activeVerseId).then((result) =>
           (result || []).map((activeRes) => setActiveVerse([activeRes])),
         );
@@ -208,11 +236,16 @@ function ShabadDeck() {
     }
     if (!isMiscSlide && sundarGutkaBaniId && isSundarGutkaBani) {
       if (akhandpatt) {
-        // mangalPosition was removed from 3rd argument of loadBani
-        loadBani(sundarGutkaBaniId, baniLengthCols[baniLength]).then((baniRows) => {
-          setActiveVerse([...baniRows]);
-        });
+        const wanted = `b${sundarGutkaBaniId}:${baniLength}`;
+        if (loadedListRef.current !== wanted) {
+          loadedListRef.current = wanted;
+          // mangalPosition was removed from 3rd argument of loadBani
+          loadBani(sundarGutkaBaniId, baniLengthCols[baniLength]).then((baniRows) => {
+            if (loadedListRef.current === wanted) setActiveVerse([...baniRows]);
+          });
+        }
       } else {
+        loadedListRef.current = '';
         // load current bani verse from db and set in the state
         loadBaniVerse(
           sundarGutkaBaniId,
@@ -245,6 +278,7 @@ function ShabadDeck() {
       }
     }
     if (!isMiscSlide && ceremonyId && isCeremonyBani) {
+      loadedListRef.current = '';
       loadCeremony(ceremonyId).then((ceremonyVersesArray) => {
         let ceremonyVerses;
         try {
@@ -276,6 +310,7 @@ function ShabadDeck() {
     sundarGutkaBaniId,
     ceremonyId,
     akhandpatt,
+    baniLength,
     displayNextLine,
     isMiscSlide,
     pane1,
@@ -283,37 +318,33 @@ function ShabadDeck() {
     pane3,
   ]);
 
-  const activeVerseLine = () => {
+  // Akhand Paath view: keep the current pangti in the middle of the screen. A step to the
+  // next pangti glides; a new Shabad is shown at its place at once (see verse-scroll.js).
+  // Before paint, so the new Shabad is never seen at the old one's scroll position.
+  useLayoutEffect(() => {
+    // No list on screen (another view, or a slide such as the Waheguru slide is up): the
+    // list is drawn afresh when it comes back, so it is placed at once then, not glided to
+    // from the top.
+    if (!activeVerseId || !showContinuousVerses || !listKey) {
+      scrolledListRef.current = '';
+      return;
+    }
+    // The new pangti's id arrives before its Shabad is loaded: wait for the list.
     const verseDOM = verseRefs.current[activeVerseId];
-    if (!activeVerseId || !showContinuousVerses || !verseDOM) return null;
-    return verseDOM.querySelector('.slide-gurbani') || verseDOM;
-  };
-  const centreActiveVerse = (behavior = 'smooth') => {
-    const line = activeVerseLine();
-    if (line) line.scrollIntoView({ behavior, block: 'center' });
-  };
+    if (!verseDOM) return;
+    // The Gurbani line itself goes to the middle, not the row with its translations.
+    const line = verseDOM.querySelector('.slide-gurbani') || verseDOM;
+    const isNewList = scrolledListRef.current !== listKey;
+    scrolledListRef.current = listKey;
+    if (isNewList) scrollerRef.current.jump(line);
+    else scrollerRef.current.glide(line);
+  }, [activeVerseId, showContinuousVerses, listKey]);
 
-  // The next pangti: its Gurbani line goes to the middle, at once and in one scroll.
-  useEffect(() => centreActiveVerse(), [activeVerseId, showContinuousVerses, verseRefKeys.current]);
-
-  // Translations can fill in after the slides are first drawn and push the line off the
-  // middle, so centre once more when loading has settled. No movement if it's there already.
-  // If the line is still well off the middle by then (the glide did not run, or the list was
-  // redrawn under it), it is put there directly: the pangti being read is never left off screen.
-  useEffect(() => {
-    const timeoutId = setTimeout(() => {
-      const line = activeVerseLine();
-      if (!line) return;
-      const rect = line.getBoundingClientRect();
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      const offCentre = Math.abs((rect.top + rect.bottom) / 2 - viewportHeight / 2);
-      centreActiveVerse(offCentre > viewportHeight * 0.2 ? 'auto' : 'smooth');
-    }, 500);
-    return () => clearTimeout(timeoutId);
-  }, [activeVerse, activeVerseId, showContinuousVerses]);
+  useEffect(() => () => scrollerRef.current.stop(), []);
 
   useEffect(() => {
     if (isMiscSlide) {
+      loadedListRef.current = '';
       if (activeVerse.length !== 0) {
         setActiveVerse([]);
       }
