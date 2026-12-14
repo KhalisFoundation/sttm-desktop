@@ -114,3 +114,44 @@ describe('shadow bus: Autopilot on screen before the session exists', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('shadow bus: usage log with recording off', () => {
+  const activity = (dir) =>
+    fs
+      .readFileSync(path.join(dir, 'activity.jsonl'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+  const run = (opts) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-bus-'));
+    bus.begin(dir, Date.now() - 2500, opts); // 2 finished seconds by end()
+    bus.level(0.05);
+    bus.heard('abcdefgh ijk');
+    bus.end();
+    const rows = activity(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+    return rows;
+  };
+
+  it('keeps the counts but never writes the heard words', () => {
+    const rows = run({ audio: false });
+    assert.ok(rows.length >= 1);
+    assert.ok(rows.some((r) => r.letters > 0 && r.level > 0));
+    rows.forEach((r) => assert.equal('text' in r, false));
+  });
+
+  it('a recording session still writes them', () => {
+    const rows = run();
+    assert.ok(rows.some((r) => r.text === 'abcdefgh ijk'));
+  });
+
+  it('says whether the running session records audio', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-bus-'));
+    bus.begin(dir, Date.now(), { audio: false });
+    assert.equal(bus.audioOn(), false);
+    bus.begin(dir, Date.now());
+    assert.equal(bus.audioOn(), true);
+    bus.end();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+});

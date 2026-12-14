@@ -7,6 +7,7 @@ import { useStoreState, useStoreActions } from 'easy-peasy';
 // for both, so they can never drift apart. Keep it true to ShadowCollector.jsx (what is
 // saved: session.json, machineFacts) and uploader.js / hf.js (what turning it off stops).
 export const SETTING_PATH = 'Settings › Other Options › Voice Autopilot recording';
+export const STATS_PATH = 'Settings › Other Options › Collect Statistics';
 
 export const NoticeText = () => (
   <div className="shadow-notice-text">
@@ -34,6 +35,14 @@ export const NoticeText = () => (
       (anything already being sent finishes). Anything recorded but not yet sent stays on this
       computer and is sent only if you turn recording back on.
     </p>
+    <p>
+      With recording off, no sound and no heard words are saved or sent. During a program Voice
+      Autopilot still listens, as it does to follow the kirtan, so it can score itself; what it
+      hears is not kept. STTM sends a small usage log: what was on screen, what Voice Autopilot did,
+      how loud the room was, and the computer&apos;s name, processor, operating system, time zone
+      and microphone name, so the team can see how Voice Autopilot is used. To stop that too, turn
+      off <b>{STATS_PATH}</b>.
+    </p>
   </div>
 );
 
@@ -49,6 +58,11 @@ export const ShortNotice = () => (
     <p>Sent to Khalis Foundation&apos;s secure storage.</p>
     <p>
       Turn off any time: <b>{SETTING_PATH}</b>
+    </p>
+    <p>
+      With recording off, nothing is recorded. A small usage log (what was on screen and what Voice
+      Autopilot did, no sound or words) still helps us see how Autopilot is used; turn off{' '}
+      <b>{STATS_PATH}</b> to stop it.
     </p>
   </div>
 );

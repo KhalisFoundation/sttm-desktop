@@ -365,8 +365,14 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
 
 // A session is ready once it is over and scored (score.json written) and not yet pushed.
 // It does not wait for Azure: the two copies are independent.
+// A usage log (session.json says audio: false, written with recording off) has no audio and is
+// never pushed; left in the list it would fail every tick and hold back every recording after
+// it. Only that exact mark skips a session: one with no mark (every session from before the
+// usage log existed) or an unreadable session.json is still pushed.
 const ready = (dir) =>
-  fs.existsSync(path.join(dir, 'score.json')) && !fs.existsSync(path.join(dir, 'hf-pushed.json'));
+  fs.existsSync(path.join(dir, 'score.json')) &&
+  !fs.existsSync(path.join(dir, 'hf-pushed.json')) &&
+  readJson(path.join(dir, 'session.json'), {}).audio !== false;
 
 async function drain() {
   const token = (tokenFn() || '').trim();
@@ -413,4 +419,4 @@ function stop() {
   timer = null;
 }
 
-module.exports = { start, stop, drain, pushSession, verseCsv, collectionOf };
+module.exports = { start, stop, drain, pushSession, verseCsv, collectionOf, ready };

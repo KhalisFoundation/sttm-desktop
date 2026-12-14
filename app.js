@@ -114,10 +114,16 @@ let shadowFlushed = false;
 app.on('will-quit', (e) => {
   if (shadowFlushed) return;
   shadowFlushed = true;
-  // Voice Autopilot recording turned off in Settings: nothing is uploaded, not even at quit.
-  // (Read fresh: the sevadaar may have switched it off during this run.)
+  // Voice Autopilot recording turned off in Settings: no audio is uploaded, not even at quit;
+  // only the usage log (no audio, no heard words), and nothing at all with "Collect statistics"
+  // off or STTM Data recording on. (Read fresh: the sevadaar may have switched it during this run.)
+  let audio = true;
   try {
-    if (savedSettingsCamelCase().shadowRecording === false) return;
+    const st = savedSettingsCamelCase();
+    if (st.shadowRecording === false) {
+      if (st.statistics === false || st.dataRecording === true) return;
+      audio = false;
+    }
   } catch (_) {
     /* unreadable settings: fall through to the usual flush */
   }
@@ -133,7 +139,7 @@ app.on('will-quit', (e) => {
     const quitAgain = () => setTimeout(() => app.quit(), 50);
     const hardExit = setTimeout(() => app.exit(0), 30000);
     shadowUploader
-      .flush(path.join(app.getPath('userData'), 'voice-follow', 'shadow'), 20000)
+      .flush(path.join(app.getPath('userData'), 'voice-follow', 'shadow'), 20000, { audio })
       .catch(() => {})
       .finally(() => {
         clearTimeout(hardExit);
@@ -344,6 +350,15 @@ const secondaryWindows = {
   },
 };
 let manualUpdate = false;
+// "Update now" in the Voice Autopilot gear: the sevadaar asked for the newest version, so the
+// update is installed as soon as its download ends, without the dialog.
+let updateNow = false;
+let updateDownloaded = false;
+const sendUpdateNow = (state, extra = {}) => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update-now:status', { state, ...extra });
+  }
+};
 let lastLine;
 
 function openSecondaryWindow(windowName) {
@@ -484,11 +499,21 @@ autoUpdater.on('checking-for-update', () => {
 autoUpdater.on('update-available', () => {
   if (!isUnsupportedWindow) {
     mainWindow.webContents.send('update-available');
+    if (updateNow) sendUpdateNow('downloading', { percent: 0 });
+  }
+});
+autoUpdater.on('download-progress', (progress) => {
+  if (updateNow) {
+    sendUpdateNow('downloading', { percent: Math.round((progress && progress.percent) || 0) });
   }
 });
 autoUpdater.on('update-not-available', () => {
   if (!isUnsupportedWindow) {
     mainWindow.webContents.send('update-not-available');
+    if (updateNow) {
+      updateNow = false;
+      sendUpdateNow('latest');
+    }
     if (manualUpdate) {
       dialog.showMessageBox({
         type: 'info',
@@ -502,8 +527,14 @@ autoUpdater.on('update-not-available', () => {
   }
 });
 autoUpdater.on('update-downloaded', () => {
+  updateDownloaded = true;
   if (!isUnsupportedWindow) {
     mainWindow.webContents.send('update-downloaded');
+    if (updateNow) {
+      sendUpdateNow('installing');
+      autoUpdater.quitAndInstall();
+      return;
+    }
     dialog
       .showMessageBox({
         type: 'info',
@@ -528,6 +559,10 @@ autoUpdater.on('update-downloaded', () => {
   }
 });
 autoUpdater.on('error', () => {
+  if (updateNow) {
+    updateNow = false;
+    sendUpdateNow('error');
+  }
   if (!isUnsupportedWindow) {
     if (manualUpdate) {
       dialog.showMessageBox({
@@ -1750,6 +1785,39 @@ ipcMain.on('cast-to-receiver', (event) => {
 });
 
 ipcMain.on('checkForUpdates', checkForUpdates);
+// "Update now" in the Voice Autopilot gear. Builds that never update (development, app stores,
+// an unsupported Windows) answer "unavailable".
+const canUpdateNow = () =>
+  process.env.NODE_ENV !== 'development' && !appstore && !isUnsupportedWindow;
+ipcMain.handle('update-now:info', () => ({ version: appVersion, available: canUpdateNow() }));
+ipcMain.on('update-now:start', () => {
+  if (!canUpdateNow()) {
+    sendUpdateNow('unavailable');
+    return;
+  }
+  if (updateDownloaded) {
+    sendUpdateNow('installing');
+    autoUpdater.quitAndInstall();
+    return;
+  }
+  updateNow = true;
+  sendUpdateNow('checking');
+  Promise.resolve()
+    .then(() => autoUpdater.checkForUpdates())
+    .then((result) => {
+      // An app that is not packaged gets no answer and no event from the updater.
+      if (!result && updateNow) {
+        updateNow = false;
+        sendUpdateNow('unavailable');
+      }
+    })
+    .catch(() => {
+      if (updateNow) {
+        updateNow = false;
+        sendUpdateNow('error');
+      }
+    });
+});
 ipcMain.on('quitAndInstall', () => autoUpdater.quitAndInstall());
 
 ipcMain.on('clear-apv', () => {
