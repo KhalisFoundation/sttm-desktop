@@ -240,7 +240,6 @@ const getShabadId = (verse) =>
  */
 const SORT_IN_JS_LIMIT = 3000;
 const MAX_LINES_TO_SKIP = 500;
-const LINES_PER_INDEX_STEP = 4000;
 let shabadOrderIndex = null;
 let isIndexingShabadOrder = false;
 
@@ -281,8 +280,17 @@ const toShabadOrderIndex = (ids, shabadIds) => {
   return { lastId: ids[lastPosition], skip };
 };
 
-// Reads every line's shabad a few thousand at a time, so the app stays
-// responsive. Until it finishes, searches sort in JS.
+// Reads every line's shabad in short bursts with a rest after each, and waits
+// while someone is typing a search, so the app stays responsive: one pass over
+// the whole database, done back to back, held the search box for a second or
+// more on the first search after every launch. Until it finishes, searches
+// sort in JS.
+const INDEX_BURST_MS = 6;
+const INDEX_REST_MS = 24;
+const INDEX_WAIT_AFTER_SEARCH_MS = 600;
+const LINES_PER_CLOCK_CHECK = 50;
+let lastSearchAt = 0;
+
 const indexShabadOrder = (realm) => {
   if (shabadOrderIndex || isIndexingShabadOrder) {
     return;
@@ -296,14 +304,25 @@ const indexShabadOrder = (realm) => {
   let position = 0;
 
   const readNextLines = () => {
+    const sinceSearch = Date.now() - lastSearchAt;
+    if (sinceSearch < INDEX_WAIT_AFTER_SEARCH_MS) {
+      setTimeout(readNextLines, INDEX_WAIT_AFTER_SEARCH_MS - sinceSearch);
+      return;
+    }
     try {
-      const end = Math.min(position + LINES_PER_INDEX_STEP, total);
-      for (; position < end; position += 1) {
-        ids[position] = verses[position].ID;
-        shabadIds[position] = getShabadId(verses[position]);
+      const stopAt = Date.now() + INDEX_BURST_MS;
+      while (position < total) {
+        const end = Math.min(position + LINES_PER_CLOCK_CHECK, total);
+        for (; position < end; position += 1) {
+          ids[position] = verses[position].ID;
+          shabadIds[position] = getShabadId(verses[position]);
+        }
+        if (Date.now() >= stopAt) {
+          break;
+        }
       }
       if (position < total) {
-        setTimeout(readNextLines, 0);
+        setTimeout(readNextLines, INDEX_REST_MS);
         return;
       }
       shabadOrderIndex = toShabadOrderIndex(ids, shabadIds);
@@ -313,6 +332,25 @@ const indexShabadOrder = (realm) => {
     isIndexingShabadOrder = false;
   };
   setTimeout(readNextLines, 0);
+};
+
+/**
+ * Starts the shabad-order index ahead of the first search (the search pane
+ * calls it a few seconds after launch), so it is usually ready before anyone
+ * types. Safe to call at any time and more than once.
+ */
+const prepareSearch = () => {
+  if (shabadOrderIndex || isIndexingShabadOrder) {
+    return;
+  }
+  if (!initialized) {
+    init();
+  }
+  openRealm()
+    .then(indexShabadOrder)
+    .catch(() => {
+      // The database is not there yet; the first search starts the index.
+    });
 };
 
 const byShabad = (a, b) => a.shabadId - b.shabadId || a.id - b.id;
@@ -507,6 +545,7 @@ const query = (searchQuery, searchType, searchSource, resultRows = 20) =>
       .then((realm) => {
         const rows = realm.objects('Verse').filtered(condition, ...args);
         if (shabadOrder) {
+          lastSearchAt = Date.now();
           indexShabadOrder(realm);
           const key = JSON.stringify([searchType, condition, args]);
           if (latestMatches.key !== key) {
@@ -893,4 +932,5 @@ module.exports = {
   getVerse,
   getVerseTranslations,
   getFilterOption,
+  prepareSearch,
 };
