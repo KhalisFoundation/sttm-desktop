@@ -3293,6 +3293,8 @@ const VoiceFollow = () => {
         capture.n = 0;
         capture.peak = 0;
         capture.published = now;
+        // Usage log with recording off (no recorder of its own): the loudness comes from here.
+        if (SHADOW_BUILD && shadowBus.active() && !shadowBus.audioOn()) shadowBus.level(rms);
         const volHist = volumeRef.current.hist;
         volHist.push(rms);
         if (volHist.length > VOL_SILENT_WINDOWS) volHist.shift();

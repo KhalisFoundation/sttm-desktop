@@ -41,6 +41,10 @@ const queue = []; // [{ dir, file }]
 // Recording was turned off (Settings): nothing more is sent until start() again. A file
 // already being sent finishes; nothing else is queued or sent, even at quit.
 let stopped = false;
+// Recording off but the usage log on (start() with audio: false): only usage-log sessions
+// (session.json audio: false, which never hold audio) and errors.log are sent. Audio, and every
+// session recorded while recording was on, stay on this computer.
+let audioAllowed = true;
 
 const readJson = (f, d) => {
   try {
@@ -48,6 +52,14 @@ const readJson = (f, d) => {
   } catch (_) {
     return d;
   }
+};
+
+const isAudioFile = (f) => /\.(wav|webm)$/i.test(f);
+const sendable = (dir, file) => {
+  if (audioAllowed) return true;
+  if (isAudioFile(file)) return false;
+  if (dir === root) return file === 'errors.log';
+  return readJson(path.join(dir, 'session.json'), {}).audio === false;
 };
 
 // Uploads are off in a build that never had the SAS injected (a plain dev build).
@@ -91,7 +103,7 @@ async function putFile(dir, file) {
 }
 
 function enqueue(dir, file) {
-  if (stopped) return;
+  if (stopped || !sendable(dir, file)) return;
   if (!queue.some((q) => q.dir === dir && q.file === file)) queue.push({ dir, file });
 }
 
@@ -173,6 +185,8 @@ function start(shadowRoot, tester, opts = {}) {
   root = shadowRoot;
   if (opts.hfOn) hfOn = opts.hfOn;
   if (opts.log) log = opts.log;
+  audioAllowed = opts.audio !== false;
+  if (!audioAllowed) queue.splice(0, queue.length, ...queue.filter((q) => sendable(q.dir, q.file)));
   rootTester = tester || rootTester;
   if (timer) return;
   scanPending();
@@ -185,8 +199,9 @@ function start(shadowRoot, tester, opts = {}) {
 
 // The app is quitting (main process): upload whatever is still pending, for at most ms,
 // so a tester's last service reaches the bucket now and not at their next launch.
-async function flush(shadowRoot, ms) {
+async function flush(shadowRoot, ms, opts = {}) {
   root = shadowRoot;
+  audioAllowed = opts.audio !== false;
   scanPending();
   await Promise.race([
     drain(),

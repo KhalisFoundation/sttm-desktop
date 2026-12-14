@@ -48,14 +48,16 @@ function save() {
 
 function flushActivity(upTo) {
   // One line per finished second: loudest level (RMS 0-1), most letters heard, and the
-  // longest recognised text (offline review compares it with each shabad's words).
+  // longest recognised text (offline review compares it with each shabad's words). With
+  // recording off (a usage log only) the recognised text is never written: counts only.
   while (S.act.sec < upTo) {
-    writeLine('activity.jsonl', {
+    const line = {
       t: S.act.sec,
       level: Math.round(S.act.level * 1000) / 1000,
       letters: S.act.letters,
-      text: S.act.text,
-    });
+    };
+    if (S.audio) line.text = S.act.text;
+    writeLine('activity.jsonl', line);
     S.act = { sec: S.act.sec + 1, level: 0, letters: 0, text: '' };
   }
 }
@@ -74,12 +76,14 @@ function tick() {
 }
 
 // ---- API ------------------------------------------------------------------
-function begin(dir, t0) {
+// opts.audio false: recording is off and this session is a usage log only (no audio, no text).
+function begin(dir, t0, opts = {}) {
   // eslint-disable-next-line no-use-before-define
   end();
   S = {
     dir,
     t0,
+    audio: opts.audio !== false,
     human: blankLabel(),
     system: blankLabel(),
     prevSystem: blankLabel(),
@@ -211,6 +215,8 @@ function setPaused(paused) {
 }
 
 const active = () => !!S;
+// Whether the running session records audio (false: a usage log only).
+const audioOn = () => (S ? S.audio : true);
 // When words were last heard (ms since epoch), or null.
 const lastHeardAt = () => (S ? S.lastHeardAt || null : null);
 const lastSoundAt = () => (S ? S.lastSoundAt || null : null);
@@ -219,6 +225,7 @@ const sessionDir = () => (S ? S.dir : null);
 
 module.exports = {
   begin,
+  audioOn,
   end,
   human,
   system,

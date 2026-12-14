@@ -114,10 +114,16 @@ let shadowFlushed = false;
 app.on('will-quit', (e) => {
   if (shadowFlushed) return;
   shadowFlushed = true;
-  // Voice Autopilot recording turned off in Settings: nothing is uploaded, not even at quit.
-  // (Read fresh: the sevadaar may have switched it off during this run.)
+  // Voice Autopilot recording turned off in Settings: no audio is uploaded, not even at quit;
+  // only the usage log (no audio, no heard words), and nothing at all with "Collect statistics"
+  // off or STTM Data recording on. (Read fresh: the sevadaar may have switched it during this run.)
+  let audio = true;
   try {
-    if (savedSettingsCamelCase().shadowRecording === false) return;
+    const st = savedSettingsCamelCase();
+    if (st.shadowRecording === false) {
+      if (st.statistics === false || st.dataRecording === true) return;
+      audio = false;
+    }
   } catch (_) {
     /* unreadable settings: fall through to the usual flush */
   }
@@ -133,7 +139,7 @@ app.on('will-quit', (e) => {
     const quitAgain = () => setTimeout(() => app.quit(), 50);
     const hardExit = setTimeout(() => app.exit(0), 30000);
     shadowUploader
-      .flush(path.join(app.getPath('userData'), 'voice-follow', 'shadow'), 20000)
+      .flush(path.join(app.getPath('userData'), 'voice-follow', 'shadow'), 20000, { audio })
       .catch(() => {})
       .finally(() => {
         clearTimeout(hardExit);
