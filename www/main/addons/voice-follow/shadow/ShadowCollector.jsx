@@ -14,7 +14,7 @@ const { HF_TOKEN, VF_FEATURE_VERSION, VF_BUILD_COMMIT } = require('./config');
 const service = require('./service');
 const listener = require('./listener');
 const pcm = require('./pcm');
-const { openMic } = require('./mic');
+const { openMic, micLabel } = require('./mic');
 const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
 const { vfAnalytics } = require('../components/vfAnalytics');
@@ -337,6 +337,7 @@ const ShadowCollector = () => {
       try {
         // A usage log opens no microphone: its loudness comes from Voice Autopilot (if running).
         const stream = withAudio ? await openMic() : null;
+        const micName = stream ? stream.getAudioTracks()[0]?.label || '' : await micLabel();
         if (stopped) {
           if (stream) stream.getTracks().forEach((t) => t.stop());
           return;
@@ -384,7 +385,7 @@ const ShadowCollector = () => {
                 commit: VF_BUILD_COMMIT.startsWith('__') ? 'dev' : VF_BUILD_COMMIT,
               },
               platform: process.platform,
-              microphone: stream ? stream.getAudioTracks()[0]?.label || '' : '',
+              microphone: micName,
               startedBy: startReasonRef.current,
               preRollSeconds: pre ? Math.round(pre.seconds * 10) / 10 : 0,
             },

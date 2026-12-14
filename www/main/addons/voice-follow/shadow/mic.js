@@ -43,4 +43,23 @@ async function openMic() {
   return navigator.mediaDevices.getUserMedia({ audio: AUDIO });
 }
 
-module.exports = { openMic, chosenMicId, MIC_PREF_KEY };
+// The name of the microphone Voice Autopilot uses, without opening it (for a usage log with
+// recording off). Names are only known once the app has had microphone permission; '' if not.
+async function micLabel() {
+  const wanted = chosenMicId();
+  if (wanted === PHONE_ID) return 'Phone (scan a code)';
+  try {
+    const inputs = (await navigator.mediaDevices.enumerateDevices()).filter(
+      (d) => d.kind === 'audioinput',
+    );
+    const d =
+      (wanted && inputs.find((x) => x.deviceId === wanted)) ||
+      inputs.find((x) => x.deviceId === 'default') ||
+      inputs[0];
+    return (d && d.label) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+module.exports = { openMic, micLabel, chosenMicId, MIC_PREF_KEY };
