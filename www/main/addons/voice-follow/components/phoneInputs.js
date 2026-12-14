@@ -26,6 +26,11 @@ const namesHidden = (devices) => {
   return inputs.length > 0 && inputs.every((d) => !d.label);
 };
 
+// True when the system offers no input at all: nothing is plugged in or switched on, or the system's
+// microphone access is off for apps. (A list not read yet is not "none".)
+const noInputs = (devices) =>
+  Array.isArray(devices) && !devices.some((d) => d && d.kind === 'audioinput');
+
 // The address the phone opens (the QR code): the phone page, the code for this computer and, away
 // from the live sync server, which sync server to meet on.
 const LIVE_API = 'https://api.sikhitothemax.org';
@@ -35,4 +40,4 @@ const phonePageUrl = (page, code, api) => {
   return `${page}${page.includes('?') ? '&' : '?'}c=${encodeURIComponent(code)}${where}`;
 };
 
-module.exports = { isPhoneInput, phoneInputs, namesHidden, phonePageUrl, LIVE_API };
+module.exports = { isPhoneInput, phoneInputs, namesHidden, noInputs, phonePageUrl, LIVE_API };
