@@ -344,7 +344,9 @@ const ShadowCollector = () => {
         }
         // The audio from just before (the listener's pre-roll) opens the session, so the
         // session clock starts that much earlier and every timeline lines up with it.
-        const pre = preRollRef.current;
+        // A usage log never takes it: a pre-roll left over from a recording that did not start
+        // (recording was switched off, or the microphone failed) is dropped, not written.
+        const pre = withAudio ? preRollRef.current : null;
         preRollRef.current = null;
         const startedAt = Date.now();
         const t0 = startedAt - (pre ? Math.round(pre.seconds * 1000) : 0);
