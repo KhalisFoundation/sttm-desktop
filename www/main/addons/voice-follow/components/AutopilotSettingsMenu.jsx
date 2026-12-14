@@ -4,6 +4,8 @@ import { useStoreState, useStoreActions } from 'easy-peasy';
 import { i18n } from '../../../common/i18n';
 import { classNames } from '../../../common/utils';
 
+const { ipcRenderer } = require('electron');
+
 // Voice Autopilot's own options, behind a gear on the Autopilot tab, so they no longer sit in the
 // main Settings list. Each control writes the same user setting as before, so every reaction to it
 // (the network API) is unchanged. Diwan recording stays in main Settings: it runs
@@ -69,6 +71,32 @@ const AutopilotSettingsMenu = () => {
   const setScrollMode = (on) => {
     if (on && displayNextLine !== false) setDisplayNextLine(false);
     setAkhandpatt(on);
+  };
+
+  // "Update now": asks the app for the newest version at once. When there is one, STTM downloads
+  // it and restarts by itself, with no dialog to wait for. The state is kept here, so it still
+  // shows when the menu is closed and opened again during a download.
+  const [appInfo, setAppInfo] = useState(null);
+  const [update, setUpdate] = useState(null);
+  useEffect(() => {
+    if (!ipcRenderer || !ipcRenderer.invoke) return undefined;
+    let alive = true;
+    ipcRenderer
+      .invoke('update-now:info')
+      .then((info) => alive && setAppInfo(info))
+      .catch(() => {});
+    const onStatus = (event, status) => setUpdate(status);
+    ipcRenderer.on('update-now:status', onStatus);
+    return () => {
+      alive = false;
+      ipcRenderer.removeListener('update-now:status', onStatus);
+    };
+  }, []);
+  const updateBusy = !!update && ['checking', 'downloading', 'installing'].includes(update.state);
+  const updateNow = () => {
+    if (updateBusy) return;
+    setUpdate({ state: 'checking' });
+    ipcRenderer.send('update-now:start');
   };
 
   useEffect(() => {
@@ -160,6 +188,32 @@ const AutopilotSettingsMenu = () => {
               on={!!networkControlApi}
               onChange={setNetworkControlApi}
             />
+          )}
+          {appInfo && (
+            <>
+              <div className="vf-menu-rule" />
+              <div className="vf-menu-row vf-update-row" title={t('UPDATE_TIP')}>
+                <span className="vf-update-ver">
+                  {i18n.t('VOICE_FOLLOW.MENU.UPDATE_VERSION', { version: appInfo.version })}
+                </span>
+                <button
+                  type="button"
+                  id="vf-update-now"
+                  className="vf-update-btn"
+                  disabled={updateBusy}
+                  onClick={updateNow}
+                >
+                  {t('UPDATE_NOW')}
+                </button>
+              </div>
+              {update && (
+                <div className="vf-update-msg" id="vf-update-msg" role="status">
+                  {i18n.t(`VOICE_FOLLOW.MENU.UPDATE_${update.state.toUpperCase()}`, {
+                    percent: update.percent || 0,
+                  })}
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

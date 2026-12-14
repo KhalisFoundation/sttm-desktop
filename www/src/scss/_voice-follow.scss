@@ -1677,6 +1677,35 @@ $vf2-yellow-bar: #f2c200;
     cursor: pointer;
   }
 }
+.vf-update-row {
+  padding-top: 6px;
+}
+.vf-update-ver {
+  color: #999;
+  font-size: 11px;
+}
+.vf-update-btn {
+  flex: none;
+  padding: 3px 10px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+  color: #333;
+  font-size: 12px;
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    border-color: $vf2-orange;
+  }
+  &:disabled {
+    color: #aaa;
+    cursor: default;
+  }
+}
+.vf-update-msg {
+  padding: 0 14px 6px;
+  color: #666;
+  font-size: 11px;
+}
 .vf-sw {
   flex: none;
   position: relative;
