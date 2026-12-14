@@ -1,4 +1,4 @@
-import { getFilterOption } from '../../../banidb/realm-search';
+import { getFilterOption, prepareSearch } from '../../../banidb/realm-search';
 import { i18n } from '../../../common/i18n';
 
 const { diag, errText } = require('../../../addons/voice-follow/shadow/diag');
@@ -56,3 +56,7 @@ export const retrieveFilterOption = async (optionsObj, type) => {
   }
   return finalArray;
 };
+
+// Gets search ready a few seconds after launch, once the first screen has settled, so the
+// first letters typed are not held up by it.
+export const prepareSearchSoon = (delayMs = 4000) => setTimeout(prepareSearch, delayMs);

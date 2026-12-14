@@ -6,7 +6,7 @@ import isOnline from 'is-online';
 
 import banidb from '../../../common/constants/banidb';
 import { filters, searchShabads } from '../../utils';
-import { retrieveFilterOption } from '../utils';
+import { retrieveFilterOption, prepareSearchSoon } from '../utils';
 import { SilenceDetector, createAudioAnalyser } from './silence';
 
 import { classNames } from '../../../common/utils';
@@ -220,6 +220,8 @@ const SearchContent = () => {
     sData.then((d) => {
       setSourceArray(d);
     });
+    const prepareTimer = prepareSearchSoon();
+    return () => clearTimeout(prepareTimer);
   }, []);
 
   const checkMicrophonePermission = async () => {
