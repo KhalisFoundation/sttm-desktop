@@ -36,10 +36,12 @@ export const NoticeText = () => (
       computer and is sent only if you turn recording back on.
     </p>
     <p>
-      With recording off, no sound and no heard words are saved or sent. STTM still sends a small
-      usage log: what was on screen, what Voice Autopilot did, how loud the room was, and the
-      computer&apos;s name, processor, operating system and time zone, so the team can see how Voice
-      Autopilot is used. To stop that too, turn off <b>{STATS_PATH}</b>.
+      With recording off, no sound and no heard words are saved or sent. During a program Voice
+      Autopilot still listens, as it does to follow the kirtan, so it can score itself; what it
+      hears is not kept. STTM sends a small usage log: what was on screen, what Voice Autopilot did,
+      how loud the room was, and the computer&apos;s name, processor, operating system, time zone
+      and microphone name, so the team can see how Voice Autopilot is used. To stop that too, turn
+      off <b>{STATS_PATH}</b>.
     </p>
   </div>
 );
