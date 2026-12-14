@@ -33,8 +33,19 @@ function version() {
   return appVersion;
 }
 
+// A listener for every event (the tester build copies decisions into the session's uploaded log).
+let listener = null;
+function onEvent(fn) {
+  listener = fn;
+}
+
 // Append one event. Never throws; logging must not disturb following.
 function logEvent(type, fields = {}) {
+  try {
+    if (listener) listener(type, fields);
+  } catch (_) {
+    /* never disturb the session */
+  }
   try {
     const line = JSON.stringify({ ts: new Date().toISOString(), type, v: version(), ...fields });
     fs.appendFile(path.join(baseDir(), 'events.jsonl'), `${line}\n`, () => {});
@@ -130,4 +141,4 @@ function logDir() {
   return baseDir();
 }
 
-module.exports = { logEvent, createRing, saveCorrection, logDir };
+module.exports = { logEvent, onEvent, createRing, saveCorrection, logDir };
