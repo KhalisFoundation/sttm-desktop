@@ -576,7 +576,16 @@
       "SCROLL_MODE_TIP": "The sangat screen shows the whole Shabad or Bani and scrolls with the current pangti (Akhand Paatth View). Autopilot turns this on by itself during an Akhand Paath",
       "ADVANCED": "Advanced",
       "NETWORK": "Network control API",
-      "NETWORK_TIP": "Devices on the network can control Autopilot and slides without a password"
+      "NETWORK_TIP": "Devices on the network can control Autopilot and slides without a password",
+      "UPDATE_VERSION": "Version {{version}}",
+      "UPDATE_NOW": "Update now",
+      "UPDATE_TIP": "Check for a newer version now. If there is one, STTM downloads it and restarts by itself.",
+      "UPDATE_CHECKING": "Checking for a newer version…",
+      "UPDATE_DOWNLOADING": "Downloading the new version: {{percent}}%",
+      "UPDATE_INSTALLING": "Restarting to install…",
+      "UPDATE_LATEST": "This is the latest version",
+      "UPDATE_ERROR": "Could not check. Is the internet connected?",
+      "UPDATE_UNAVAILABLE": "This build does not update itself"
     },
     "HW_CHECK": "Check this computer",
     "HW_RUNNING": "Checking this computer (about 10 seconds)…",
