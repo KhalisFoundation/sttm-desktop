@@ -1080,7 +1080,7 @@ const MODES = {
 // Per-computer convenience, so browser storage is enough.
 const MIC_PREF_KEY = 'vf-mic-device';
 const phoneLink = require('./phoneLink');
-const { isPhoneInput } = require('./phoneInputs');
+const { isPhoneInput, noInputs } = require('./phoneInputs');
 const micReminder = require('./micReminder');
 
 const readMicPref = () => {
@@ -1094,6 +1094,11 @@ const readMicPref = () => {
 const MIC_SETTINGS_URL = {
   darwin: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone',
   win32: 'ms-settings:privacy-microphone',
+};
+// Where "Sound settings" goes when the system offers no microphone at all, per platform.
+const SOUND_SETTINGS_URL = {
+  darwin: 'x-apple.systempreferences:com.apple.preference.sound?input',
+  win32: 'ms-settings:sound',
 };
 const MIC_DENIED_DESC = {
   darwin: 'VOICE_FOLLOW.MIC_DENIED_DESC_MAC',
@@ -2978,7 +2983,7 @@ const VoiceFollow = () => {
   // Microphones for the start screen's "Listening through" picker. 'default' and
   // 'communications' are aliases of real devices, so they are not listed; the alias
   // still tells which real device is the system default.
-  const [mics, setMics] = useState({ list: [], defaultGroup: null });
+  const [mics, setMics] = useState({ list: [], defaultGroup: null, none: false });
   const [micId, setMicId] = useState(readMicPref);
   const micIdRef = useRef(micId);
   micIdRef.current = micId;
@@ -6904,6 +6909,7 @@ const VoiceFollow = () => {
           setMics({
             list: inputs.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications'),
             defaultGroup: alias ? alias.groupId : null,
+            none: noInputs(devices),
           });
         })
         .catch(() => {});
@@ -7416,6 +7422,10 @@ const VoiceFollow = () => {
   const openMicSettings = () => {
     if (micSettingsUrl && shell) shell.openExternal(micSettingsUrl);
   };
+  const soundSettingsUrl = SOUND_SETTINGS_URL[os.platform()];
+  const openSoundSettings = () => {
+    if (soundSettingsUrl && shell) shell.openExternal(soundSettingsUrl);
+  };
   const retryMic = async () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
@@ -7498,6 +7508,29 @@ const VoiceFollow = () => {
             </span>
           </label>
           <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
+          {/* The computer offers no microphone at all (only the phone is in the picker): say so,
+              with the two system settings that bring one back. */}
+          {mics.none && (
+            <div className="vf-mic-note" id="vf-no-mic" role="status">
+              {i18n.t('VOICE_FOLLOW.NO_MIC_FOUND')}
+              {soundSettingsUrl && (
+                <>
+                  {' '}
+                  <button type="button" onClick={openSoundSettings}>
+                    {i18n.t('VOICE_FOLLOW.NO_MIC_SOUND_SETTINGS')}
+                  </button>
+                </>
+              )}
+              {micSettingsUrl && (
+                <>
+                  {' · '}
+                  <button type="button" onClick={openMicSettings}>
+                    {i18n.t('VOICE_FOLLOW.NO_MIC_ACCESS')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
           <PhoneMic chosen={phoneChosen} shownLabel={shownMic ? shownMic.label : ''} />
           <HwCheck />
           <HelpLinks />
