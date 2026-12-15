@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
 import anvaad from 'anvaad-js';
@@ -8,27 +8,19 @@ const SlideTransliteration = ({ getFontSize, gurmukhiString, lang, position }) =
     (state) => state.userSettings,
   );
   const fontSizes = [content1FontSize, content2FontSize, content3FontSize];
-  const [transliterationString, setTransliterationString] = useState(null);
 
-  const getTransliteration = (gurmukhi) => {
+  // Worked out while drawing (not one step later), so it is on screen with its pangti.
+  const transliterationString = useMemo(() => {
     switch (lang) {
       case 'transliteration-english':
-        setTransliterationString(anvaad.translit(gurmukhi));
-        break;
+        return anvaad.translit(gurmukhiString);
       case 'transliteration-punjabi':
-        setTransliterationString(anvaad.translit(gurmukhi || '', 'shahmukhi'));
-        break;
+        return anvaad.translit(gurmukhiString || '', 'shahmukhi');
       case 'transliteration-hindi':
-        setTransliterationString(anvaad.translit(gurmukhi || '', 'devnagri'));
-        break;
+        return anvaad.translit(gurmukhiString || '', 'devnagri');
       default:
-        setTransliterationString(null);
-        break;
+        return null;
     }
-  };
-
-  useEffect(() => {
-    getTransliteration(gurmukhiString);
   }, [gurmukhiString, lang]);
 
   const customStyle = getFontSize(fontSizes[position]);

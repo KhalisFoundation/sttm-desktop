@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 
 import Slide from '../Slide/Slide';
@@ -25,6 +25,7 @@ const aiTranslationDB = require('../../banidb/pss-db');
 const platform = os.platform();
 
 const themes = require('../../../configs/themes.json');
+const { createVerseScroller } = require('../utils/verse-scroll');
 
 function ShabadDeck() {
   const {
@@ -71,6 +72,26 @@ function ShabadDeck() {
   };
 
   const verseRefs = useRef({});
+
+  // The list on screen in the Akhand Paath view: a new Shabad (or Bani) is a new list.
+  let listOf = `s${activeShabadId}`;
+  if (isSundarGutkaBani) listOf = `b${sundarGutkaBaniId}`;
+  else if (isCeremonyBani) listOf = `c${ceremonyId}`;
+  const listKey = activeVerse.length
+    ? `${listOf}:${activeVerse[0].ID}:${activeVerse.length}`
+    : '';
+  const refsListRef = useRef('');
+  if (refsListRef.current !== listKey) {
+    // The same elements are reused for the new list, so the old list's ids must not
+    // point at them any more.
+    refsListRef.current = listKey;
+    verseRefs.current = {};
+    verseRefKeys.current = [];
+  }
+  // The list last shown with its current pangti in place.
+  const shownListRef = useRef('');
+  const scrollerRef = useRef(null);
+  if (!scrollerRef.current) scrollerRef.current = createVerseScroller();
 
   const updateVerseRef = (verseId, ref) => {
     if (ref) {
@@ -282,6 +303,29 @@ function ShabadDeck() {
     pane2,
     pane3,
   ]);
+
+  // Akhand Paath view, a new Shabad or Bani on screen: show it with the current pangti in
+  // place at once, before it is painted. Scrolling there showed the new list at the top (or
+  // at the old list's position) first and then travelled to the pangti. Moving from one
+  // pangti to the next inside the same list is unchanged (the scrolling below and in Slide).
+  useLayoutEffect(() => {
+    // No list on screen (another view, or a slide is up): when it comes back it is new.
+    if (!activeVerseId || !showContinuousVerses || !listKey) {
+      shownListRef.current = '';
+      return;
+    }
+    // The new pangti's id arrives before its Shabad is loaded: wait for the list.
+    const verseDOM = verseRefs.current[activeVerseId];
+    if (!verseDOM) return;
+    if (shownListRef.current !== listKey) {
+      shownListRef.current = listKey;
+      scrollerRef.current.show(verseDOM);
+    } else {
+      scrollerRef.current.follow(verseDOM);
+    }
+  }, [activeVerseId, showContinuousVerses, listKey]);
+
+  useEffect(() => () => scrollerRef.current.stop(), []);
 
   useEffect(() => {
     if (activeVerseId && showContinuousVerses) {
