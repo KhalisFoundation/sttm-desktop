@@ -86,6 +86,7 @@
     "axios": "^1.5.1",
     "better-sqlite3": "^9.6.0",
     "copy-to-clipboard": "^3.3.3",
+    "dns-packet": "^5.6.1",
     "dotenv": "^16.3.1",
     "easy-peasy": "^6.0.3",
     "electron-chromecast": "^1.1.0",
@@ -111,6 +112,7 @@
     "lodash.set": "^4.3.2",
     "marked": "^9.0.3",
     "moment": "^2.29.4",
+    "node-datachannel": "^0.32.3",
     "node-fetch": "^2.7.0",
     "node-fetch-progress": "^1.0.2",
     "node-gyp": "^9.4.0",
@@ -160,7 +162,8 @@
       "!www/assets/*.db"
     ],
     "asarUnpack": [
-      "node_modules/better-sqlite3/**/*"
+      "node_modules/better-sqlite3/**/*",
+      "node_modules/node-datachannel/**/*"
     ],
     "npmRebuild": false,
     "extraResources": [

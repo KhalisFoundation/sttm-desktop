@@ -13,12 +13,14 @@ const handleRequestControl = (
   sundarGutkaBaniId,
   baniLength,
   // mangalPosition,
+  // Answers whoever asked: the online session by default, or one local device.
+  reply = (message) => window.socket && window.socket.emit('data', message),
 ) => {
   // A wrong PIN mustn't hide the signal of a controller that's already connected.
   if (isPinCorrect) {
     document.body.classList.add('controller-on');
   }
-  window.socket.emit('data', {
+  reply({
     host: 'sttm-desktop',
     type: 'response-control',
     success: isPinCorrect,
@@ -58,7 +60,7 @@ const handleRequestControl = (
         highlight = sundarGutkaBaniId;
       }
 
-      window.socket.emit('data', {
+      reply({
         type: currentShabad.type,
         host: 'sttm-desktop',
         id: currentShabad.id,
