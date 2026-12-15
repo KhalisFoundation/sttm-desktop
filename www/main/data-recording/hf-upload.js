@@ -13,7 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { prefixOf, verseCsv } = require('./azure-upload');
+const { prefixOf, verseCsv, asBody } = require('./azure-upload');
 
 const HUB = 'https://huggingface.co';
 const DATASET = 'sttm-data';
@@ -103,22 +103,25 @@ const client = (token, doFetch) => {
         .filter((k) => /^\d+$/.test(k))
         .map((key) => ({ key, n: Number(key) }))
         .sort((x, y) => x.n - y.n);
-      const fd = fs.openSync(file, 'r');
+      // Each part is read off the window's thread: reading them in one go held the app.
+      const handle = await fs.promises.open(file, 'r');
       const etags = [];
       try {
         // eslint-disable-next-line no-restricted-syntax
         for (const { key, n } of parts) {
           const buf = Buffer.alloc(Math.min(chunk, size - (n - 1) * chunk));
-          fs.readSync(fd, buf, 0, buf.length, (n - 1) * chunk);
           // eslint-disable-next-line no-await-in-loop
-          const r = await doFetch(header[key], { method: 'PUT', body: buf });
+          const { bytesRead } = await handle.read(buf, 0, buf.length, (n - 1) * chunk);
+          if (bytesRead !== buf.length) throw new Error(`lfs part ${n}: file ended early`);
+          // eslint-disable-next-line no-await-in-loop
+          const r = await doFetch(header[key], { method: 'PUT', body: asBody(buf) });
           if (!r.ok) throw httpError(`lfs part ${n}`, r.status);
           const etag = r.headers.get('etag');
           if (!etag) throw new Error(`lfs part ${n}: no etag in the reply`);
           etags.push({ partNumber: n, etag });
         }
       } finally {
-        fs.closeSync(fd);
+        await handle.close();
       }
       await api(up.href, {
         method: 'POST',
@@ -129,7 +132,7 @@ const client = (token, doFetch) => {
       const r = await doFetch(up.href, {
         method: 'PUT',
         headers: header,
-        body: fs.readFileSync(file),
+        body: asBody(await fs.promises.readFile(file)),
       });
       if (!r.ok) throw httpError('lfs put', r.status);
     }
