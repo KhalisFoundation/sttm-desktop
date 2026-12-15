@@ -11,12 +11,19 @@
 //
 // A second copy goes to one Hugging Face dataset (hf-upload.js). uploaded.json in the
 // recording folder keeps what has been sent, so an interrupted upload resumes.
+//
+// The audio is read and sent a few megabytes at a time (Azure block upload), and every body is
+// handed to the window's fetch as a Blob: a Node buffer given to it directly held the app's
+// window for about 4 seconds per 100 MB (measured), so a long recording froze the screen and
+// the search box while it uploaded.
 const fs = require('fs');
 const path = require('path');
 
 const SOURCE = 'sttm-data';
 const ROOT = 'sttm-data';
 const RATE = 16000;
+// Files larger than this go up in blocks of this size.
+const BLOCK_BYTES = 4 * 1024 * 1024;
 const TYPES = {
   '.wav': 'audio/wav',
   '.csv': 'text/csv',
@@ -65,10 +72,17 @@ const prefixOf = (id, session) => {
   return [ROOT, visibility, kind, gurdwara, id].map(encodeURIComponent).join('/');
 };
 
+// What to give fetch as a request body. In the app's window a Blob costs nothing on the window's
+// thread; outside it (the unit tests) the bytes go as they are.
+const asBody = (bytes) =>
+  typeof window !== 'undefined' && typeof window.Blob === 'function'
+    ? new window.Blob([bytes])
+    : bytes;
+
 const configured = (url, sas) => Boolean(url && sas && !String(sas).startsWith('__'));
 
 // Upload one finished recording. Returns the folder it went to; throws when offline.
-async function pushRecording(dir, { url, sas, fetchImpl } = {}) {
+async function pushRecording(dir, { url, sas, fetchImpl, blockBytes = BLOCK_BYTES } = {}) {
   if (!configured(url, sas)) throw new Error('uploads are off in this build');
   const doFetch = fetchImpl || global.fetch;
   const id = path.basename(dir);
@@ -88,26 +102,76 @@ async function pushRecording(dir, { url, sas, fetchImpl } = {}) {
   ];
   const doneFile = path.join(dir, 'uploaded.json');
   const done = readJson(doneFile, {});
+  const target = (name) => `${url}/${prefix}/${encodeURIComponent(name)}`;
+  const typeOf = (name) => TYPES[path.extname(name)] || 'application/octet-stream';
   const put = async (name, body) => {
-    const r = await doFetch(`${url}/${prefix}/${encodeURIComponent(name)}?${sas}`, {
+    const r = await doFetch(`${target(name)}?${sas}`, {
       method: 'PUT',
       headers: {
-        'content-type': TYPES[path.extname(name)] || 'application/octet-stream',
+        'content-type': typeOf(name),
         'content-length': String(body.length),
         'x-ms-blob-type': 'BlockBlob',
       },
-      body,
+      body: asBody(body),
     });
     if (!r.ok) throw new Error(`upload ${name}: ${r.status}`);
+  };
+  // A large file: each block is read (off the window's thread) and sent on its own, then the
+  // list of blocks makes the blob. Nothing is visible in the container until that last step.
+  const putInBlocks = async (name, full, size) => {
+    const handle = await fs.promises.open(full, 'r');
+    const ids = [];
+    try {
+      for (let at = 0; at < size; at += blockBytes) {
+        const block = Buffer.alloc(Math.min(blockBytes, size - at));
+        // eslint-disable-next-line no-await-in-loop
+        const { bytesRead } = await handle.read(block, 0, block.length, at);
+        if (bytesRead !== block.length) throw new Error(`upload ${name}: file ended early`);
+        const blockId = Buffer.from(String(ids.length).padStart(6, '0')).toString('base64');
+        // eslint-disable-next-line no-await-in-loop
+        const r = await doFetch(
+          `${target(name)}?comp=block&blockid=${encodeURIComponent(blockId)}&${sas}`,
+          {
+            method: 'PUT',
+            headers: { 'content-length': String(block.length) },
+            body: asBody(block),
+          },
+        );
+        if (!r.ok) throw new Error(`upload ${name} block ${ids.length}: ${r.status}`);
+        ids.push(blockId);
+      }
+    } finally {
+      await handle.close();
+    }
+    const list = Buffer.from(
+      `<?xml version="1.0" encoding="utf-8"?><BlockList>${ids
+        .map((blockId) => `<Latest>${blockId}</Latest>`)
+        .join('')}</BlockList>`,
+    );
+    const r = await doFetch(`${target(name)}?comp=blocklist&${sas}`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/xml',
+        'content-length': String(list.length),
+        'x-ms-blob-content-type': typeOf(name),
+      },
+      body: asBody(list),
+    });
+    if (!r.ok) throw new Error(`upload ${name} block list: ${r.status}`);
   };
   // eslint-disable-next-line no-restricted-syntax
   for (const [name, full] of files) {
     if (fs.existsSync(full)) {
-      const body = fs.readFileSync(full);
-      if (done[name] !== body.length) {
-        // eslint-disable-next-line no-await-in-loop
-        await put(name, body);
-        done[name] = body.length;
+      const { size } = fs.statSync(full);
+      if (done[name] !== size) {
+        if (size > blockBytes) {
+          // eslint-disable-next-line no-await-in-loop
+          await putInBlocks(name, full, size);
+        } else {
+          // eslint-disable-next-line no-await-in-loop
+          await put(name, await fs.promises.readFile(full));
+        }
+        done[name] = size;
         fs.writeFileSync(doneFile, JSON.stringify(done, null, 1));
       }
     }
@@ -119,4 +183,4 @@ async function pushRecording(dir, { url, sas, fetchImpl } = {}) {
   return prefix;
 }
 
-module.exports = { pushRecording, verseCsv, prefixOf, configured, SOURCE };
+module.exports = { pushRecording, verseCsv, prefixOf, configured, asBody, SOURCE };
