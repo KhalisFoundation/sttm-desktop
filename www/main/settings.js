@@ -1,6 +1,7 @@
 const remote = require('@electron/remote');
 
 const settings = require('../configs/settings.json');
+const { isSyncOn, sendToSync } = require('./addons/bani-controller/utils/sync-send');
 
 const { store } = remote.require('./app');
 
@@ -11,8 +12,8 @@ module.exports = {
 
   applySettings(prefs = false) {
     const newUserPrefs = prefs || store.getAllPrefs();
-    if (window.socket !== undefined && window.socket !== null) {
-      window.socket.emit('data', {
+    if (isSyncOn()) {
+      sendToSync({
         host: 'sttm-desktop',
         type: 'settings',
         settings: {

@@ -1,6 +1,7 @@
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import updateMultipane from '../utils/update-multipane';
 import { i18n } from '../../../common/i18n';
+import { isSyncOn, sendToSync } from '../../../addons/bani-controller/utils/sync-send';
 
 export const useNewShabad = () => {
   const {
@@ -59,8 +60,8 @@ export const useNewShabad = () => {
     if (activeShabadId !== newSelectedShabad) {
       if (currentWorkspace !== i18n.t('WORKSPACES.MULTI_PANE')) {
         setActiveShabadId(newSelectedShabad);
-        if (window.socket !== undefined && window.socket !== null) {
-          window.socket.emit('data', {
+        if (isSyncOn()) {
+          sendToSync({
             type: 'shabad',
             host: 'sttm-desktop',
             id: newSelectedShabad,

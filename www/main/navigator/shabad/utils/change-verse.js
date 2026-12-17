@@ -1,3 +1,5 @@
+import { isSyncOn, sendToSync } from '../../../addons/bani-controller/utils/sync-send';
+
 export const udpateHistory = (
   currentShabadId,
   newTraversedVerse,
@@ -111,7 +113,7 @@ export const sendToBaniController = (
     paneAttributes,
   },
 ) => {
-  if (window.socket !== undefined && window.socket !== null) {
+  if (isSyncOn()) {
     let baniVerse;
     if (!crossPlatformId) {
       baniVerse = activeShabad.find((obj) => obj.verseId === newTraversedVerse);
@@ -123,7 +125,7 @@ export const sendToBaniController = (
     const verseIndex = activeShabad.findIndex((obj) => obj.verseId === newTraversedVerse);
     const lineCount = verseIndex >= 0 ? verseIndex + 1 : undefined;
     if (isSundarGutkaBani && sundarGutkaBaniId) {
-      window.socket.emit('data', {
+      sendToSync({
         host: 'sttm-desktop',
         type: 'bani',
         id: paneAttributes.activeShabad,
@@ -135,7 +137,7 @@ export const sendToBaniController = (
         verseChange: false,
       });
     } else if (isCeremonyBani && ceremonyId) {
-      window.socket.emit('data', {
+      sendToSync({
         host: 'sttm-desktop',
         type: 'ceremony',
         id: paneAttributes.activeShabad,
@@ -145,7 +147,7 @@ export const sendToBaniController = (
         verseChange: false,
       });
     } else if (activeShabadId) {
-      window.socket.emit('data', {
+      sendToSync({
         type: 'shabad',
         host: 'sttm-desktop',
         id: paneAttributes.activeShabad,

@@ -40,7 +40,14 @@ const useSocketListeners = (
   setIsAnnouncement,
 ) => {
   if (socketData) {
-    const isPinCorrect = parseInt(socketData.pin, 10) === adminPin;
+    // A local device (`localFrom`) uses the local network's own PIN.
+    const { localFrom } = socketData;
+    const isPinCorrect = localFrom
+      ? !!window.localSync && parseInt(socketData.pin, 10) === window.localSync.pin
+      : parseInt(socketData.pin, 10) === adminPin;
+    const reply = localFrom
+      ? (message) => window.localSync && window.localSync.host.send(message, localFrom)
+      : undefined;
     const listenerActions = {
       shabad: (payload) => {
         const shabadId = parseInt(payload.shabadId, 10);
@@ -191,6 +198,7 @@ const useSocketListeners = (
           sundarGutkaBaniId,
           baniLength,
           // mangalPosition,
+          reply,
         ),
       settings: (payload) => {
         const { settings } = payload;
