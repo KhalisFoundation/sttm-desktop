@@ -9,7 +9,12 @@ import { ipcRenderer, clipboard } from 'electron';
 
 import BaniControllerItem from './BaniControllerItem';
 import { Overlay } from '../../../common/sttm-ui';
-import { startLocalSync, stopLocalSync, onLocalMessage } from '../utils/local-sync';
+import {
+  startLocalSync,
+  stopLocalSync,
+  onLocalMessage,
+  onLocalSyncChange,
+} from '../utils/local-sync';
 
 import {
   getBaniControllerItems,
@@ -282,6 +287,11 @@ const BaniController = ({ onScreenClose, className }) => {
   };
 
   useEffect(() => onLocalMessage((data, from) => setSocketData({ ...data, localFrom: from })), []);
+  // The links switch to this computer's own pages once it serves them.
+  useEffect(
+    () => onLocalSyncChange((changed) => setLocalSync(changed ? { ...changed } : null)),
+    [],
+  );
 
   useEffect(() => {
     if (!localSync) return undefined;
@@ -424,10 +434,20 @@ const BaniController = ({ onScreenClose, className }) => {
             {localError && <div className="sync-local-error">{localError}</div>}
             {localSync && (
               <>
-                <div className="sync-local-name">
-                  Or type <strong>{localSync.name}</strong> at{' '}
-                  {localSync.pagesBase.replace(/^https?:\/\/(www\.)?/, '')}/sync or /control
-                </div>
+                {localSync.pagesPort ? (
+                  <div className="sync-local-name">
+                    Or open{' '}
+                    <strong>
+                      sttm-{localSync.name}.local:{localSync.pagesPort}
+                    </strong>{' '}
+                    on a phone. No internet needed.
+                  </div>
+                ) : (
+                  <div className="sync-local-name">
+                    Or type <strong>{localSync.name}</strong> at{' '}
+                    {localSync.pagesBase.replace(/^https?:\/\/(www\.)?/, '')}/sync or /control
+                  </div>
+                )}
                 <div className="sync-local-codes">
                   <div className="sync-local-code">
                     <canvas ref={controllerQrRef} />
