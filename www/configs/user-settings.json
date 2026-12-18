@@ -3,7 +3,7 @@
     "slide-layout": {
       "title": "SLIDE_LAYOUT",
       "type": "title",
-      "subcategories": ["font-sizes", "display-options", "autoplay-options"]
+      "subcategories": ["font-sizes", "display-options", "shabad-info-options", "autoplay-options"]
     },
     "display-options": {
       "title": "DISPLAY_OPTIONS",
@@ -22,6 +22,19 @@
         "reset-padding"
       ]
     },
+    "shabad-info-options": {
+      "title": "SHABAD_INFO_OPTIONS",
+      "type": "switch",
+      "settings": [
+        "shabad-info",
+        "shabad-info-font-size",
+        "shabad-info-source",
+        "shabad-info-ang",
+        "shabad-info-writer",
+        "shabad-info-raag",
+        "shabad-info-translation-review"
+      ]
+    },
     "font-sizes": {
       "title": "FONT_SIZES",
       "type": "range",
@@ -35,6 +48,7 @@
         "content3-font-size",
         "announcements-font-size",
         "instructions-font-size",
+        "teleprompter-font-size",
         "reset-font-sizes"
       ]
     },
@@ -105,7 +119,10 @@
     },
     "instructions-font-size": {
       "title": "CEREMONY_INSTRUCTIONS",
-      "initialValue": 5
+      "initialValue": 5},
+    "teleprompter-font-size": {
+      "title": "TELEPROMPTER",
+      "initialValue": 10
     },
     "reset-font-sizes": {
       "title": "RESET_FONT_SIZES",
@@ -116,7 +133,8 @@
         "content2-font-size",
         "content3-font-size",
         "announcements-font-size",
-        "instructions-font-size"
+        "instructions-font-size",
+        "teleprompter-font-size"
       ]
     },
     "content1-visibility": {
@@ -213,6 +231,48 @@
       "title": "SLIDE_TRANSITIONS",
       "initialValue": true
     },
+    "shabad-info": {
+      "title": "SHABAD_INFO",
+      "type": "dropdown",
+      "initialValue": "off",
+      "options": {
+        "off": "SHABAD_INFO_OFF",
+        "5s": "SHABAD_INFO_5_SECONDS",
+        "10s": "SHABAD_INFO_10_SECONDS",
+        "15s": "SHABAD_INFO_15_SECONDS",
+        "always": "SHABAD_INFO_ALWAYS"
+      }
+    },
+    "shabad-info-font-size": {
+      "title": "SHABAD_INFO_FONT_SIZE",
+      "type": "dropdown",
+      "initialValue": "small",
+      "options": {
+        "small": "SHABAD_INFO_FONT_SMALL",
+        "medium": "SHABAD_INFO_FONT_MEDIUM",
+        "large": "SHABAD_INFO_FONT_LARGE"
+      }
+    },
+    "shabad-info-source": {
+      "title": "SHABAD_INFO_SOURCE",
+      "initialValue": true
+    },
+    "shabad-info-ang": {
+      "title": "SHABAD_INFO_ANG",
+      "initialValue": true
+    },
+    "shabad-info-writer": {
+      "title": "SHABAD_INFO_WRITER",
+      "initialValue": true
+    },
+    "shabad-info-raag": {
+      "title": "SHABAD_INFO_RAAG",
+      "initialValue": true
+    },
+    "shabad-info-translation-review": {
+      "title": "SHABAD_INFO_TRANSLATION_REVIEW",
+      "initialValue": true
+    },
     "reset-padding": {
       "title": "RESET_PADDING",
       "type": "reset-button",
@@ -272,7 +332,13 @@
       "options": {
         "bdb": "BANI_DB",
         "ms": "MANMOHAN_SINGH",
-        "ssk": "SANT_SINGH_KHALSA"
+        "ssk": "SANT_SINGH_KHALSA",
+        "pss": "PROF_SAHIB_SINGH",
+        "pss_simple": "PROF_SAHIB_SINGH_SIMPLIFIED"
+      },
+      "valueNotes": {
+        "pss": "AI_SOURCE_FALLBACK_NOTE",
+        "pss_simple": "AI_SOURCE_FALLBACK_NOTE"
       },
       "condition": "translation-language",
       "conditionValue": "English",

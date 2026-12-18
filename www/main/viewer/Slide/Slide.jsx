@@ -8,10 +8,14 @@ import SlideGurbani from './SlideGurbani';
 import SlideTranslation from './SlideTranslation';
 import SlideTransliteration from './SlideTransliteration';
 import SlideAnnouncement from './SlideAnnouncement';
+import { useAiTranslationsVersion } from '../../common/hooks/useAiTranslationsVersion';
+
+const aiTranslationDB = require('../../banidb/pss-db');
 
 global.platform = require('../../desktop_scripts');
 
-const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }) => {
+const Slide = React.memo((props) => {
+  const { verseObj, nextLineObj, isMiscSlide, continuousView, updateVerseRef } = props;
   const {
     larivaar,
     larivaarAssist,
@@ -28,9 +32,12 @@ const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }
     content3Visibility,
     akhandpatt,
     slideTransitions,
+    translationEnglishSource,
   } = useStoreState((state) => state.userSettings);
 
   const { activeVerseId } = useStoreState((state) => state.navigator);
+  const aiTranslationsVersion = useAiTranslationsVersion();
+  const showContinuousVerses = akhandpatt || continuousView;
   const [showVerse, setShowVerse] = useState(true);
   const [orderMarkup, setOrderMarkup] = useState(null);
 
@@ -60,7 +67,7 @@ const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }
   const getFontSize = (verseType) => ({ fontSize: `${verseType}vh` });
 
   useEffect(() => {
-    if (akhandpatt) {
+    if (showContinuousVerses) {
       setShowVerse(true);
       return;
     }
@@ -73,7 +80,7 @@ const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }
 
     // eslint-disable-next-line consistent-return
     return () => clearTimeout(timeoutId);
-  }, [verseObj, isMiscSlide, akhandpatt]);
+  }, [verseObj, isMiscSlide, showContinuousVerses]);
 
   useEffect(() => {
     setTimeout(() => {
@@ -108,7 +115,10 @@ const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }
             verseObj.Translations && (
               <SlideTranslation
                 getFontSize={getFontSize}
-                translationObj={JSON.parse(verseObj.Translations)}
+                translationObj={
+                  aiTranslationDB.getTranslationsWithAiSource(verseObj, translationEnglishSource)
+                    .translations
+                }
                 key={`line-${index}`}
                 lang={content}
                 position={index}
@@ -142,6 +152,11 @@ const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }
     content2Visibility,
     content3Visibility,
     verseObj,
+    // the AI sources are injected per source, so the markup has to be rebuilt
+    // when the selection changes and not only when the verse does
+    translationEnglishSource,
+    // and when a download replaces the BaniDB fallback with the AI translation
+    aiTranslationsVersion,
   ]);
 
   return isMiscSlide ? (
@@ -151,7 +166,7 @@ const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }
   ) : (
     verseObj && (
       <div
-        className={akhandpatt ? '' : 'verse-slide-wrapper'}
+        className={showContinuousVerses ? '' : 'verse-slide-wrapper'}
         id={`verse-${verseObj.ID}`}
         ref={(el) => {
           updateVerseRef(verseObj.ID, el);
@@ -160,9 +175,9 @@ const Slide = React.memo(({ verseObj, nextLineObj, isMiscSlide, updateVerseRef }
       >
         <CSSTransition
           in={showVerse}
-          timeout={akhandpatt || !slideTransitions ? 0 : 300}
+          timeout={showContinuousVerses || !slideTransitions ? 0 : 300}
           classNames="fade"
-          unmountOnExit={!akhandpatt}
+          unmountOnExit={!showContinuousVerses}
         >
           <div
             className={`verse-slide ${leftAlign ? ' slide-left-align' : ''} ${
@@ -225,6 +240,7 @@ Slide.propTypes = {
   verseObj: PropTypes.object,
   nextLineObj: PropTypes.object,
   isMiscSlide: PropTypes.bool,
+  continuousView: PropTypes.bool,
   bgColor: PropTypes.string,
   updateVerseRef: PropTypes.func,
 };
