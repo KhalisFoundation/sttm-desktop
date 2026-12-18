@@ -121,12 +121,21 @@ const RECORDING_KINDS = [
   'raag_darbar',
   'paath',
   'sangat_paath',
-  'sung_bani',
   'akhand_kirtan',
   'katha',
   'other',
 ];
 const RECORDING_VISIBILITY = ['public', 'private'];
+// Bani sung as Kirtan used to be its own choice ("Sung Paath"). It is Kirtan now, so an Auto-record
+// setup saved with the old choice moves to Kirtan the first time it is read.
+const savedAlways = () => {
+  const always = store.get('recording.always') || null;
+  if (always && always.kind === 'sung_bani') {
+    always.kind = 'kirtan';
+    store.set('recording.always', always);
+  }
+  return always;
+};
 const RECORDING_CONSENT_VERSION = 3;
 let isRecording = false;
 let recordingStartTime = null;
@@ -166,7 +175,7 @@ function recordingPrefs() {
     consentVersion: RECORDING_CONSENT_VERSION,
     recordingsDir,
     // { kind, visibility, mic, micLabel } when "Always record" is on, else null
-    always: store.get('recording.always') || null,
+    always: savedAlways(),
     armed: Boolean(autoArmed), // Auto-record is waiting for, or recording, a diwan right now
   };
 }

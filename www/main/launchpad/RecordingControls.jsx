@@ -13,17 +13,16 @@ const WRONG_KINDS = ['webcam', 'phone', 'bluetooth', 'virtual'];
 
 // What is being recorded (the folder under sttm-data/<private|public>/ in Azure).
 const KINDS = [
-  ['kirtan', 'Kirtan', 'fa-music', 'Shabad Kirtan by Ragi Singhs'],
+  [
+    'kirtan',
+    'Kirtan',
+    'fa-music',
+    'Shabad Kirtan by Ragi Singhs, and Bani sung as Kirtan: Asa Di Vaar, Kirtan Roopi Rehras Sahib',
+  ],
   ['raag_darbar', 'Raag Darbar Kirtan', 'fa-volume-up', 'Raag Kirtan, long drawn-out singing'],
   ['akhand_kirtan', 'Sangat Kirtan', 'fa-refresh', 'Sangat sings together: AKJ, Dodra'],
   ['paath', 'Paath', 'fa-book', 'One person reciting: Japji Sahib Ji, Sukhmani Sahib Ji'],
   ['sangat_paath', 'Sangat Paath', 'fa-users', 'Sangat recites together'],
-  [
-    'sung_bani',
-    'Sung Paath',
-    'fa-leaf',
-    'Bani sung as Kirtan: Asa Di Vaar, Kirtan Roopi Rehras Sahib',
-  ],
 ];
 const DEVICE_KEY = 'sttm-data-mic-device'; // the input chosen on this PC (useAudioRecorder reads it)
 
