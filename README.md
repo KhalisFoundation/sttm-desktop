@@ -99,6 +99,21 @@ npm start
 ```
 
 
+## Pull-request test build
+
+One command builds a production installer for a pull request, after Steps 1–3 above (Node 18.18):
+
+```bash
+npm run pr-build
+```
+
+On a fresh clone with no `node_modules`, run `node packaging/pr-build.js` instead; it runs `npm ci` itself.
+
+- The version is the release, the PR and the commit, e.g. `9.3.3-pr2390.g63d3482`, so recordings and telemetry show which PR build made them.
+- The app is named `SikhiToTheMax PR <n>` with its own app id and settings, so it installs next to the official STTM, not over it, and it never auto-updates.
+- Windows: `builds\pr<n>\SikhiToTheMaxSetup-<version>.exe` installs it; `builds\pr<n>\win-unpacked\` runs without installing. macOS: `builds/pr<n>/mac-*/` (unsigned, for testing).
+- Commit your changes first: a build is made from a commit.
+
 ## Packaging
 
 Create the app package for your system:

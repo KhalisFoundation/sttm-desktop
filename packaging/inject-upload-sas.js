@@ -3,8 +3,13 @@
 // never in the source tree. Without the variable the build still succeeds and the app simply
 // does not upload (a plain dev build); set VF_REQUIRE_UPLOAD_SAS=1 to make a missing SAS fail
 // the build instead, which the tester-installer workflow does.
+// The variables come from the environment or from the checkout's .env (gitignored), as in
+// update-packagejson.js, so a local build bakes them in like the CI build does.
 const fs = require('fs');
 const path = require('path');
+const dotenv = require('dotenv');
+
+dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const file = path.join(
   __dirname,
@@ -44,12 +49,22 @@ if (src.includes('__VF_BUILD_COMMIT__')) {
     console.log(`inject-upload-sas: build commit ${commit.slice(0, 12)} stamped`);
   }
 }
+// The Hugging Face write token for the second copy, independent of the Azure SAS: either can be
+// baked in without the other.
+const hf = (process.env.VF_HF_TOKEN || '').trim();
+if (hf && !/['\\\n\r]/.test(hf) && src.includes('__VF_HF_TOKEN__')) {
+  src = src.replace('__VF_HF_TOKEN__', hf);
+  fs.writeFileSync(file, src);
+  console.log('inject-upload-sas: Hugging Face token injected');
+}
 if (!sas) {
   if (process.env.VF_REQUIRE_UPLOAD_SAS === '1') {
     console.error('inject-upload-sas: VF_UPLOAD_SAS is not set and VF_REQUIRE_UPLOAD_SAS=1');
     process.exit(1);
   }
-  console.log('inject-upload-sas: VF_UPLOAD_SAS not set; this build will not upload sessions');
+  console.log(
+    'inject-upload-sas: VF_UPLOAD_SAS not set; this build will not upload sessions to Azure',
+  );
   process.exit(0);
 }
 if (!src.includes(PLACEHOLDER)) {
@@ -64,12 +79,6 @@ if (/['\\\n\r]/.test(sas)) {
   console.error('inject-upload-sas: the SAS contains characters that cannot be injected');
   process.exit(3);
 }
-let out = src.replace(PLACEHOLDER, sas);
-// Optional: a Hugging Face write token for the second copy (never required).
-const hf = (process.env.VF_HF_TOKEN || '').trim();
-if (hf && !/['\\\n\r]/.test(hf) && out.includes('__VF_HF_TOKEN__')) {
-  out = out.replace('__VF_HF_TOKEN__', hf);
-  console.log('inject-upload-sas: Hugging Face token injected');
-}
+const out = src.replace(PLACEHOLDER, sas);
 fs.writeFileSync(file, out);
 console.log('inject-upload-sas: upload SAS injected');
