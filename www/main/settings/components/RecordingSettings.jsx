@@ -13,7 +13,6 @@ const AUTO_KINDS = {
   akhand_kirtan: 'Sangat Kirtan',
   paath: 'Paath',
   sangat_paath: 'Sangat Paath',
-  sung_bani: 'Sung Paath',
   other: 'It varies',
 };
 
