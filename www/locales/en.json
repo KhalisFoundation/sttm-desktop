@@ -402,8 +402,6 @@
     "VOICE_FOLLOW_ENABLED": "Voice Autopilot (experimental)",
     "VOICE_FOLLOW_ENABLED_MSG": "Shows the Voice Autopilot tab (experimental, it can make mistakes). Its options are under the gear on that tab",
     "HF_TOKEN": "Hugging Face token",
-    "SHADOW_RECORDING": "Voice Autopilot recording",
-    "SHADOW_RECORDING_MSG": "Records the sound in the hall and what is on screen, even when Voice Autopilot is not in use, and sends it to Khalis Foundation to make Voice Autopilot better. Off stops recording at once: no sound and no heard words are saved or sent. A small usage log (what was on screen, what Voice Autopilot did, the computer's name) is still sent unless Collect Statistics is off",
     "SHADOW_TESTER": "Voice Autopilot tester",
     "SHADOW_NOTICE": "Voice Autopilot recording notice",
     "DATA_RECORDING": "STTM Data recording (testers)",

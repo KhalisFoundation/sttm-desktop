@@ -67,7 +67,7 @@ const collectionOf = (name) =>
     .split(/\s+/)
     .join('_');
 
-const readme = ({ timestamp, collection, duration, datasetType }) => `---
+const readme = ({ timestamp, collection, duration, datasetType, app }) => `---
 license: cc-by-4.0
 tags:
   - audio
@@ -77,6 +77,7 @@ duration: ${duration.toFixed(2)}
 video_title: "STTM Desktop Recording ${timestamp}"
 text_source: verse_dataset
 dataset_type: ${datasetType}
+app_version: "${app}"
 approved_count: 0
 total_segments: 0
 auto_approved_count: 0
@@ -94,6 +95,7 @@ Audio captured from STTM Desktop (Voice-Follow experimental build).
 | **Sample Rate** | ${RATE} Hz |
 | **Channels** | Mono |
 | **Collection** | ${collection} |
+| **STTM Desktop** | ${app} |
 
 ## Files
 
@@ -310,7 +312,7 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
   fs.writeFileSync(path.join(out, `${timestamp}.csv`), verseCsv(dir));
   fs.writeFileSync(
     path.join(out, 'README.md'),
-    readme({ timestamp, collection, duration, datasetType }),
+    readme({ timestamp, collection, duration, datasetType, app: session.app }),
   );
   // The Hugging Face copy of session.json carries no personal names: the sevadaar's name, the
   // computer's name and its login are removed (as in the Oct 27 backfill); the Gurdwara stays.
@@ -342,7 +344,8 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
       'session.json',
       'score.json',
       'human.jsonl',
-      'system.jsonl',
+      'karan.jsonl',
+      'v6.jsonl',
       'events.jsonl',
       'activity.jsonl',
     ]
