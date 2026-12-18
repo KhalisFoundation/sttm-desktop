@@ -10,6 +10,7 @@ import { setAutopilotSlot } from '../../../addons/voice-follow/components/autopi
 import AudioCaptureIcon from '../../../addons/voice-follow/components/AudioCaptureIcon';
 import AutopilotIntro from '../../../addons/voice-follow/components/AutopilotIntro';
 import AutopilotSettingsMenu from '../../../addons/voice-follow/components/AutopilotSettingsMenu';
+import SearchRecord from '../../../addons/voice-follow/components/SearchRecord';
 
 const { SHADOW_BUILD } = require('../../../addons/voice-follow/shadow/config');
 
@@ -30,7 +31,7 @@ const readTabSeen = () => {
 const SearchPane = ({ className }) => {
   const { autopilotEnabled, autopilotLive } = useStoreState((state) => state.app);
   const { setAutopilotEnabled } = useStoreActions((actions) => actions.app);
-  const { voiceFollowEnabled } = useStoreState((state) => state.userSettings);
+  const { voiceFollowEnabled, dataRecording } = useStoreState((state) => state.userSettings);
   // Voice-Follow can be switched off in Settings; in tester builds it still follows in the
   // shadow (addons/voice-follow/shadow) whether or not the tab is shown.
   const showAutopilot = voiceFollowEnabled !== false || !SHADOW_BUILD;
@@ -84,6 +85,7 @@ const SearchPane = ({ className }) => {
             {autopilotLive && <span className="search-pane-tab-live" title="Listening" />}
             {!isAutopilot && <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />}
           </a>
+          {SHADOW_BUILD && dataRecording !== true && <SearchRecord onSearchTab={!isAutopilot} />}
           {isAutopilot && <AutopilotSettingsMenu />}
         </div>
       )}

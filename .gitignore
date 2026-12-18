@@ -17,3 +17,4 @@ venv/
 dist/
 # AI translations database, downloaded at runtime from Azure
 www/assets/ai-translations.*
+/build-resources/voice-follow/

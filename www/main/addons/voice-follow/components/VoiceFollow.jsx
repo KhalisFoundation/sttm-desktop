@@ -6,6 +6,7 @@ import { useStoreState, useStoreActions } from 'easy-peasy';
 import { filterRequiredVerseItems } from '../../../navigator/shabad/utils/filter-verse-items';
 import { loadBani as loadBaniRows } from '../../../navigator/utils/load-bani';
 import { useNewShabad } from '../../../navigator/search/hooks/use-new-shabad';
+import GlobalState from '../../../common/store/GlobalState';
 import updateMultipane from '../../../navigator/search/utils/update-multipane';
 import resultsTranslit from '../../../common/utils/results-translit';
 import { VoiceWave } from '../../../common/sttm-ui';
@@ -35,6 +36,16 @@ const { vfAnalytics, createRunStats } = require('./vfAnalytics');
 
 installDemoAudio(); // developer demos only (VF_DEMO_WAV); a no-op otherwise
 const shadowBus = require('../shadow/bus');
+const {
+  asEngine,
+  listenForSevadaar,
+  watchScreen,
+  labelOf: screenLabelOf,
+} = require('../shadow/source');
+const recordingAsk = require('../shadow/recording');
+const holdState = require('../shadow/hold');
+const { createHoldDetector } = require('./holdDetector');
+const useAbTest = require('./useAbTest').default;
 const { diag } = require('../shadow/diag');
 const { SHADOW_BUILD, SHADOW_CPU_PAUSE, SHADOW_CPU_RESUME } = require('../shadow/config');
 const os = require('os'); // eslint-disable-line import/order
@@ -44,12 +55,12 @@ const path = require('path'); // eslint-disable-line import/order
 // Shadow mode (tester builds): Voice-Follow runs with no panel and never touches the
 // screen; each thing it would show goes to the shadow bus, which scores it live against
 // what the sevadaar shows by hand. These stand in for the screen actions.
-const shadowSetVerse = (verseId) => shadowBus.system({ verseId });
+const shadowSetVerse = (verseId) => shadowBus.karan({ verseId });
 const shadowNoop = () => {};
-const shadowOpen = (shabadId, verseId) => shadowBus.system({ shabadId, verseId });
+const shadowOpen = (shabadId, verseId) => shadowBus.karan({ shabadId, verseId });
 // Stands in for updatePane('bani', id, verseId): the Bani Voice-Follow would open.
 const shadowOpenBani = (kind, baniId, verseId) =>
-  shadowBus.system({ bani: baniId, shabadId: null, verseId: verseId ?? null, slide: null });
+  shadowBus.karan({ bani: baniId, shabadId: null, verseId: verseId ?? null, slide: null });
 // Busy fraction of all cores between two os.cpus() samples (works on Windows too,
 // where os.loadavg() is always 0).
 const cpuSample = () =>
@@ -307,18 +318,13 @@ const SWITCH_HYP_SLICE = 35; // chars of recent decoded audio to score (≈ the 
 // is rejected — without needing slower confirmation (offline confusion-pair
 // benchmark; harness not shipped).
 const SWITCH_ACOUSTIC_MIN = 0.65; // candidate must match the recent audio at least this well
-// Ardas: the projector shows the Waheguru slide instead of a stale or wrong pangti while the
-// Ardas is said, and Autopilot holds there. Only Ardas, recognised by its own pangtis, puts the
-// slide up (NG_ARDAS_SHABADS); the Shabad heard again for NG_BACK_DECODES decodes in a row (so
-// one quoted pangti does not bring it back) takes it down. A new Shabad starting is the switch
-// judge's (and its seeking slide's).
+// The not-Gurbani slides of this follower: Simran, the Fateh said aloud, a silent room (the
+// Waheguru slide; the Shabad heard again for NG_BACK_DECODES decodes in a row takes it down).
+// The Ardas / talk hold is the app's, the same for every model: holdDetector.js.
 const NG_FIT = 0.55; // a decode fits the Shabad on screen at this score (laptop-mic kirtan: 0.5-0.6)
 const NG_BACK_FIT = 0.6; // ...and at this score it counts towards taking the slide down
-// Recent decodes and classifier windows are kept this long.
-const NG_TALK_MS = 20000;
-// The speech-music classifier (engine/speech-music, when it is loaded) judges each 2 s window
-// of audio: plainly spoken, sung, or neither (the sangat reciting the Ardas pauri together is
-// neither). Without it nothing can tell when singing returns, so no hold is ever started.
+// The speech-music classifier (engine/speech-music) judges each 2 s window of audio: plainly
+// spoken, sung, or neither. The Ardas / talk hold hears the same windows.
 const NG_SM_WINDOW_S = 2;
 // (Soft background music up to 0.3 still counts as plain speech; kirtan sits well above.)
 const ngPlainSpeech = (r) => r.speech >= 0.3 && r.singing < 0.15 && r.music < 0.3;
@@ -326,53 +332,10 @@ const ngPlainSpeech = (r) => r.speech >= 0.3 && r.singing < 0.15 && r.music < 0.
 // singing outweighs the speech. Never both: plain speech over soft music is not singing.)
 const ngSung = (r) =>
   !ngPlainSpeech(r) && (r.music >= 0.25 || (r.singing >= 0.15 && r.singing >= r.speech));
-// Hold: once Ardas is recognised, Autopilot keeps the Waheguru slide and chooses nothing else
-// until singing returns (the classifier hears kirtan or paath sung together), a Shabad is read
-// out strongly (a Hukamnama; only after NG_ARDAS_MIN_MS), the sevadaar picks a Shabad or clears
-// the slide, or the failsafe cap. The panel says Autopilot is on and holding the slide.
-const NG_ARDAS_MIN_MS = 20000; // an Ardas hold is never ended within this (the pauri itself)
-const NG_SUNG_END = 4; // classifier windows of singing in a row that end the hold (about 8 s)
-const NG_HOLD_MAX_MS = 10 * 60 * 1000; // failsafe: no hold outlasts this
-// A reading that ends a hold matches the same Shabad strongly again this much later (one
-// quoted pangti is not a reading; a Hukamnama read aloud goes on pangti after pangti).
-const NG_READ_AGAIN_MS = 4000;
-// After the Ardas, a Shabad the switch judge commits to (its usual bar) ends the hold at once
-// when it matches this clearly, otherwise when it is committed again NG_READ_AGAIN_MS later.
+// A candidate's pangti clearly heard in the latest transcript (Simran does not block it).
 const NG_HOLD_EXIT_SCORE = 0.85;
-// ...and the Shabad from before the Ardas only when the audio matches its lines this well.
-const NG_BEFORE_FIT = 0.8;
-// Katha or an announcement (see ngTalkOk): over every NG_TALK_W window for NG_TALK_TRIG in a
-// row, a voice is there (NG_TALK_VOICED of the classifier windows), little singing or music
-// (NG_TALK_SUNG), the follower has not moved on, almost no decode fits the Shabad on screen
-// (NG_TALK_FIT_SHARE), and the heard text matches no pangti in the whole index (a whole-index
-// score of NG_RET_HI in at most NG_RET_SHARE of the probes; kirtan and paath, even mis-heard,
-// keep matching lines, Punjabi prose does not). Thresholds from 4.7 h of real diwan recordings
-// (the longest katha-like stretch on any kirtan or paath clip is 19 s) and 1 h of katha from
-// five kathavachaks. The owner chose 30 s (Oct 27) over the first 90 s.
-const NG_TALK_W = 30000;
-const NG_TALK_TRIG = 30000;
-const NG_TALK_VOICED = 0.6;
-const NG_TALK_SUNG = 0.3;
-const NG_TALK_FIT_SHARE = 0.1;
-const NG_RET_HI = 0.3;
-const NG_RET_SHARE = 0.1;
-const NG_TALK_MIN_WINDOWS = 10;
-const NG_TALK_AFTER_LOCK_MS = 20000; // a Shabad just found is being sung: no katha check yet
-// Under Akhand Paath following (or any reading the follower is in), the reading must have
-// stopped this long (no line moved on, nothing found) before katha is considered at all.
-const NG_TALK_SEQ_QUIET_MS = 45000;
-// ...and the heard text must match the index even less: a reading the follower has lost still
-// retrieves pangtis at 0.25-0.38 (studio Sehaj Paath), Punjabi prose stays below 0.25.
-const NG_RET_HI_READ = 0.25;
-const NG_TALK_PROBATION_MS = 20000; // a Shabad found during katha must move on, or it was a quote
-// For NG_TALK_RECENT_MS after a katha hold ended (a quoted Shabad read out for a few lines), the
-// katha only has to be heard again for NG_TALK_RETRIG, not the full NG_TALK_TRIG.
-const NG_TALK_RECENT_MS = 180000;
-const NG_TALK_RETRIG = 20000;
-const NG_ARDAS_RECENT_MS = 120000; // a hold raised again this soon after an Ardas hold is the Ardas
-const NG_RET_TEXT_MS = 8000; // heard text probed against the index: the last this much
-const NG_RET_EVERY_MS = 1500;
-const NG_KEEP_MS = Math.max(NG_TALK_MS, NG_TALK_W) + 5000; // classifier windows, decodes kept
+const NG_TEXT_MS = 8000; // heard text kept: the last this much
+const NG_KEEP_MS = 35000; // classifier windows and decodes kept
 const NG_SIMRAN_FIT_MS = 10000; // no Simran slide while the Shabad on screen fitted this recently
 // The Fateh said aloud (simran.js): the Waheguru slide NG_FATEH_WAIT_MS after it, when nobody is
 // singing (the speech-music classifier) and the Shabad on screen has not been sung or read again
@@ -394,14 +357,6 @@ const NG_QUIET_LOUD_S = 2;
 const NG_QUIET_FLOOR = 3;
 const NG_FLOOR_MS = 600000;
 const NG_FLOOR_BUCKET_MS = 5000;
-// Ardas begins (super respectfully) with the pauri "ਤੂ ਠਾਕੁਰੁ ਤੁਮ ਪਹਿ ਅਰਦਾਸਿ" (Sukhmani Sahib,
-// Ang 268: Shabad 906, verses 11825-11834) and the first pauri of Vaar Sri Bhagauti Ji
-// (Shabad 7738, verses 80058-80063: not its headings, ੴ ਵਾਹਿਗੁਰੂ ਜੀ ਕੀ ਫਤਹ is also the Fateh
-// said before any announcement). Heard outside a Sukhmani Sahib or Akhand Paath reading and
-// not sung as kirtan, it is Ardas.
-const NG_ARDAS_SHABADS = { 906: null, 7738: [80058, 80063] };
-// Either Ardas Shabad, any line of it (the Vaar beyond the first pauri included).
-const ngArdasShabad = (id) => Object.prototype.hasOwnProperty.call(NG_ARDAS_SHABADS, id);
 // The headings of Vaar Sri Bhagauti Ji (ੴ ਵਾਹਿਗੁਰੂ ਜੀ ਕੀ ਫਤਹ ... ਪਉੜੀ, verses 80053-80057): the
 // same words as the Fateh said before an announcement. Spoken, they are never a switch to the
 // Vaar (and never end an Ardas hold).
@@ -429,11 +384,6 @@ const ngFatehMarker = (c) =>
   !!c &&
   ((c.shabadId === 7738 && c.verseId != null && c.verseId >= 80053 && c.verseId <= 80057) ||
     (typeof c.verse === 'string' && ngFatehLine(c)));
-const ngArdasMarker = (c) => {
-  if (!c || !ngArdasShabad(c.shabadId)) return false;
-  const span = NG_ARDAS_SHABADS[c.shabadId];
-  return !span || c.verseId == null || (c.verseId >= span[0] && c.verseId <= span[1]);
-};
 const NG_BACK_DECODES = 8; // (about 4 s of decodes: longer than one quoted pangti)
 const NG_FOLLOW_CONF = 0.6; // a follower fix counts as Gurbani only when it moves on this surely
 const SWITCH_ACOUSTIC_MARGIN = 0.15; // ...and beat the current shabad by at least this much
@@ -1450,10 +1400,18 @@ const VoiceFollow = () => {
   const navActions = useStoreActions((actions) => actions.navigator);
   // Visible mode: the sevadaar pressed Start in the panel, so Voice-Follow drives the real
   // screen. Until then a tester build follows in the shadow (nothing on screen). In visible
-  // mode each screen change is also sent to the shadow bus, so the session's system
-  // timeline continues and the sevadaar's own changes can be told apart as overrides.
+  // mode each screen change is also sent to the shadow bus, so the session's Karan timeline
+  // continues; the sevadaar's own changes are told apart by their source (shadow/source.js).
+  // While v6 drives (A/B, useAbTest.jsx) the visible run follows as if hidden: its changes go to
+  // karan.jsonl only, and the screen is v6's.
   const visibleRef = useRef(false);
-  const shadowing = () => SHADOW_BUILD && !visibleRef.current;
+  // The Ardas / talk hold (holdDetector.js, made further down): while it is on, this follower
+  // keeps following off screen as well.
+  const holdRef = useRef(null);
+  const holdHostRef = useRef(null); // its app side: the slide, the models searching afresh
+  const appHeld = () => !!(holdRef.current && holdRef.current.kind());
+  const shadowing = () =>
+    appHeld() || (SHADOW_BUILD && (!visibleRef.current || shadowBus.driver() === 'v6'));
   // The real screen (the sangat's) changes only while a run the sevadaar started is on: a
   // visible run (Start pressed) that is listening. A write from anything else (a hidden run,
   // a callback that lands after Stop) is dropped and logged, never shown.
@@ -1461,7 +1419,8 @@ const VoiceFollow = () => {
   const screenGateLogRef = useRef(0);
   const screenOn = (what) => {
     const on =
-      (!SHADOW_BUILD || visibleRef.current) && (autopilotRef.current || recognizingRef.current);
+      (!SHADOW_BUILD || (visibleRef.current && shadowBus.driver() !== 'v6')) &&
+      (autopilotRef.current || recognizingRef.current);
     if (on) return true;
     const t = Date.now();
     if (t - screenGateLogRef.current > 5000) {
@@ -1516,7 +1475,7 @@ const VoiceFollow = () => {
     } catch (_) {
       /* usage counts never get in the way of the screen */
     }
-    if (SHADOW_BUILD) shadowBus.system(update);
+    if (SHADOW_BUILD) shadowBus.karan(update);
   };
   // Stable identities (useCallback): these feed other hooks' dependency lists, and a new
   // function each render would re-run those effects (cleanup included) every render.
@@ -1525,7 +1484,7 @@ const VoiceFollow = () => {
       if (shadowing()) return shadowSetVerse(verseId);
       if (!screenOn('verse')) return undefined;
       mirror({ verseId });
-      return navActions.setActiveVerseId(verseId);
+      return asEngine('karan', () => navActions.setActiveVerseId(verseId));
     },
     [navActions],
   );
@@ -1533,12 +1492,13 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('line')) return undefined;
-      return navActions.setLineNumber(...a);
+      return asEngine('karan', () => navActions.setLineNumber(...a));
     },
     [navActions],
   );
   const setMiscSlideText = useCallback(
-    (...a) => (shadowing() ? shadowNoop() : navActions.setMiscSlideText(...a)),
+    (...a) =>
+      shadowing() ? shadowNoop() : asEngine('karan', () => navActions.setMiscSlideText(...a)),
     [navActions],
   );
   // Rehras is followed at the long length: the user's Sundar Gutka length is raised while
@@ -1547,7 +1507,8 @@ const VoiceFollow = () => {
   // and so still raises for Rehras on its own).
   const setBaniLength = useStoreActions((actions) => actions.userSettings.setBaniLength);
   const setBaniLengthRef = useRef(null);
-  setBaniLengthRef.current = (...a) => (shadowing() ? shadowNoop() : setBaniLength(...a));
+  setBaniLengthRef.current = (...a) =>
+    shadowing() ? shadowNoop() : asEngine('karan', () => setBaniLength(...a));
   // { prev, to, baniId, real }: the user's own Bani length while Voice-Follow has raised it
   // for Rehras (real: raised on the real screen, not only in the hidden shadow run).
   const lengthOverrideRef = useRef(null);
@@ -1577,7 +1538,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setIsSundarGutkaBani')) return undefined;
-      return navActions.setIsSundarGutkaBani(...a);
+      return asEngine('karan', () => navActions.setIsSundarGutkaBani(...a));
     },
     [navActions],
   );
@@ -1585,7 +1546,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setSundarGutkaBaniId')) return undefined;
-      return navActions.setSundarGutkaBaniId(...a);
+      return asEngine('karan', () => navActions.setSundarGutkaBaniId(...a));
     },
     [navActions],
   );
@@ -1593,7 +1554,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setIsCeremonyBani')) return undefined;
-      return navActions.setIsCeremonyBani(...a);
+      return asEngine('karan', () => navActions.setIsCeremonyBani(...a));
     },
     [navActions],
   );
@@ -1601,7 +1562,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setSingleDisplayActiveTab')) return undefined;
-      return navActions.setSingleDisplayActiveTab(...a);
+      return asEngine('karan', () => navActions.setSingleDisplayActiveTab(...a));
     },
     [navActions],
   );
@@ -1611,14 +1572,14 @@ const VoiceFollow = () => {
     shadowSlideRef.current = (visible) => {
       // eslint-disable-next-line no-use-before-define
       isMiscSlideRef.current = !!visible;
-      shadowBus.system({ slide: visible ? true : null });
+      shadowBus.karan({ slide: visible ? true : null });
     };
   }
   const setIsMiscSlide = useCallback(
     (visible) => {
       if (shadowing()) return shadowSlideRef.current(visible);
       mirror({ slide: visible ? true : null });
-      return navActions.setIsMiscSlide(visible);
+      return asEngine('karan', () => navActions.setIsMiscSlide(visible));
     },
     [navActions],
   );
@@ -1631,7 +1592,7 @@ const VoiceFollow = () => {
     if (shadowing()) return shadowOpen(a[0], a[1]);
     if (!screenOn('shabad')) return undefined;
     mirror({ shabadId: a[0], verseId: a[1] });
-    return changeActiveShabad(...a);
+    return asEngine('karan', () => changeActiveShabad(...a));
   };
   // The navigator pane (bottom-left in Presentation) shows whatever its pane
   // attributes name; opening a Bani must update them too, exactly as the Sundar
@@ -1643,7 +1604,7 @@ const VoiceFollow = () => {
     if (shadowing()) return shadowOpenBani(...a);
     if (!screenOn('bani')) return undefined;
     mirror({ bani: a[1], shabadId: null, verseId: a[2] ?? null, slide: null });
-    return updatePane(...a);
+    return asEngine('karan', () => updatePane(...a));
   };
 
   const [status, setStatus] = useState('idle'); // idle|connecting|listening|detecting|error|stopped
@@ -1702,7 +1663,7 @@ const VoiceFollow = () => {
     setPendingLength(null);
     if (action === 'restore') {
       try {
-        setBaniLength(prev);
+        asEngine('karan', () => setBaniLength(prev));
       } catch (_) {
         /* Closing store. */
       }
@@ -2176,7 +2137,7 @@ const VoiceFollow = () => {
     smBuf: [],
     smSamples: 0,
     smBusy: false,
-    hold: null, // { kind: 'ardas' | 'talk' | 'english' | 'quiet', since }
+    hold: null, // { kind: 'english' | 'quiet', since }; Ardas and talk holds live in holdDetector
     simran: createSimran(), // Waheguru Simran heard (simran.js)
     loud: [], // { t, s }: audio chunks above the quiet bar in the last NG_QUIET_MS
     floor: [], // a quiet chunk (25th percentile) of every NG_FLOOR_BUCKET_MS in the last NG_FLOOR_MS
@@ -2186,40 +2147,12 @@ const VoiceFollow = () => {
   });
   const ngRef = useRef(ngFresh());
   const ngEnterSearchingRef = useRef(null); // enterSearching, defined further down
-  // What the panel says while the hold is on (null: nothing held).
-  const [ngHoldView, setNgHoldView] = useState(null);
+  // The Ardas / talk hold (holdDetector.js): the app's, the same whichever model drives. Its
+  // kind for the panel ('ardas' shows a card; 'talk' none).
+  const [appHoldKind, setAppHoldKind] = useState(null);
   const [holdListOpen, setHoldListOpen] = useState(false); // "Choose a Shabad yourself" unfolded
-  useEffect(() => setHoldListOpen(false), [ngHoldView]);
-  const ngSetHold = (kind) => {
-    const ng = ngRef.current;
-    const prev = ng.hold ? ng.hold.kind : null;
-    if (prev === kind) return;
-    ng.hold = kind ? { kind, since: Date.now() } : null;
-    ng.strongSeen = null;
-    ng.searched = false;
-    ng.talkSince = null;
-    if (prev && !kind) {
-      ng.talkRecent = Date.now();
-      ng.recentKind = prev;
-    }
-    // The Shabad on screen when the Ardas began, and its lines (see the lock gate).
-    if (kind && !prev) {
-      ng.before = currentShabadIdRef.current;
-      ng.beforeLines = (curLinesComparedRef.current || []).slice();
-    }
-    sessionLog.logEvent('not_gurbani_hold', {
-      session: sessionIdRef.current || ng.session,
-      kind,
-      from: prev,
-    });
-    // Only the Ardas hold shows a card. A talk hold is Autopilot being unsure and searching
-    // (the Waheguru slide goes on screen); the panel stays as it is, with no katha card.
-    try {
-      setNgHoldView(kind === 'talk' ? null : kind);
-    } catch (_) {
-      /* panel closing */
-    }
-  };
+  useEffect(() => setHoldListOpen(false), [appHoldKind]);
+  useEffect(() => holdState.subscribe((kind) => setAppHoldKind(kind)), []);
   const isMiscSlideRef = useRef(false);
   const miscSlideText = useStoreState((state) => state.navigator.miscSlideText);
   const isAnnouncement = useStoreState((state) => state.navigator.isAnnouncement);
@@ -2241,7 +2174,6 @@ const VoiceFollow = () => {
   const ngTakeDown = (why) => {
     const ng = ngRef.current;
     ng.followMoves = [];
-    if (ng.hold) ngSetHold(null);
     if (!ng.ours) return;
     ng.ours = false;
     ng.quietUp = false;
@@ -2312,47 +2244,8 @@ const VoiceFollow = () => {
             voice: r.speech + r.singing >= 0.15,
           });
           while (ng.sm.length && now - ng.sm[0].t > NG_KEEP_MS) ng.sm.shift();
-          // Singing is back (kirtan, or paath read together): Autopilot chooses again from a
-          // fresh search (the Shabad from before may not be the one being sung). Our slide
-          // stays until the search locks a Shabad.
-          // Already on an Ardas pangti (locked a moment before the speech was clear): Ardas.
-          if (
-            !ng.hold &&
-            phaseRef.current === 'following' &&
-            // (a known pangti: a Shabad with an Ardas span needs its line)
-            // eslint-disable-next-line no-use-before-define
-            (lastVerseRef.current != null ||
-              NG_ARDAS_SHABADS[currentShabadIdRef.current] === null) &&
-            // eslint-disable-next-line no-use-before-define
-            ngArdasNow({ shabadId: currentShabadIdRef.current, verseId: lastVerseRef.current }) &&
-            // eslint-disable-next-line no-use-before-define
-            ngScreenOurs()
-          ) {
-            sessionLog.logEvent('ardas_detected', {
-              session: sessionIdRef.current,
-              shabadId: currentShabadIdRef.current,
-              on: 'following',
-            });
-            // eslint-disable-next-line no-use-before-define
-            ngRaise('ardas', 'ardas');
-          }
-          // eslint-disable-next-line no-use-before-define
-          if (ng.hold && Date.now() - ng.hold.since >= NG_ARDAS_MIN_MS && ngSungLong()) {
-            ngSetHold(null);
-            // (Not after a pause in a Bani being followed: it resumes where it was; and never
-            // under a lock that is still committing.)
-            if (
-              ng.ours &&
-              phaseRef.current === 'following' &&
-              // eslint-disable-next-line no-use-before-define
-              baniIdOf(currentShabadIdRef.current) == null &&
-              !lockingRef.current &&
-              ngEnterSearchingRef.current
-            ) {
-              sessionLog.logEvent('hold_end', { session: sessionIdRef.current, why: 'singing' });
-              ngEnterSearchingRef.current();
-            }
-          }
+          // The Ardas / talk hold hears the same window (holdDetector.js).
+          if (holdRef.current) holdRef.current.sound(r);
         }
       })
       .catch(() => {})
@@ -2360,38 +2253,17 @@ const VoiceFollow = () => {
         ng.smBusy = false;
       });
   };
-  // Sung for the last NG_SUNG_END windows (about 10 s): kirtan has started. (The sangat's
-  // responses during Ardas score as sung for a window or two; they never end the hold.)
-  const ngSungLong = () => {
-    const now = Date.now();
-    const recent = ngRef.current.sm.filter(
-      (x) => now - x.t <= (NG_SUNG_END + 0.5) * NG_SM_WINDOW_S * 1000,
-    );
-    return recent.length >= NG_SUNG_END && recent.slice(-NG_SUNG_END).every((x) => x.sung);
-  };
-  // Put up our Waheguru slide (or take over the seeking slide, also Waheguru) and hold.
+  // Put up our Waheguru slide (or take over the seeking slide, also Waheguru): Simran, the
+  // Fateh, a silent room. (The Ardas / talk hold's slide is the app's: holdDetector.js.)
   const ngRaise = (why, kind) => {
     const ng = ngRef.current;
-    // A hold (Autopilot choosing nothing else) only with the classifier: without it nothing
-    // could tell when singing returns. The slide itself works as before. (Not again within
-    // NG_HOLD_MAX_MS of the failsafe cap ending one.)
-    const canHold =
-      !!(engine.speechMusic && engine.speechMusic.loaded()) &&
-      !(Date.now() < (ng.noHoldUntil || 0));
-    ngSetHold(canHold ? kind : null);
-    // Katha under Akhand Paath following: the reading has stopped; the next Shabad or
-    // reading found starts afresh.
-    if (kind === 'talk' && paathSeqRef.current && paathSeqRef.current.on) {
-      paathSeqRef.current = { ...PAATH_SEQ_OFF };
-      seqNextRef.current = null;
-    }
     if (ng.ours) return;
     ng.followMoves = [];
     if (seekingRef.current) {
       seekingRef.current = false; // the seeking slide is the same Waheguru slide: ours now
       ng.ours = true;
     } else if (isMiscSlideRef.current) {
-      return; // the sevadaar's own slide is up: leave it, but hold
+      return; // the sevadaar's own slide is up: leave it
     }
     ng.back = 0;
     ng.session = sessionIdRef.current; // Stop logs the take-down after the session id is gone
@@ -2406,7 +2278,8 @@ const VoiceFollow = () => {
     ng.ours = true;
     try {
       // A plain Waheguru slide, not in announcement style (as the Waheguru button does).
-      if (!shadowing() && navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
+      if (!shadowing() && navActions.setIsAnnouncement)
+        asEngine('karan', () => navActions.setIsAnnouncement(false));
       setMiscSlideText(slideStrings.waheguru);
       setIsMiscSlide(true);
       isMiscSlideRef.current = true;
@@ -2421,31 +2294,6 @@ const VoiceFollow = () => {
     const now = Date.now();
     const recent = ngRef.current.sm.filter((x) => now - x.t <= 2.5 * NG_SM_WINDOW_S * 1000);
     return recent.length >= 2 && recent.slice(-2).every((x) => !x.sung && x.voice);
-  };
-  // ...and, for the Ardas Shabad proposed by a cold search, only "not sung" (the voice flag
-  // misses the sevadaar's Ardas voice over the hall for a window or two; Renton 27 Oct: the
-  // Ardas Shabad opened for 8 s before the hold).
-  const ngNotSungLoose = () => {
-    const now = Date.now();
-    const recent = ngRef.current.sm.filter((x) => now - x.t <= 2.5 * NG_SM_WINDOW_S * 1000);
-    return recent.length >= 2 && recent.slice(-2).every((x) => !x.sung);
-  };
-  // Ardas: an Ardas pangti, outside a Sukhmani Sahib or Akhand Paath reading, and not sung
-  // (sung, it is kirtan of the Shabad). The sangat recites the pauri together, chant-like:
-  // neither plain speech nor singing to the classifier.
-  const ngArdasNow = (c) =>
-    ngArdasMarker(c) &&
-    autopilotRef.current &&
-    !(paathSeqRef.current && paathSeqRef.current.on) &&
-    // eslint-disable-next-line no-use-before-define
-    !(curBaniShabadsRef.current && curBaniShabadsRef.current.has(c.shabadId)) &&
-    (ngNotSungNow() || (phaseRef.current !== 'following' && ngNotSungLoose()));
-  // The audio heard lately matches a line of the Shabad from before the Ardas: kirtan going on
-  // with it (the search drifting back to it over a read Hukamnama scores far lower).
-  const ngBeforeHeard = () => {
-    const ng = ngRef.current;
-    if (!ng.lastHyp || !ng.beforeLines || !ng.beforeLines.length) return false;
-    return maxLineScore(ng.lastHyp, ng.beforeLines, SWITCH_CAND_MIN_LINE_CHARS) >= NG_BEFORE_FIT;
   };
   // Does this candidate's pangti clearly match the latest transcript (NG_HOLD_EXIT_SCORE)?
   const ngCandHeard = (cand) => {
@@ -2467,20 +2315,35 @@ const VoiceFollow = () => {
     try {
       const ng = ngRef.current;
       const now = Date.now();
-      const marker = ngArdasMarker(cand);
-      if (marker && ngArdasNow(cand)) {
-        // eslint-disable-next-line no-use-before-define
-        if (!ngScreenOurs()) return true; // the sevadaar's Bani or ceremony: never covered
-        if (!ng.hold || ng.hold.kind !== 'ardas') {
-          sessionLog.logEvent('ardas_detected', {
+      // The Ardas / talk hold (holdDetector.js): an Ardas pangti said, not sung, raises it; while
+      // it is on, only a Shabad that may end it goes through. The reading itself moving on in
+      // the Shabad on screen (paath promote / window) is never held back.
+      const movingOn =
+        (opts.promote || opts.window) && cand.shabadId === currentShabadIdRef.current;
+      // While v6 drives, this follower only listens: a Shabad it finds never raises or ends the
+      // hold, nor takes the Waheguru slide down (the line under it would show).
+      const v6Drives = shadowBus.driver() === 'v6';
+      if (
+        !movingOn &&
+        holdRef.current &&
+        (v6Drives
+          ? holdRef.current.kind() != null
+          : !holdRef.current.offer(
+              { shabadId: cand.shabadId, verseId: cand.verseId },
+              phaseRef.current !== 'following',
+            ))
+      ) {
+        if (now - ng.holdLogAt > 5000) {
+          ng.holdLogAt = now;
+          sessionLog.logEvent('hold_block', {
             session: sessionIdRef.current,
-            shabadId: cand.shabadId,
-            verseId: cand.verseId,
+            kind: holdRef.current.kind(),
+            to: cand.shabadId,
           });
         }
-        ngRaise('ardas', 'ardas');
         return true;
       }
+      if (!movingOn && !v6Drives && holdHostRef.current) holdHostRef.current.slideDown();
       if (
         ngFatehMarker(cand) &&
         autopilotRef.current &&
@@ -2522,150 +2385,10 @@ const VoiceFollow = () => {
         }
         return true;
       }
-      if (!ng.hold) return false;
-      // The reading itself moving on in the Shabad on screen (paath promote / window).
-      if ((opts.promote || opts.window) && cand.shabadId === currentShabadIdRef.current) {
-        return false;
-      }
-      // A first lock (searching) on a Shabad that is not the Ardas, after the Ardas has had
-      // its pauri: the Hukamnama, kirtan or paath starting. The search's own bar is enough,
-      // except for the Shabad from before the Ardas: kirtan may well go on with it, but the
-      // search also drifts back to it (it came back on screen during a read Hukamnama), so
-      // the audio has to match its lines.
-      if (
-        phaseRef.current !== 'following' &&
-        !ngArdasShabad(cand.shabadId) &&
-        (ng.hold.kind !== 'ardas' || now - ng.hold.since >= NG_ARDAS_MIN_MS) &&
-        (cand.shabadId !== ng.before || ngBeforeHeard())
-      ) {
-        // Either hold: the Shabad has NG_TALK_PROBATION_MS to be read on (two lines), or it
-        // was a pangti quoted in the katha or a Shabad the search found in the Ardas's own
-        // words (Renton 27 Oct: three such Shabads, 28 s, 155 s and 36 s into the Ardas), and
-        // the hold comes back.
-        ng.probation = {
-          until: now + NG_TALK_PROBATION_MS,
-          progress: 0,
-          kind: ng.hold.kind,
-          shabadId: cand.shabadId,
-        };
-        ngSetHold(null);
-        return false;
-      }
-      if (now - ng.holdLogAt > 5000) {
-        ng.holdLogAt = now;
-        sessionLog.logEvent('hold_block', {
-          session: sessionIdRef.current,
-          kind: ng.hold.kind,
-          to: cand.shabadId,
-        });
-      }
-      return true;
+      return false;
     } catch (_) {
       return false;
     }
-  };
-  // Katha or an announcement going on right now (see NG_TALK_*). loose: the shorter check
-  // after a Shabad found during katha turned out to be a quoted pangti.
-  const ngTalkOk = (now, loose = false, win = loose ? NG_TALK_PROBATION_MS : NG_TALK_W) => {
-    const ng = ngRef.current;
-    if (!autopilotRef.current || ng.hold) return false;
-    if (phaseRef.current !== 'following' && phaseRef.current !== 'searching') return false;
-    const lastRead = Math.max(ng.lastProgress || 0, lastAutoDecisionRef.current || 0);
-    const reading =
-      (paathSeqRef.current && paathSeqRef.current.on) ||
-      (followerRef.current && followerRef.current.readBani);
-    if (reading && now - lastRead < NG_TALK_SEQ_QUIET_MS) return false;
-    if (baniIdOf(currentShabadIdRef.current) != null) return false;
-    if (!ngScreenOurs()) return false;
-    if (!loose && now - lastAutoDecisionRef.current < NG_TALK_AFTER_LOCK_MS) return false;
-    const lo = now - win;
-    const sm = ng.sm.filter((x) => x.t >= lo);
-    if (sm.length < Math.max(5, Math.round((NG_TALK_MIN_WINDOWS * win) / NG_TALK_W))) return false;
-    if (sm.filter((x) => x.voice).length < sm.length * NG_TALK_VOICED) return false;
-    if (sm.filter((x) => x.sung).length > sm.length * NG_TALK_SUNG) return false;
-    if (ng.progress.filter((t) => t >= lo).length >= (loose ? 2 : 1)) return false;
-    if (loose) return true;
-    const hops = ng.hops.filter((h) => h.t >= lo);
-    if (hops.length && hops.filter((h) => h.fit).length > hops.length * NG_TALK_FIT_SHARE)
-      return false;
-    const ret = ng.ret.filter((x) => x.t >= lo);
-    if (
-      ret.length &&
-      ret.filter((x) => x.top >= (reading ? NG_RET_HI_READ : NG_RET_HI)).length >
-        ret.length * NG_RET_SHARE
-    )
-      return false;
-    return true;
-  };
-  const ngTalkCheck = (now) => {
-    const ng = ngRef.current;
-    // A Shabad found during katha: if the follower does not move on within the probation, it
-    // was a pangti quoted in the katha, and the hold comes back at once.
-    if (ng.probation && !ng.hold) {
-      // The screen moved to another Shabad during the probation (the judge or Pankti Cumulation
-      // switched): that is Gurbani being sung, not a quote; the new Shabad gets its own probation
-      // (owner, 29 Oct: "katha" came up 3 s after a right switch while singing ਤੂੰ ਮੇਰਾ ਪਿਤਾ).
-      if (
-        ng.probation.shabadId != null &&
-        currentShabadIdRef.current != null &&
-        currentShabadIdRef.current !== ng.probation.shabadId
-      ) {
-        ng.probation = {
-          until: now + NG_TALK_PROBATION_MS,
-          progress: 0,
-          kind: ng.probation.kind,
-          shabadId: currentShabadIdRef.current,
-        };
-      }
-      if (ng.probation.progress >= 2) {
-        // Read on: a real Shabad (the Hukamnama after an Ardas). The hold it ended is over;
-        // what comes later is judged afresh, not as that Ardas going on.
-        if (ng.probation.kind === 'ardas') {
-          ng.talkRecent = null;
-          ng.recentKind = null;
-        }
-        ng.probation = null;
-      } else if (now >= ng.probation.until) {
-        const kind = ng.probation.kind === 'ardas' ? 'ardas' : 'talk';
-        ng.probation = null;
-        if (ngTalkOk(now, true)) {
-          sessionLog.logEvent('talk_detected', {
-            session: sessionIdRef.current,
-            why: kind === 'ardas' ? 'ardas_goes_on' : 'quote',
-          });
-          // eslint-disable-next-line no-use-before-define
-          ngRaise(kind, kind);
-          return;
-        }
-      }
-    }
-    // Shortly after a katha hold ended (a quoted Shabad read out for a few lines), the same
-    // checks over a shorter window are enough.
-    const recent = !!ng.talkRecent && now - ng.talkRecent < NG_TALK_RECENT_MS;
-    const win = recent ? NG_TALK_PROBATION_MS : NG_TALK_W;
-    if (!ngTalkOk(now, false, win)) {
-      ng.talkSince = null;
-      return;
-    }
-    if (!ng.talkSince) {
-      ng.talkSince = now;
-      return;
-    }
-    if (now - ng.talkSince < (recent ? NG_TALK_RETRIG : NG_TALK_TRIG) - win) return;
-    ng.talkSince = null;
-    // Within two minutes of an Ardas hold that a found Shabad ended: still the Ardas.
-    const kind =
-      recent && ng.recentKind === 'ardas' && now - ng.talkRecent < NG_ARDAS_RECENT_MS
-        ? 'ardas'
-        : 'talk';
-    sessionLog.logEvent('talk_detected', {
-      session: sessionIdRef.current,
-      shabadId: currentShabadIdRef.current,
-      phase: phaseRef.current,
-      kind,
-    });
-    // eslint-disable-next-line no-use-before-define
-    ngRaise(kind, kind);
   };
   const ngTickRef = useRef(null);
   ngTickRef.current = (d, pcm) => {
@@ -2686,38 +2409,14 @@ const VoiceFollow = () => {
         ng.quietUp = false;
         if (ng.simranUp) ng.simranSkip = true;
         ng.simranUp = false;
-        if (ng.hold) ngSetHold(null);
         sessionLog.logEvent('not_gurbani', {
           session: sessionIdRef.current || ng.session,
           visible: false,
           why: 'cleared',
         });
       }
-      if (ng.hold) {
-        // A hold needs a Waheguru slide on screen (ours, or the sevadaar's own) and ends at
-        // the failsafe cap.
-        if (!ng.ours && !isMiscSlideRef.current) ngSetHold(null);
-        else if (now - ng.hold.since >= NG_HOLD_MAX_MS) {
-          ng.noHoldUntil = now + NG_HOLD_MAX_MS;
-          ngSetHold(null);
-        }
-        // Once the pauri is over, the hold goes on with a fresh search: the Hukamnama, kirtan
-        // or paath that follows is found the way a Shabad is found cold, instead of being
-        // judged against the stale Shabad from before the Ardas (40 s in the owner's test).
-        if (
-          ng.hold &&
-          !ng.searched &&
-          now - ng.hold.since >= (ng.hold.kind === 'ardas' ? NG_ARDAS_MIN_MS : 0) &&
-          phaseRef.current === 'following' &&
-          !lockingRef.current &&
-          ngEnterSearchingRef.current
-        ) {
-          ng.searched = true;
-          sessionLog.logEvent('hold_search', { session: sessionIdRef.current });
-          ngEnterSearchingRef.current();
-        }
-      }
-      if (!ng.hold) ngTalkCheck(now);
+      // (The Ardas / talk hold keeps its own clocks: holdDetector.js.)
+      if (holdRef.current) holdRef.current.tick();
       if (simranStep(ng.simran, now) === 'end') ng.simranSkip = false;
       // Waheguru Simran while searching (before the first Shabad, or searching again): the
       // Waheguru slide too, not a blank screen. Only over a blank screen or what Autopilot put
@@ -2729,7 +2428,7 @@ const VoiceFollow = () => {
         simranHeard(ng.simran, now) && // still heard: not a short burst before a pause
         !ng.simranSkip &&
         !ng.ours &&
-        !ng.hold &&
+        !appHeld() &&
         !isMiscSlideRef.current &&
         !lockingRef.current &&
         ngScreenOurs() &&
@@ -2756,7 +2455,6 @@ const VoiceFollow = () => {
         // Paath reading crossed: our slide must not cover it.
         if (phaseRef.current === 'following') {
           if (ng.ours) ngTakeDown('inactive');
-          else if (ng.hold && !ngScreenOurs()) ngSetHold(null);
         }
         ng.lastFit = now;
         ng.hops = [];
@@ -2779,7 +2477,7 @@ const VoiceFollow = () => {
 
       const free =
         !ng.ours &&
-        !ng.hold &&
+        !appHeld() &&
         !isMiscSlideRef.current &&
         !seekingRef.current &&
         !lockingRef.current;
@@ -2803,7 +2501,7 @@ const VoiceFollow = () => {
           shabadId: currentShabadIdRef.current,
         });
         ngRaise('simran', null);
-      } else if (ng.simranUp && ng.ours && !ng.hold && simranGone(ng.simran, now)) {
+      } else if (ng.simranUp && ng.ours && !appHeld() && simranGone(ng.simran, now)) {
         // The Simran is over and the Shabad is sung again: down now, not after the follower
         // finds its place (clip04: 7.5 s of sung Gurbani under the slide).
         ngTakeDown('simran_over');
@@ -2824,7 +2522,7 @@ const VoiceFollow = () => {
           // (Never while the Ardas hold is on: the Shabad on screen may be one the Ardas words
           // matched, and the pauri read aloud fits it, so the slide flickered. The hold ends
           // through sustained singing, a reading found twice, a pick, Stop or the cap.)
-          if (ng.back >= NG_BACK_DECODES && !ng.hold) ngTakeDown('gurbani');
+          if (ng.back >= NG_BACK_DECODES && !appHeld()) ngTakeDown('gurbani');
         }
       } else if (d) {
         // The follower moved on through the Shabad: Gurbani. With no hold on, three such moves
@@ -2835,8 +2533,7 @@ const VoiceFollow = () => {
         ng.quietSkip = false;
         ng.progress.push(now);
         while (ng.progress.length && now - ng.progress[0] > NG_KEEP_MS) ng.progress.shift();
-        if (ng.probation) ng.probation.progress += 1;
-        if (ng.ours && !ng.hold) {
+        if (ng.ours && !appHeld()) {
           ng.followMoves = (ng.followMoves || []).filter((t) => now - t <= 10000);
           ng.followMoves.push(now);
           if (ng.followMoves.length >= 3) ngTakeDown('gurbani');
@@ -2867,7 +2564,7 @@ const VoiceFollow = () => {
         if (lv.rms >= bar)
           ng.loud.push({ t: now, s: pcm.length / (sampleRateRef.current || 48000) });
         while (ng.loud.length && now - ng.loud[0].t > NG_QUIET_MS) ng.loud.shift();
-        if (ng.ours || ng.hold) return;
+        if (ng.ours || appHeld()) return;
         // Another slide up, or a Shabad being opened: the quiet is counted afresh after it.
         if (isMiscSlideRef.current || seekingRef.current || lockingRef.current) {
           ng.lastFit = now;
@@ -2908,10 +2605,8 @@ const VoiceFollow = () => {
     if (!isMiscSlide) ngTakeDown('sevadaar');
   }, [isMiscSlide]);
   if (!shadowing()) isMiscSlideRef.current = isMiscSlide;
-  // Every recognizer output while following: does it fit the Shabad on screen (scored the way
-  // the switch judge scores it)? Cheap and synchronous, so the clock is the same on every PC.
-  // The last NG_RET_TEXT_MS of heard text against the whole pangti index, every
-  // NG_RET_EVERY_MS, in every phase: ng.ret [{ t, top }] (top: the best line's score).
+  // Every recognizer output: the last NG_TEXT_MS of heard text (Simran, a candidate heard), and
+  // the same words to the Ardas / talk hold while this model drives (holdDetector.js).
   const ngRetProbeRef = useRef(null);
   ngRetProbeRef.current = (rout) => {
     try {
@@ -2921,23 +2616,8 @@ const VoiceFollow = () => {
       const raw = (rout.text || '').trim();
       if (raw) ng.texts.push({ t: now, text: raw });
       if (raw) noteSimran(ng.simran, now, raw);
-      while (ng.texts.length && now - ng.texts[0].t > NG_RET_TEXT_MS) ng.texts.shift();
-      if (now - (ng.retAt || 0) < NG_RET_EVERY_MS) return;
-      const joined = ng.texts
-        .map((x) => x.text)
-        .join(' ')
-        .trim();
-      if (joined.length < 12) return;
-      ng.retAt = now;
-      const ac = new AbortController();
-      // eslint-disable-next-line no-use-before-define
-      searchCanonicalText(joined.slice(-120), 3, ac.signal)
-        .then((r) => {
-          if (ngRef.current !== ng) return;
-          ng.ret.push({ t: now, top: r && r[0] ? r[0].score : 0 });
-          while (ng.ret.length && now - ng.ret[0].t > NG_KEEP_MS) ng.ret.shift();
-        })
-        .catch(() => {});
+      while (ng.texts.length && now - ng.texts[0].t > NG_TEXT_MS) ng.texts.shift();
+      if (holdRef.current && shadowBus.driver() !== 'v6') holdRef.current.heard(raw);
     } catch (_) {
       /* never in the way of following */
     }
@@ -3129,6 +2809,8 @@ const VoiceFollow = () => {
     }
     // Take down our not-Gurbani slide if we put one up; never touch the user's own.
     ngTakeDown('stop');
+    if (holdRef.current) holdRef.current.stop();
+    if (holdHostRef.current) holdHostRef.current.slideDown();
     ngRef.current = ngFresh();
     // Take down our seeking slide if we put one up; never touch the user's own.
     if (seekingRef.current) {
@@ -3917,6 +3599,96 @@ const VoiceFollow = () => {
     [ensureFlIndex],
   );
 
+  // ---- The Ardas / talk hold (holdDetector.js) ------------------------------------------
+  // A core Autopilot feature, the same whichever model drives: the app decides it from the
+  // speech-music classifier, the screen and the driving model's heard words. While it is on, the
+  // Waheguru slide is up (the app's own) and no model's change reaches the screen (shadowing()
+  // keeps this follower off it; the v6 bundle asks offer() before each card).
+  const holdSlideRef = useRef(false); // the Waheguru slide on screen is the hold's
+  const searchCanonicalTextRef = useRef(searchCanonicalText);
+  searchCanonicalTextRef.current = searchCanonicalText;
+  holdHostRef.current = {
+    slideUp: () => {
+      if (isMiscSlide) return; // a slide is up already (the sevadaar's own): leave it
+      holdSlideRef.current = true;
+      asEngine(shadowBus.driver() || 'karan', () => {
+        if (navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
+        navActions.setMiscSlideText(slideStrings.waheguru);
+        navActions.setIsMiscSlide(true);
+      });
+    },
+    // Start: the screen begins at Waheguru, never at the line left from the last run. It is the
+    // hold's kind of slide: it comes down when a model's Shabad goes up, or on Stop.
+    startSlide: () => {
+      asEngine(shadowBus.driver() || 'karan', () => {
+        if (navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
+        navActions.setMiscSlideText(slideStrings.waheguru);
+        navActions.setIsMiscSlide(true);
+      });
+      holdSlideRef.current = true;
+    },
+    // A model's Shabad goes up after the hold, or Stop: the hold's slide comes down.
+    slideDown: () => {
+      if (!holdSlideRef.current) return;
+      holdSlideRef.current = false;
+      if (!isMiscSlide || miscSlideText !== slideStrings.waheguru) return;
+      asEngine(shadowBus.driver() || 'karan', () => navActions.setIsMiscSlide(false));
+    },
+    onHold: (kind, prev) => {
+      holdState.set(kind);
+      if (!kind || prev) return;
+      // Katha under Akhand Paath following: the reading has stopped; the next Shabad or
+      // reading found starts afresh.
+      if (kind === 'talk' && paathSeqRef.current && paathSeqRef.current.on) {
+        paathSeqRef.current = { ...PAATH_SEQ_OFF };
+        seqNextRef.current = null;
+      }
+      holdHostRef.current.slideUp();
+    },
+    // Search afresh: this follower here (not after a pause in a Bani it follows, never under a
+    // lock still committing), any other model through holdState.
+    onSearch: (why) => {
+      holdState.search(why);
+      if (
+        phaseRef.current === 'following' &&
+        !lockingRef.current &&
+        ngEnterSearchingRef.current &&
+        !(why === 'singing' && baniIdOf(currentShabadIdRef.current) != null)
+      ) {
+        sessionLog.logEvent('hold_search', { session: sessionIdRef.current, why });
+        ngEnterSearchingRef.current();
+      }
+    },
+  };
+  if (!holdRef.current) {
+    holdRef.current = createHoldDetector({
+      linesOf: async (shabadId) =>
+        filterRequiredVerseItems(await banidb.loadShabad(shabadId))
+          .filter((it) => it && it.verse)
+          .map((it) => anvaad.unicode(it.verse)),
+      searchIndex: async (text) => {
+        const r = await searchCanonicalTextRef.current(text, 3, new AbortController().signal);
+        return r && r[0] ? r[0].score : 0;
+      },
+      onHold: (kind, prev) => holdHostRef.current.onHold(kind, prev),
+      onSearch: (why) => holdHostRef.current.onSearch(why),
+      log: (event, fields) =>
+        sessionLog.logEvent(event, { session: sessionIdRef.current, ...fields }),
+    });
+  }
+  // What is on screen, and who put it there (an Autopilot model, or the sevadaar).
+  useEffect(() => {
+    const unlisten = listenForSevadaar(window);
+    const unwatch = watchScreen(GlobalState, screenLabelOf, (label, origin) => {
+      if (!label.slide) holdSlideRef.current = false;
+      holdRef.current.screen(label, origin !== 'sevadaar');
+    });
+    return () => {
+      unlisten();
+      unwatch();
+    };
+  }, []);
+
   // Build the index as soon as the window is up and the database is there (long before the
   // first Start), rebuild it after a database update, release it when the window goes.
   useEffect(() => {
@@ -3954,7 +3726,7 @@ const VoiceFollow = () => {
       // Waheguru slide and chooses nothing else. The sevadaar's own picks always go through.
       if (!opts.manual && ngGateLock(cand, opts)) return;
       // The sevadaar picked a Shabad themself: the hold is over, their choice stands.
-      if (opts.manual && ngRef.current.hold) ngTakeDown('sevadaar');
+      if (opts.manual && holdRef.current) holdRef.current.dismiss();
       lockingRef.current = true;
       const session = sessionRef.current;
       // On a switch we already have a working follower; a transient failure below
@@ -5980,53 +5752,13 @@ const VoiceFollow = () => {
         // --- Finish: commits first, then one shared UI from the leader. ---
         const vote = switchCandRef.current;
         const bgp = backstopRef.current;
-        // A committed Shabad below NG_HOLD_EXIT_SCORE ends the hold only when the same Shabad
-        // is committed again NG_READ_AGAIN_MS later (one quoted pangti is not;
-        // a Hukamnama read aloud goes on pangti after pangti).
-        // (per Shabad, and only within a minute of the first strong match)
-        const readAgain = (slot) => {
-          const ng = ngRef.current;
-          const now = Date.now();
-          if (!ng.strongSeen) ng.strongSeen = {};
-          const first = ng.strongSeen[slot.shabadId];
-          if (first && now - first >= NG_READ_AGAIN_MS && now - first <= 60000) {
-            ng.strongSeen = null;
-            return true;
-          }
-          if (!first || now - first > 60000) ng.strongSeen[slot.shabadId] = now;
-          return false;
-        };
-        const talkHold = (slot) => {
-          if (!slot || !slot.committed) return false;
-          if (ngArdasMarker(slot)) return false; // the lock gate turns it into the Ardas hold
-          const slotBest = Math.max(slot.lastScore || 0, slot.bestScore || 0);
-          const ngh = ngRef.current.hold;
-          if (ngh) {
-            // The Ardas itself matched strongly (the sangat reciting the pauri, or the Vaar
-            // beyond it) is never a reading that ends the hold: that opened the Vaar on the
-            // projector for a moment mid-Ardas (the flicker).
-            if (ngArdasShabad(slot.shabadId)) return true;
-            if (Date.now() - ngh.since < NG_ARDAS_MIN_MS) return true;
-            // After the Ardas: the Hukamnama read out, or kirtan. The judge has committed to
-            // this Shabad (its usual bar); a clear match, or the same Shabad committed again a
-            // little later, ends the hold and the lock goes through.
-            if (slotBest >= NG_HOLD_EXIT_SCORE || readAgain(slot)) {
-              ngSetHold(null);
-              return false;
-            }
-            return true; // held: dropped (the lock gate logs it)
-          }
-          return false;
-        };
-        const heldVote = talkHold(vote);
-        if (heldVote) switchCandRef.current = null;
-        else if (vote && vote.committed && !lockingRef.current) {
+        // A committed Shabad goes to the lock, whose gate asks the Ardas / talk hold
+        // (holdDetector.js) whether it may go up.
+        if (vote && vote.committed && !lockingRef.current) {
           autopilotLock({ shabadId: vote.shabadId, verseId: vote.verseId, verse: vote.verse });
           return;
         }
-        const heldBackstop = talkHold(bgp);
-        if (heldBackstop) backstopRef.current = null;
-        else if (bgp && bgp.committed && !lockingRef.current) {
+        if (bgp && bgp.committed && !lockingRef.current) {
           let { verse } = bgp;
           try {
             verse = (await banidb.getVerse(bgp.shabadId, bgp.verseId)) || verse;
@@ -6041,7 +5773,6 @@ const VoiceFollow = () => {
           autopilotLock({ shabadId: bgp.shabadId, verseId: bgp.verseId, verse });
           return;
         }
-        if (heldVote || heldBackstop) return; // the next decode shows what is left
         if (!vote && !bgp) {
           // No live evaluation on either slot — rest the switch UI.
           setSwitchView(null);
@@ -6249,6 +5980,8 @@ const VoiceFollow = () => {
   // confirmations, no person needed at the computer.
   const runAutopilot = useCallback(async () => {
     cleanup();
+    // The Ardas / talk hold listens while a run the sevadaar started is on screen.
+    if (!SHADOW_BUILD || visibleRef.current) holdRef.current.start();
     const session = sessionRef.current;
     autopilotRef.current = true;
     recognizingRef.current = true;
@@ -6833,7 +6566,7 @@ const VoiceFollow = () => {
         st.paused = true;
         st.since = nowMs;
         shadowBus.setPaused(true);
-        shadowBus.system({ bani: null, shabadId: null, verseId: null, slide: null });
+        shadowBus.karan({ bani: null, shabadId: null, verseId: null, slide: null });
         stop();
         st.running = false;
         return;
@@ -7081,7 +6814,23 @@ const VoiceFollow = () => {
     }, 30000);
     return () => clearInterval(timer);
   }, []);
+  // Tester builds: one recording at a time. While the Search tab records (A/B/C), Start waits.
+  const [askedRec, setAskedRec] = useState(recordingAsk.state());
+  useEffect(() => recordingAsk.subscribe(setAskedRec), []);
+  const searchRecording = SHADOW_BUILD && askedRec.search;
+  // Tester builds: which engine Start hands the screen to (Karan or v6); the other listens.
+  const {
+    engine: abEngine,
+    strip: abStrip,
+    v6View,
+    pickV6,
+  } = useAbTest({
+    running: SHADOW_BUILD && visibleRef.current,
+    holdDetector: holdRef.current,
+  });
   const takeOver = async () => {
+    // One recording at a time: a Search tab recording (A/B/C) is stopped there first.
+    if (SHADOW_BUILD && recordingAsk.state().search) return;
     vfPressesRef.current += 1;
     clearTimeout(ratingTimerRef.current);
     setAskRating(false);
@@ -7100,17 +6849,18 @@ const VoiceFollow = () => {
       vfRunBegin('adopted');
       // The hidden run's Waheguru slide was never on the real screen: a slide there now is the
       // sevadaar's, never Autopilot's to take down.
-      if (ngRef.current.ours && SHADOW_BUILD) shadowBus.system({ slide: null });
-      ngSetHold(null);
-      setNgHoldView(null);
+      if (ngRef.current.ours && SHADOW_BUILD) shadowBus.karan({ slide: null });
       ngRef.current = { ...ngFresh(), lastFit: Date.now() };
       isMiscSlideRef.current = isMiscSlide;
+      shadowBus.setDriver(abEngine); // before the run turns visible: v6 driving keeps it off screen
       visibleRef.current = true;
+      holdRef.current.start();
       if (recognizerRef.current) vfRunReady(); // the hidden run is already listening
       if (following) vfRunLock(currentShabadIdRef.current, 'adopt');
-      window.dispatchEvent(new CustomEvent('vf-shadow-start'));
-      shadowBus.setVisible(true);
-      if (following) projectCurrent();
+      recordingAsk.set('autopilot', true);
+      // (Karan already following in the hidden run shows its line; else the screen starts afresh.)
+      if (following && abEngine === 'karan') projectCurrent();
+      else holdHostRef.current.startSlide();
       setVisTick((n) => n + 1);
       return;
     }
@@ -7126,25 +6876,32 @@ const VoiceFollow = () => {
     setBoard([]);
     resetShelf();
     vfRunBegin('cold');
+    shadowBus.setDriver(abEngine);
     visibleRef.current = true;
-    // A shadow session starts now if none is running, so this whole run is recorded.
-    window.dispatchEvent(new CustomEvent('vf-shadow-start'));
-    shadowBus.setVisible(true);
-    await startAutopilot();
+    // Start records (shadow/recording.js): the whole run, until Stop.
+    recordingAsk.set('autopilot', true);
+    const started = startAutopilot(); // (its cleanup, which takes our slides down, runs first)
+    holdHostRef.current.startSlide();
+    await started;
   };
   const release = () => {
     vfPressesRef.current += 1;
     vfRunEnd('user');
     stop();
     visibleRef.current = false;
+    shadowBus.setDriver(null);
+    recordingAsk.set('autopilot', false); // Stop: the session ends and uploads (unless Record is on)
     isMiscSlideRef.current = false; // the hidden run's own slides start from none
     shadowStateRef.current.up = null; // so the hidden run's vf_up is logged again
-    shadowBus.setVisible(false);
     // One tap of feedback, offered briefly after Stop.
     setAskRating(true);
     clearTimeout(ratingTimerRef.current);
     ratingTimerRef.current = setTimeout(() => setAskRating(false), RATING_ASK_MS);
   };
+  // Stop on the recording chip ends the Autopilot run (release() ends its recording too).
+  useEffect(() => {
+    if (SHADOW_BUILD && !askedRec.autopilot && visibleRef.current) release();
+  }, [askedRec.autopilot]);
   const rate = (value) => {
     shadowBus.note({ type: 'rating', value });
     // Anonymous thumbs up/down for everyone (the session note above only reaches testers who share recordings).
@@ -7164,7 +6921,8 @@ const VoiceFollow = () => {
     onMainClick = () => {
       vfPressesRef.current += 1;
       vfRunBegin('cold');
-      startAutopilot();
+      startAutopilot(); // (its cleanup, which takes our slides down, runs first)
+      holdHostRef.current.startSlide();
     };
   else if (autoDetect) onMainClick = startDetect;
 
@@ -7184,6 +6942,8 @@ const VoiceFollow = () => {
         reply(200, { enabled: isOn, available, state });
       } else if (enabled && !available) {
         reply(409, { error: 'Voice Autopilot is unavailable in the current settings' });
+      } else if (enabled && SHADOW_BUILD && recordingAsk.state().search) {
+        reply(409, { error: 'The Search tab is recording; stop that recording first' });
       } else if (enabled) {
         takeOver().catch((error) => {
           stop();
@@ -7204,7 +6964,7 @@ const VoiceFollow = () => {
   const profLines = (curProfileRef.current && curProfileRef.current.displayLines) || null;
   const posIsCurrent =
     pos && currentView && pos.shabadId === currentView.id && typeof pos.lineIndex === 'number';
-  const liveLine =
+  let liveLine =
     (posIsCurrent && profLines && profLines[pos.lineIndex]) ||
     (currentView && currentView.line) ||
     null;
@@ -7225,7 +6985,7 @@ const VoiceFollow = () => {
   const verseIdAt = (i) => (profVerses && i >= 0 && profVerses[i] ? profVerses[i].verseId : null);
   let liveIdx = posIsCurrent ? pos.lineIndex : -1;
   if (liveIdx < 0 && liveLine && profLines) liveIdx = profLines.findIndex((l) => l === liveLine);
-  const liveVerseId = verseIdAt(liveIdx);
+  let liveVerseId = verseIdAt(liveIdx);
   if (showNext && currentView && profLines) {
     let at = posIsCurrent ? pos.lineIndex : -1;
     if (at < 0 && liveLine) at = profLines.findIndex((l) => l === liveLine);
@@ -7276,7 +7036,9 @@ const VoiceFollow = () => {
       {i18n.t(`VOICE_FOLLOW.VOL_${volState.toUpperCase()}`)}
     </span>
   );
-  const stopButton = (
+  // Tester builds stop from the recording chip in the tab bar (SearchRecord.jsx), the one Stop
+  // however the recording started.
+  const stopButton = !SHADOW_BUILD && (
     <button
       type="button"
       className="vf2-stop"
@@ -7293,19 +7055,22 @@ const VoiceFollow = () => {
   // The hold takes the place of the pangti: what is going on, what the screen shows, Stop; the
   // possible Shabads fold away under "Choose a Shabad yourself" (the sevadaar keeps control).
   let shabadsTitleKey = currentView ? 'VOICE_FOLLOW.POSSIBLE_NEW' : 'VOICE_FOLLOW.POSSIBLE';
-  if (ngHoldView) shabadsTitleKey = 'VOICE_FOLLOW.HOLD_CHOOSE';
-  const holdCard = ngHoldView && (
-    <section className={`vf2-now vf2-hold is-${ngHoldView}`} role="status" aria-live="polite">
+  // The hold card: Karan's own hold, or, while v6 drives, the same hold applied to v6 (only the
+  // Ardas shows a card, as for Karan).
+  const holdKind = appHoldKind === 'ardas' ? 'ardas' : null;
+  if (holdKind) shabadsTitleKey = 'VOICE_FOLLOW.HOLD_CHOOSE';
+  const holdCard = holdKind && (
+    <section className={`vf2-now vf2-hold is-${holdKind}`} role="status" aria-live="polite">
       <div className="vf2-label">
         <span className="vf2-dot is-on" />
         <span className="vf2-label-text">{i18n.t('VOICE_FOLLOW.HOLD_ON')}</span>
       </div>
       <div className="vf2-hold-title">
         <i
-          className={`vf2-hold-icon ${HOLD_ICON[ngHoldView] || HOLD_ICON.ardas}`}
+          className={`vf2-hold-icon ${HOLD_ICON[holdKind] || HOLD_ICON.ardas}`}
           aria-hidden="true"
         />
-        {i18n.t(`VOICE_FOLLOW.HOLD_${ngHoldView.toUpperCase()}`)}
+        {i18n.t(`VOICE_FOLLOW.HOLD_${holdKind.toUpperCase()}`)}
       </div>
       <div className="vf2-next-row">
         <div className="vf2-next-line">
@@ -7328,10 +7093,10 @@ const VoiceFollow = () => {
       )
     : [];
   // Lead for display = the candidate furthest along in confirmation (ties by score).
-  const liveLead = liveItems.reduce((best, c) => (!best || c.wins > best.wins ? c : best), null);
+  let liveLead = liveItems.reduce((best, c) => (!best || c.wins > best.wins ? c : best), null);
   const changeLabel = 'Changing to';
   // Live board: the current Shabad's calibrated % and the others in contention.
-  const boardCur = currentView ? board.find((b) => b.role === 'current') : null;
+  let boardCur = currentView ? board.find((b) => b.role === 'current') : null;
   let cardStyle = 'rail';
   try {
     cardStyle = window.localStorage.getItem('vf-card-style') || 'rail';
@@ -7354,7 +7119,7 @@ const VoiceFollow = () => {
     ((liveLine && sameCompared(line, liveLine)) || (curFirst && sameCompared(line, curFirst)));
   // The listed cards come from the shelf (publishBoard): held, ordered by confidence and
   // fading there. They are not tied to the hearing strip: a pause does not empty the list.
-  const boardOthers = shelf
+  let boardOthers = shelf
     .filter((b) => !(currentView && b.shabadId === currentView.id))
     .filter((b) => !(liveLead && b.shabadId === liveLead.shabadId))
     .map((b) => ({ ...b, line: nameLine(b) }))
@@ -7363,7 +7128,7 @@ const VoiceFollow = () => {
     // exactly how the next Shabad first shows itself (copies under another id are already
     // kept out by the judge).
     .slice(0, 6);
-  const leadLine = liveLead ? nameLine(liveLead) : '';
+  let leadLine = liveLead ? nameLine(liveLead) : '';
   // The change card's percentage: the live board's, else the shelf's held one.
   let leadPct = 0;
   if (liveLead) {
@@ -7372,14 +7137,48 @@ const VoiceFollow = () => {
   }
   // A change in progress is the one thing to look at. The same Gurbani under another id is
   // not a change.
-  const changing = !!(liveLead && leadLine && !sameAsCurrent(leadLine));
+  let changing = !!(liveLead && leadLine && !sameAsCurrent(leadLine));
+
+  // Blind A/B: while v6 drives, the same panel shows v6's view: the line it is on and the next,
+  // the Shabad's percentage, a rival about to take over ("Changing to"), the other Shabads it
+  // hears with theirs, and its heard words, marked in the candidate lines.
+  let following = !!currentView;
+  let panelKeys = heardKeys;
+  if (v6View) {
+    const { card } = v6View;
+    following = !!card;
+    if (card && card.slide)
+      liveLine = typeof card.slide === 'string' ? card.slide : slideStrings.waheguru;
+    else liveLine = v6View.line;
+    liveVerseId = card && !card.slide ? card.verseId : null;
+    nextLine = showNext && v6View.next ? v6View.next.text : null;
+    nextVerseId = showNext && v6View.next ? v6View.next.verseId : null;
+    atEnd = showNext && !!v6View.atEnd;
+    const { change } = v6View;
+    liveLead = change ? { ...change, wins: change.confirming ? 2 : 0 } : null;
+    leadLine = change ? change.line : '';
+    leadPct = change ? change.pct : 0;
+    changing = !!change;
+    boardCur = following && v6View.pct != null ? { pct: v6View.pct } : null;
+    boardOthers = v6View.cands;
+    if (!holdKind)
+      shabadsTitleKey = following ? 'VOICE_FOLLOW.POSSIBLE_NEW' : 'VOICE_FOLLOW.POSSIBLE';
+    panelKeys = (v6View.heard || '')
+      .split(/\s+/)
+      .map(wordKey)
+      .filter((k) => k.length >= 2);
+  }
 
   const heardStrip = (() => {
     // A rolling window: only the last few settled words, newest kept in view.
     const [settled, tentative] = heard ? heard.split('\u0001') : ['', ''];
     // One run of text beside the waveform: the newest words at full strength, the oldest
-    // faded (see .vf-ap-heard in _voice-follow.scss).
-    const words = [...settled.split(/\s+/).filter(Boolean).slice(-HEARD_SHOW_WORDS), tentative]
+    // faded (see .vf-ap-heard in _voice-follow.scss). While v6 drives, its words.
+    const words = (
+      v6View
+        ? (v6View.heard || '').split(/\s+/).slice(-HEARD_SHOW_WORDS)
+        : [...settled.split(/\s+/).filter(Boolean).slice(-HEARD_SHOW_WORDS), tentative]
+    )
       .filter(Boolean)
       .join(' ');
     return words ? (
@@ -7425,6 +7224,7 @@ const VoiceFollow = () => {
       {!active && !micDenied && (
         <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" onPhone={togglePhone} />
       )}
+      {SHADOW_BUILD && abStrip}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">
@@ -7461,6 +7261,7 @@ const VoiceFollow = () => {
                 type="button"
                 className="vf-ap-mic"
                 onClick={onMainClick}
+                disabled={searchRecording}
                 title={startTitle}
                 aria-label={startTitle}
               >
@@ -7468,7 +7269,11 @@ const VoiceFollow = () => {
               </button>
               <div className="vf-ap-start-text">
                 <div className="vf-ap-start-title">{startTitle}</div>
-                <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
+                <div className="vf-ap-start-desc">
+                  {searchRecording
+                    ? 'The Search tab is recording. Stop that recording to start Voice Autopilot.'
+                    : i18n.t('VOICE_FOLLOW.START_DESC')}
+                </div>
               </div>
             </>
           )}
@@ -7514,15 +7319,15 @@ const VoiceFollow = () => {
           <>
             <section
               key={beat}
-              hidden={!!ngHoldView}
-              className={`vf2-now${currentView ? ' is-following' : ' is-searching'}${
+              hidden={!!holdKind}
+              className={`vf2-now${following ? ' is-following' : ' is-searching'}${
                 boardCur ? ` lvl-${pctLevel(boardCur.pct)}` : ''
               }${beat ? ' is-beat' : ''}`}
               style={boardCur ? pctVars(boardCur.pct) : undefined}
             >
               <div className="vf2-label" aria-live="polite">
-                <span className={`vf2-dot ${currentView ? 'is-on' : 'is-seeking'}`} />
-                <span className="vf2-label-text">{currentView ? currentLabel : 'Finding'}</span>
+                <span className={`vf2-dot ${following ? 'is-on' : 'is-seeking'}`} />
+                <span className="vf2-label-text">{following ? currentLabel : 'Finding'}</span>
                 {boardCur && <LivePct value={boardCur.pct} />}
               </div>
               <div
@@ -7554,7 +7359,7 @@ const VoiceFollow = () => {
                   <div className="vf2-next-line is-end">
                     <span className="vf2-next-mark" aria-hidden="true" />
                     {i18n.t(
-                      curBaniShabadsRef.current
+                      curBaniShabadsRef.current && !v6View
                         ? 'VOICE_FOLLOW.END_OF_BANI'
                         : 'VOICE_FOLLOW.END_OF_SHABAD',
                     )}
@@ -7566,7 +7371,7 @@ const VoiceFollow = () => {
               {boardCur && <LiveBar value={boardCur.pct} />}
             </section>
 
-            {changing && !ngHoldView && (
+            {changing && !holdKind && (
               <section
                 className={`vf2-change${
                   liveLead.wins >= 2 ? ' is-confirming' : ''
@@ -7576,9 +7381,11 @@ const VoiceFollow = () => {
                 tabIndex={0}
                 title="Tap to change to this Shabad now"
                 style={pctVars(leadPct)}
-                onClick={() => pickCandidate(liveLead)}
+                onClick={() => (v6View ? pickV6(liveLead) : pickCandidate(liveLead))}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') pickCandidate(liveLead);
+                  if (e.key !== 'Enter' && e.key !== ' ') return;
+                  if (v6View) pickV6(liveLead);
+                  else pickCandidate(liveLead);
                 }}
               >
                 <div className="vf2-label">
@@ -7587,7 +7394,7 @@ const VoiceFollow = () => {
                   <LivePct value={leadPct} />
                 </div>
                 <div className="vf2-cand-line">
-                  <MarkedLine line={leadLine} keys={heardKeys} />
+                  <MarkedLine line={leadLine} keys={panelKeys} />
                   <LineExtras text={leadLine} verseId={liveLead && liveLead.verseId} />
                 </div>
                 <LiveBar value={leadPct} />
@@ -7595,12 +7402,12 @@ const VoiceFollow = () => {
             )}
 
             <section
-              className={`vf2-shabads${ngHoldView ? ` is-folded${holdListOpen ? ' is-open' : ''}` : ''}`}
+              className={`vf2-shabads${holdKind ? ` is-folded${holdListOpen ? ' is-open' : ''}` : ''}`}
               aria-live="polite"
             >
               <div
                 className="vf2-shabads-head"
-                {...(ngHoldView
+                {...(holdKind
                   ? {
                       role: 'button',
                       tabIndex: 0,
@@ -7612,7 +7419,7 @@ const VoiceFollow = () => {
                     }
                   : {})}
               >
-                {ngHoldView && (
+                {holdKind && (
                   <i className="fa-solid fa-chevron-right vf2-fold-mark" aria-hidden="true" />
                 )}
                 <span className="vf2-shabads-title">{i18n.t(shabadsTitleKey)}</span>
@@ -7622,13 +7429,13 @@ const VoiceFollow = () => {
               </div>
               {boardOthers.length === 0 && (
                 <div className="vf2-empty">
-                  {i18n.t(currentView ? 'VOICE_FOLLOW.NONE_NOW' : 'VOICE_FOLLOW.LISTENING_HINT')}
+                  {i18n.t(following ? 'VOICE_FOLLOW.NONE_NOW' : 'VOICE_FOLLOW.LISTENING_HINT')}
                 </div>
               )}
               {boardOthers.map((c, i) => (
                 <div className={`vf2-shabad-row${c.fading ? ' is-fading' : ''}`} key={c.shabadId}>
                   <span className="vf2-cand-line">
-                    <MarkedLine line={c.line} keys={heardKeys} />
+                    <MarkedLine line={c.line} keys={panelKeys} />
                     <LineExtras text={c.line} verseId={c.verseId} />
                   </span>
                   <LiveBar value={c.pct} />
@@ -7636,12 +7443,10 @@ const VoiceFollow = () => {
                   <button
                     type="button"
                     className={`vf2-switch${i === 0 ? ' is-primary' : ''}`}
-                    onClick={() => pickCandidate({ ...c, pos: i })}
-                    title={i18n.t(
-                      currentView ? 'VOICE_FOLLOW.SWITCH_TIP' : 'VOICE_FOLLOW.OPEN_TIP',
-                    )}
+                    onClick={() => (v6View ? pickV6(c) : pickCandidate({ ...c, pos: i }))}
+                    title={i18n.t(following ? 'VOICE_FOLLOW.SWITCH_TIP' : 'VOICE_FOLLOW.OPEN_TIP')}
                   >
-                    {i18n.t(currentView ? 'VOICE_FOLLOW.SWITCH' : 'VOICE_FOLLOW.OPEN')}
+                    {i18n.t(following ? 'VOICE_FOLLOW.SWITCH' : 'VOICE_FOLLOW.OPEN')}
                   </button>
                 </div>
               ))}

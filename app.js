@@ -1,4 +1,8 @@
 const electron = require('electron');
+
+// An installed app runs React's production build: React picks it only when NODE_ENV is
+// 'production', and the windows inherit this process's environment.
+if (electron.app.isPackaged) process.env.NODE_ENV = 'production';
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
 const express = require('express');
@@ -43,6 +47,7 @@ const { UPLOAD_SAS: injectedUploadSas } = require('./www/js/addons/voice-follow/
 const {
   registerRetrievalService,
 } = require('./www/js/addons/voice-follow/engine/retrieval/main-service');
+const { registerV6Service } = require('./www/js/addons/voice-follow/v6/main-service');
 const {
   savedSettingsCamelCase,
 } = require('./www/js/common/store/user-settings/get-saved-user-settings');
@@ -89,6 +94,9 @@ const store = new Store({
 });
 
 const appVersion = app.getVersion();
+// A pull-request test build (packaging/pr-build.js, version like 9.3.3-pr2390.g61c9b20) never
+// updates: the official release would replace it.
+const isPrBuild = /-pr\d+\./.test(appVersion);
 
 const overlayCast = true;
 
@@ -105,8 +113,15 @@ const voiceFollowRetrieval = registerRetrievalService({
   isAllowed: (sender) =>
     !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents,
 });
+// The v6 Voice Autopilot engine (A/B testing), in its own utility process.
+const voiceFollowV6 = registerV6Service({
+  ipcMain,
+  userData: app.getPath('userData'),
+  window: () => mainWindow,
+});
 app.once('will-quit', () => {
   voiceFollowRetrieval.dispose().catch(() => {});
+  voiceFollowV6.dispose();
 });
 // Tester build: hold the quit up to 20 s to upload the session that just ended.
 // Anything going wrong here must never stop the app from quitting.
@@ -114,19 +129,6 @@ let shadowFlushed = false;
 app.on('will-quit', (e) => {
   if (shadowFlushed) return;
   shadowFlushed = true;
-  // Voice Autopilot recording turned off in Settings: no audio is uploaded, not even at quit;
-  // only the usage log (no audio, no heard words), and nothing at all with "Collect statistics"
-  // off or STTM Data recording on. (Read fresh: the sevadaar may have switched it during this run.)
-  let audio = true;
-  try {
-    const st = savedSettingsCamelCase();
-    if (st.shadowRecording === false) {
-      if (st.statistics === false || st.dataRecording === true) return;
-      audio = false;
-    }
-  } catch (_) {
-    /* unreadable settings: fall through to the usual flush */
-  }
   e.preventDefault();
   // The windows are gone while the session uploads: let a relaunch start normally (not find us).
   app.releaseSingleInstanceLock();
@@ -139,7 +141,7 @@ app.on('will-quit', (e) => {
     const quitAgain = () => setTimeout(() => app.quit(), 50);
     const hardExit = setTimeout(() => app.exit(0), 30000);
     shadowUploader
-      .flush(path.join(app.getPath('userData'), 'voice-follow', 'shadow'), 20000, { audio })
+      .flush(path.join(app.getPath('userData'), 'voice-follow', 'shadow'), 20000)
       .catch(() => {})
       .finally(() => {
         clearTimeout(hardExit);
@@ -578,7 +580,7 @@ autoUpdater.on('error', () => {
 });
 
 function checkForUpdates(manual = false) {
-  if (process.env.NODE_ENV !== 'development') {
+  if (process.env.NODE_ENV !== 'development' && !isPrBuild) {
     if (manual) {
       manualUpdate = true;
     }
@@ -1788,7 +1790,7 @@ ipcMain.on('checkForUpdates', checkForUpdates);
 // "Update now" in the Voice Autopilot gear. Builds that never update (development, app stores,
 // an unsupported Windows) answer "unavailable".
 const canUpdateNow = () =>
-  process.env.NODE_ENV !== 'development' && !appstore && !isUnsupportedWindow;
+  process.env.NODE_ENV !== 'development' && !appstore && !isUnsupportedWindow && !isPrBuild;
 ipcMain.handle('update-now:info', () => ({ version: appVersion, available: canUpdateNow() }));
 ipcMain.on('update-now:start', () => {
   if (!canUpdateNow()) {

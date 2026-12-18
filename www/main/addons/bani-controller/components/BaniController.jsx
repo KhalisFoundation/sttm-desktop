@@ -26,6 +26,7 @@ import updateMultipane from '../../../navigator/search/utils/update-multipane';
 import { i18n } from '../../../common/i18n';
 
 const remote = require('@electron/remote');
+const { markSevadaar } = require('../../voice-follow/shadow/source');
 
 const analytics = remote.getGlobal('analytics');
 const { tryConnection, onEnd } = shareSync;
@@ -176,6 +177,8 @@ const BaniController = ({ onScreenClose, className }) => {
     if (isListeners && adminPin) {
       if (window.socket !== undefined) {
         window.socket.on('data', (data) => {
+          // a phone or tablet controller: the sevadaar's change of the screen
+          markSevadaar();
           setSocketData(data);
         });
       }
@@ -184,6 +187,7 @@ const BaniController = ({ onScreenClose, className }) => {
 
   useEffect(() => {
     ipcRenderer.on('bani-controller-data', (event, data) => {
+      markSevadaar();
       setSocketData({
         host: 'local-ipc',
         type: data.type,

@@ -67,7 +67,7 @@ const collectionOf = (name) =>
     .split(/\s+/)
     .join('_');
 
-const readme = ({ timestamp, collection, duration, datasetType }) => `---
+const readme = ({ timestamp, collection, duration, datasetType, app }) => `---
 license: cc-by-4.0
 tags:
   - audio
@@ -77,6 +77,7 @@ duration: ${duration.toFixed(2)}
 video_title: "STTM Desktop Recording ${timestamp}"
 text_source: verse_dataset
 dataset_type: ${datasetType}
+app_version: "${app}"
 approved_count: 0
 total_segments: 0
 auto_approved_count: 0
@@ -94,6 +95,7 @@ Audio captured from STTM Desktop (Voice-Follow experimental build).
 | **Sample Rate** | ${RATE} Hz |
 | **Channels** | Mono |
 | **Collection** | ${collection} |
+| **STTM Desktop** | ${app} |
 
 ## Files
 
@@ -212,21 +214,25 @@ async function uploadLfs(token, repo, file, oid, size) {
   const header = up.header || {};
   if (header.chunk_size) {
     const chunk = Number(header.chunk_size);
+    // The part links are keyed by part number, zero-padded by the Hub ("00001"): the key as given
+    // reads the link, its number gives the position in the file. (As STTM Data, PR #2380.)
     const parts = Object.keys(header)
       .filter((k) => /^\d+$/.test(k))
-      .map(Number)
-      .sort((a, b) => a - b);
+      .map((key) => ({ key, n: Number(key) }))
+      .sort((a, b) => a.n - b.n);
     const fd = fs.openSync(file, 'r');
     const etags = [];
     try {
       // eslint-disable-next-line no-restricted-syntax
-      for (const n of parts) {
+      for (const { key, n } of parts) {
         const buf = Buffer.alloc(Math.min(chunk, size - (n - 1) * chunk));
         fs.readSync(fd, buf, 0, buf.length, (n - 1) * chunk);
         // eslint-disable-next-line no-await-in-loop
-        const r = await fetch(header[String(n)], { method: 'PUT', body: buf });
+        const r = await fetch(header[key], { method: 'PUT', body: buf });
         if (!r.ok) throw new Error(`lfs part ${n} -> ${r.status}`);
-        etags.push({ partNumber: n, etag: r.headers.get('etag') });
+        const etag = r.headers.get('etag');
+        if (!etag) throw new Error(`lfs part ${n}: no etag in the reply`);
+        etags.push({ partNumber: n, etag });
       }
     } finally {
       fs.closeSync(fd);
@@ -310,7 +316,7 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
   fs.writeFileSync(path.join(out, `${timestamp}.csv`), verseCsv(dir));
   fs.writeFileSync(
     path.join(out, 'README.md'),
-    readme({ timestamp, collection, duration, datasetType }),
+    readme({ timestamp, collection, duration, datasetType, app: session.app }),
   );
   // The Hugging Face copy of session.json carries no personal names: the sevadaar's name, the
   // computer's name and its login are removed (as in the Oct 27 backfill); the Gurdwara stays.
@@ -342,7 +348,8 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
       'session.json',
       'score.json',
       'human.jsonl',
-      'system.jsonl',
+      'karan.jsonl',
+      'v6.jsonl',
       'events.jsonl',
       'activity.jsonl',
     ]
@@ -419,4 +426,4 @@ function stop() {
   timer = null;
 }
 
-module.exports = { start, stop, drain, pushSession, verseCsv, collectionOf, ready };
+module.exports = { start, stop, drain, pushSession, uploadLfs, verseCsv, collectionOf, ready };
