@@ -282,6 +282,155 @@ describe('upload queue', () => {
     assert.equal(fs.existsSync(b), false);
   });
 
+  it('every main copy goes before any second copy', async () => {
+    const dirs = ['a', 'b', 'c'].map((id) => makeRecording(root, id));
+    const q = make();
+    q.setRoot(root);
+    await q.pushPending();
+    assert.deepEqual(sent, ['azure:a', 'azure:b', 'azure:c', 'hf:a', 'hf:b', 'hf:c']);
+    dirs.forEach((d) => assert.equal(fs.existsSync(d), false));
+    assert.equal(q.status().sending, 0);
+    assert.equal(q.status().secondSending, 0);
+  });
+
+  it('a part that closes while second copies are going gets its main copy next', async () => {
+    const a = makeRecording(root, 'a');
+    const b = makeRecording(root, 'b');
+    const order = [];
+    let c = null;
+    let q = null;
+    let later = null;
+    q = createQueue({
+      azure: {
+        configured: () => true,
+        pushRecording: async (dir) => {
+          order.push(`azure:${path.basename(dir)}`);
+          return 'x';
+        },
+      },
+      hf: {
+        configured: () => true,
+        pushRecording: async (dir) => {
+          order.push(`hf:${path.basename(dir)}`);
+          // a new part closes while the first second copy is on its way
+          if (path.basename(dir) === 'a') {
+            c = makeRecording(root, 'c');
+            later = q.push(c);
+          }
+          fs.writeFileSync(path.join(dir, 'hf-pushed.json'), '{}');
+          return 'y';
+        },
+      },
+      config: { UPLOAD_URL: 'u', UPLOAD_SAS: 's', HF_TOKEN: 'hf_x' },
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    await q.pushPending();
+    assert.equal(await later, true);
+    assert.deepEqual(order, ['azure:a', 'azure:b', 'hf:a', 'azure:c', 'hf:b', 'hf:c']);
+    [a, b, c].forEach((d) => assert.equal(fs.existsSync(d), false));
+  });
+
+  it('while only second copies are going, the status says the recordings are online', async () => {
+    const a = makeRecording(root, 'a');
+    let release = null;
+    const seen = [];
+    const q = createQueue({
+      azure: { configured: () => true, pushRecording: async () => 'x' },
+      hf: {
+        configured: () => true,
+        pushRecording: (dir) =>
+          new Promise((resolve) => {
+            release = () => {
+              fs.writeFileSync(path.join(dir, 'hf-pushed.json'), '{}');
+              resolve('y');
+            };
+          }),
+      },
+      config: { UPLOAD_URL: 'u', UPLOAD_SAS: 's', HF_TOKEN: 'hf_x' },
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    q.subscribe((st) => seen.push(`${st.sending}/${st.secondSending}`));
+    const done = q.push(a);
+    while (!release) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+    }
+    const st = q.status();
+    assert.equal(st.sending, 0);
+    assert.equal(st.secondSending, 1);
+    assert.equal(st.waiting, 0);
+    assert.equal(st.secondWaiting, 1);
+    const line = uploadLine(st, { now: st.lastOkAt + 1000 });
+    assert.equal(line.text, 'Uploaded just now');
+    assert.match(line.title, /backup copy is still being sent/);
+    assert.equal(fs.existsSync(a), true); // kept until the second copy is settled
+    release();
+    assert.equal(await done, true);
+    assert.equal(fs.existsSync(a), false);
+    assert.ok(seen.includes('1/0')); // it did say "uploading" while the main copy went
+  });
+
+  it('a build with only the second store shows its upload as the main one', async () => {
+    const a = makeRecording(root, 'a');
+    let release = null;
+    const q = createQueue({
+      azure: { configured: () => false },
+      hf: {
+        configured: () => true,
+        pushRecording: (dir) =>
+          new Promise((resolve) => {
+            release = () => {
+              fs.writeFileSync(path.join(dir, 'hf-pushed.json'), '{}');
+              resolve('y');
+            };
+          }),
+      },
+      config: { HF_TOKEN: 'hf_x' },
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    const done = q.push(a);
+    while (!release) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+    }
+    assert.equal(q.status().sending, 1);
+    assert.equal(uploadLine(q.status(), {}).text, 'Uploading…');
+    release();
+    assert.equal(await done, true);
+    assert.equal(uploadLine(q.status(), {}).text, 'Uploaded just now');
+  });
+
+  it('offline: what is waiting its turn is left for later without being tried', async () => {
+    ['a', 'b', 'c'].forEach((id) => makeRecording(root, id));
+    let tries = 0;
+    const q = createQueue({
+      azure: {
+        configured: () => true,
+        pushRecording: async () => {
+          tries += 1;
+          throw new TypeError('Failed to fetch');
+        },
+      },
+      hf: { configured: () => false },
+      config: { UPLOAD_URL: 'u', UPLOAD_SAS: 's' },
+      online: () => false,
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    await q.pushPending();
+    assert.equal(tries, 1);
+    assert.equal(q.status().waiting, 3);
+    assert.equal(q.status().sending, 0);
+    assert.equal(uploadLine(q.status(), {}).text, '3 waiting to upload');
+  });
+
   it('never touches the recording being made', async () => {
     const live = makeRecording(root, 'live');
     const q = createQueue({
