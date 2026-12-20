@@ -4,7 +4,7 @@ import PropTypes from 'prop-types';
 import { ipcRenderer } from 'electron';
 import { useStoreState, useStoreActions } from 'easy-peasy';
 
-import { useKeys, useRecordingState } from '../common/hooks';
+import { useKeys, useRecordingState, useUploadStatus } from '../common/hooks';
 import { MIC_WARN, micKind, useInputLevel, LevelMeter } from '../common/mic-check';
 
 const HEARD_TEXT = { true: 'Hearing it', null: 'Listening', false: 'No sound' };
@@ -24,6 +24,8 @@ const KINDS = [
   ['paath', 'Paath', 'fa-book', 'One person reciting: Japji Sahib Ji, Sukhmani Sahib Ji'],
   ['sangat_paath', 'Sangat Paath', 'fa-users', 'Sangat recites together'],
 ];
+const { uploadLine } = require('../data-recording/upload-queue');
+
 const DEVICE_KEY = 'sttm-data-mic-device'; // the input chosen on this PC (useAudioRecorder reads it)
 
 const savedDevice = () => {
@@ -81,6 +83,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   }, [dataRecording]);
   const enabled = true;
   const isRecording = useRecordingState();
+  const uploads = useUploadStatus();
   const [prefs, setPrefs] = useState(null);
   const [kind, setKind] = useState(null);
   const [kindChoice, setKindChoice] = useState(null);
@@ -196,6 +199,14 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     return () => clearInterval(t);
   }, [isRecording]);
 
+  // Not recording: the upload note ("Uploaded 3 min ago") still has to move on.
+  useEffect(() => {
+    if (isRecording || !uploads.lastOkAt) return undefined;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, [isRecording, uploads.lastOkAt]);
+
   // Each recording: ask whether this diwan is online anywhere, then start.
   const askThenStart = (nextMode = 'once') => {
     setMode(nextMode);
@@ -297,6 +308,32 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
 
   if (!enabled || !prefs) return null;
   const kindLabel = kindName(kind);
+  // Whether the recording is online yet, always in view: nobody should have to guess, or find
+  // out the next day, that a recording never left the laptop. Clicking it opens the folder where
+  // recordings wait on this computer.
+  const line = uploadLine(uploads, {
+    recording: isRecording,
+    now,
+    partMinutes: prefs.partMinutes || 10,
+    since: startedAt || 0,
+  });
+  const uploadNote = line && (
+    <button
+      type="button"
+      className={`upload-note ${line.tone}`}
+      title={line.title}
+      onClick={() => ipcRenderer.invoke('open-recordings-folder')}
+    >
+      <i
+        className={`fa ${
+          { ok: 'fa-check-circle', wait: 'fa-exclamation-triangle', plain: 'fa-cloud-upload' }[
+            line.tone
+          ]
+        }`}
+      />{' '}
+      {line.text}
+    </button>
+  );
 
   const bar = (
     <div
@@ -319,6 +356,7 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
           <i className="fa fa-refresh" /> Auto-record on · starts with the first pangti
         </span>
       )}
+      {!isRecording && uploadNote && <span className="recording-status">{uploadNote}</span>}
       {isRecording && (
         <span className="recording-status">
           {kindLabel}
@@ -330,11 +368,10 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
           {alwaysOn && (
             <>
               {' · '}
-              <span title="Starts by itself whenever STTM opens. Uploads as it goes.">
-                Auto-record
-              </span>
+              <span title="Starts by itself whenever STTM opens.">Auto-record</span>
             </>
           )}
+          {uploadNote && <> · {uploadNote}</>}
           {' · '}
           <LevelMeter level={recLevel.level} heard={recLevel.heard} compact />
           {recLevel.heard === false && (

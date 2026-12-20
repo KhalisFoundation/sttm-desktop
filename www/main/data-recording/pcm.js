@@ -230,4 +230,24 @@ async function open(stream, { onChunk, holdSeconds = HOLD_S } = {}) {
   };
 }
 
-module.exports = { open, header, RATE };
+const round = (x, places) => Math.round(x * 10 ** places) / 10 ** places;
+
+// How complete one part's audio is: the recorder's running totals (health()), less what they were
+// when the part began (h0). The first part of a recording has nothing to take away.
+function partHealth(h, h0) {
+  if (!h0) return h;
+  const seconds = round(h.seconds - h0.seconds, 1);
+  const wallSeconds = round(h.wallSeconds - h0.wallSeconds, 1);
+  return {
+    rate: h.rate,
+    seconds,
+    wallSeconds,
+    coverage: wallSeconds > 0 ? round(seconds / wallSeconds, 3) : 1,
+    gaps: h.gaps - h0.gaps,
+    maxLagMs: h.maxLagMs,
+    lostSeconds: round(h.lostSeconds - h0.lostSeconds, 1),
+    writeErrors: h.writeErrors - h0.writeErrors,
+  };
+}
+
+module.exports = { open, header, partHealth, RATE };

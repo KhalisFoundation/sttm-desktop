@@ -147,9 +147,11 @@ let recordingVisibility = 'private';
 // Kind of input, inferred from its name in the Record card (RecordingControls.jsx micKind).
 const MIC_SOURCES = ['mixer', 'laptop', 'webcam', 'phone', 'bluetooth', 'virtual', 'other'];
 let recordingMic = null; // { source, label } of the input recorded from
-// Auto-record (set up once from the Record card): recording starts by itself whenever STTM opens
-// and is saved in parts, so each part uploads while the diwan goes on and nobody has to press
-// Stop. Every part is a recording folder of its own; series + part tie them together.
+// Every recording is saved in parts, so each part uploads while the diwan goes on: a laptop that
+// sleeps, loses power or is never stopped has lost at most the part being recorded. Every part is
+// a recording folder of its own; series + part tie them together.
+// Auto-record (set up once from the Record card): recording also starts by itself whenever STTM
+// opens, and nobody has to press Stop.
 const RECORDING_PART_MS = Number(process.env.STTM_DATA_PART_MS) || 10 * 60 * 1000;
 let recordingAlways = false;
 let recordingSeries = null; // id of the first part
@@ -163,6 +165,23 @@ let autoArmed = null; // { kind, visibility, mic, micLabel } while Auto-record i
 let lastVerseAt = 0; // when the last pangti went up
 let recordingIdleTimer = null;
 let recordingEnd = null; // how the recording ended; only on its last part
+// While a recording is being made the computer is kept from going to sleep by itself (the screen
+// may still switch off). A laptop left on a table through a long diwan used to fall asleep and
+// the rest was never recorded. Closing the lid or pressing the power button still sleeps it.
+let keepAwakeId = null;
+function keepAwake(on) {
+  const { powerSaveBlocker } = electron;
+  try {
+    if (on && keepAwakeId === null) {
+      keepAwakeId = powerSaveBlocker.start('prevent-app-suspension');
+    } else if (!on && keepAwakeId !== null) {
+      powerSaveBlocker.stop(keepAwakeId);
+      keepAwakeId = null;
+    }
+  } catch (_) {
+    keepAwakeId = null; // not available here: recording still works
+  }
+}
 
 const uploadKeyOk = () => Boolean(injectedUploadSas && !injectedUploadSas.startsWith('__'));
 
@@ -174,6 +193,7 @@ function recordingPrefs() {
     consentGiven: Boolean(consent && consent.version === RECORDING_CONSENT_VERSION),
     consentVersion: RECORDING_CONSENT_VERSION,
     recordingsDir,
+    partMinutes: Math.round((RECORDING_PART_MS / 60000) * 10) / 10, // a part uploads this often
     // { kind, visibility, mic, micLabel } when "Always record" is on, else null
     always: savedAlways(),
     armed: Boolean(autoArmed), // Auto-record is waiting for, or recording, a diwan right now
@@ -217,16 +237,19 @@ function writeRecordingFiles() {
         kind: recordingKind,
         visibility: recordingVisibility,
         mic: recordingMic,
+        ...(recordingAlways && { always: true }),
+        // The recording this part belongs to (the id of its first part) and which part it is.
+        series: recordingSeries,
+        part: recordingPart,
         ...(recordingAlways && {
-          always: true,
-          series: recordingSeries,
-          part: recordingPart,
           // seconds from the last pangti going up to the end of this part's audio
           sinceLastPangtiS: Math.round((Date.now() - lastVerseAt) / 100) / 10,
         }),
-        // On the last part of an Auto-record recording: why it ended. 'idle' = no pangti went up
-        // for idleS seconds, so the diwan ended around the last pangti; the audio after it is
-        // the tail (the last pangti being sung, then whatever followed).
+        // On the last part of a recording: why it ended ('stop' = Stop was pressed, 'app-closed').
+        // Auto-record adds 'idle' = no pangti went up for idleS seconds, so the diwan ended around
+        // the last pangti; the audio after it is the tail (the last pangti being sung, then
+        // whatever followed). A recording with no part that has "end" was cut short (power, crash)
+        // or stopped within a second of a part closing (so short a part is not kept).
         ...(recordingEnd && { end: recordingEnd }),
         tester: { gurdwara: recordingPrefs().gurdwaraName },
         consent: store.get('recording.consent') || null,
@@ -241,10 +264,10 @@ function writeRecordingFiles() {
   );
 }
 
-// Always record: close the part being recorded and carry straight on into the next one. The
-// audio is not interrupted (the renderer switches files between two samples).
+// Close the part being recorded and carry straight on into the next one. The audio is not
+// interrupted (the renderer switches files between two samples).
 function rollRecording() {
-  if (!isRecording || !recordingAlways) return;
+  if (!isRecording) return;
   const prev = { sessionId: recordingSessionId, folderPath: recordingSessionDir };
   const last = recordingEvents[recordingEvents.length - 1];
   writeRecordingFiles();
@@ -313,8 +336,9 @@ function toggleRecording(payload = {}, { auto = false, reason = 'stop' } = {}) {
     lastVerseAt = Date.now();
     clearInterval(recordingPartTimer);
     clearInterval(recordingIdleTimer);
+    recordingPartTimer = setInterval(rollRecording, RECORDING_PART_MS);
+    keepAwake(true);
     if (recordingAlways) {
-      recordingPartTimer = setInterval(rollRecording, RECORDING_PART_MS);
       recordingIdleTimer = setInterval(
         () => {
           if (isRecording && Date.now() - lastVerseAt >= RECORDING_IDLE_MS) {
@@ -331,8 +355,10 @@ function toggleRecording(payload = {}, { auto = false, reason = 'stop' } = {}) {
     isRecording = false;
     clearInterval(recordingPartTimer);
     clearInterval(recordingIdleTimer);
+    keepAwake(false);
+    recordingEnd = { reason };
     if (recordingAlways) {
-      recordingEnd = { reason, idleS: RECORDING_IDLE_MS / 1000 };
+      recordingEnd.idleS = RECORDING_IDLE_MS / 1000;
       // Stop pressed during an Auto-record recording: it stays off until STTM is opened again.
       if (!auto) autoArmed = null;
     }
@@ -1754,7 +1780,9 @@ app.on('ready', () => {
       isRecording = false;
       clearInterval(recordingPartTimer);
       clearInterval(recordingIdleTimer);
-      if (recordingAlways) recordingEnd = { reason: 'app-closed', idleS: RECORDING_IDLE_MS / 1000 };
+      keepAwake(false);
+      recordingEnd = { reason: 'app-closed' };
+      if (recordingAlways) recordingEnd.idleS = RECORDING_IDLE_MS / 1000;
       try {
         writeRecordingFiles();
       } catch (_) {
@@ -1858,10 +1886,28 @@ ipcMain.on('recording-audio-started', (_event, { at } = {}) => {
   recordingStartTime = at;
 });
 
-ipcMain.on('recording-upload-result', (_event, { ok, seconds } = {}) => {
+// Every upload result is counted, for both copies, so a store that stops taking recordings shows
+// up in the numbers the same day (the second copy used to fail without a trace).
+ipcMain.on('recording-upload-result', (_event, result = {}) => {
+  const { copy, ok, seconds, status, reason, gaveUp } = result;
+  if (copy === 'hf') {
+    let action = 'second-copy-succeeded';
+    if (!ok) action = gaveUp ? 'second-copy-gave-up' : 'second-copy-failed';
+    trackRecording(action, {
+      value: ok ? '' : `${status || 0} ${String(reason || '').slice(0, 120)}`,
+    });
+    return;
+  }
   trackRecording(ok ? 'upload-succeeded' : 'upload-failed', {
     value: Number.isFinite(seconds) ? seconds.toFixed(1) : '',
   });
+});
+
+// Where recordings wait on this computer until they are uploaded (Settings, and the upload note
+// in the Record bar).
+ipcMain.handle('open-recordings-folder', () => {
+  fs.mkdirSync(recordingsDir, { recursive: true });
+  return electron.shell.openPath(recordingsDir);
 });
 
 ipcMain.handle('get-recording-settings', () => recordingPrefs());
