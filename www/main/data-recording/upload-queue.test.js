@@ -352,6 +352,21 @@ describe('upload queue', () => {
     assert.equal(fs.existsSync(dir), false);
   });
 
+  it('both stores refuse: the second copy is given up once, not reported every round', async () => {
+    const dir = makeRecording(root, 'a');
+    azureFail = () => httpError(403);
+    hfFail = () => httpError(403);
+    const q = make();
+    q.setRoot(root);
+    for (let i = 0; i < 4; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      assert.equal(await q.push(dir), false);
+    }
+    assert.equal(fs.existsSync(dir), true); // no copy online: never let go
+    assert.equal(reports.filter((r) => r.copy === 'hf').length, 1);
+    assert.equal(q.status().waiting, 1);
+  });
+
   it('main store does not answer: the second copy is not tried', async () => {
     const dir = makeRecording(root, 'a');
     azureFail = noConnection;
@@ -686,6 +701,12 @@ describe('uploadLine', () => {
   it('reads when a recording began from its folder name', () => {
     assert.equal(startOf('/x/2026-12-20T06-35-35-277Z'), Date.parse('2026-12-20T06:35:35.277Z'));
     assert.equal(startOf('/x/not-a-time'), null);
+  });
+  it('after a relaunch with only backup copies left, it still says so', () => {
+    const l = uploadLine({ ...base, secondWaiting: 2 }, { now });
+    assert.equal(l.text, 'Uploaded');
+    assert.match(l.title, /backup copy is still to be sent/);
+    assert.equal(uploadLine({ ...base }, { now }), null);
   });
   it('after Stop: uploading, then uploaded', () => {
     assert.equal(uploadLine({ ...base, sending: 1, waiting: 1 }, { now }).text, 'Uploading…');

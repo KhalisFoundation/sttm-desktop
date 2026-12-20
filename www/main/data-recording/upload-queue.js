@@ -158,6 +158,10 @@ function createQueue({
   // days and nobody knew).
   const pushToHuggingFace = async (dir, signal) => {
     if (!hfOn() || fs.existsSync(path.join(dir, 'hf-pushed.json'))) return true;
+    const triesFile = path.join(dir, 'hf-tries.json');
+    // Given up on earlier (the folder is only still here for its main copy): not tried, and not
+    // reported, again.
+    if (readJson(triesFile, {}).gaveUp) return true;
     const id = path.basename(dir);
     try {
       const where = await hf.pushRecording(dir, {
@@ -183,11 +187,13 @@ function createQueue({
         log.warn(`recording: Hugging Face copy of ${id}: no connection (${reason})`);
         return false;
       }
-      const triesFile = path.join(dir, 'hf-tries.json');
       const tries = (readJson(triesFile, {}).tries || 0) + 1;
-      fs.writeFileSync(triesFile, JSON.stringify({ tries, last: reason }));
-      log.warn(`recording: Hugging Face copy of ${id} failed (${tries}): ${reason}`);
       const gaveUp = e.status === 401 || e.status === 403 || tries >= HF_MAX_TRIES;
+      fs.writeFileSync(
+        triesFile,
+        JSON.stringify({ tries, last: reason, ...(gaveUp && { gaveUp }) }),
+      );
+      log.warn(`recording: Hugging Face copy of ${id} failed (${tries}): ${reason}`);
       state.secondCopy = {
         failed: ((state.secondCopy || {}).failed || 0) + 1,
         last: e.status ? `${e.status}` : (unreachable && 'not reachable') || 'error',
@@ -390,7 +396,8 @@ function uploadLine(
   // While recording, "saved online" is only said of a part of this recording.
   const mine = !recording || (status.lastOkFor || 0) >= since - 1000;
   const lastOkAt = mine ? status.lastOkAt : null;
-  const nothing = !recording && !sending && !waiting && !lastOkAt;
+  const secondLeft = status.secondSending > 0 || status.secondWaiting > 0;
+  const nothing = !recording && !sending && !waiting && !lastOkAt && !secondLeft;
   if (nothing) return null;
   if (!uploadsOn) {
     return {
@@ -399,10 +406,7 @@ function uploadLine(
       title: 'This build does not upload. Click to open the recordings folder.',
     };
   }
-  const backup =
-    status.secondSending > 0 || status.secondWaiting > 0
-      ? ' The backup copy is still to be sent.'
-      : '';
+  const backup = secondLeft ? ' The backup copy is still to be sent.' : '';
   if (sending > 0) {
     return {
       tone: 'plain',
@@ -426,6 +430,10 @@ function uploadLine(
         ? `Every ${partMinutes} minutes of the recording is uploaded while you record.${backup}`
         : `The recording is uploaded.${backup || ' Nothing is waiting on this computer.'}`,
     };
+  }
+  // Uploaded before this launch; only its backup copy is still on this computer.
+  if (!recording) {
+    return { tone: 'ok', text: 'Uploaded', title: `The recording is uploaded.${backup}` };
   }
   return {
     tone: 'plain',
