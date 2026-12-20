@@ -159,9 +159,10 @@ function createQueue({
   const pushToHuggingFace = async (dir, signal) => {
     if (!hfOn() || fs.existsSync(path.join(dir, 'hf-pushed.json'))) return true;
     const triesFile = path.join(dir, 'hf-tries.json');
-    // Given up on earlier (the folder is only still here for its main copy): not tried, and not
-    // reported, again.
-    if (readJson(triesFile, {}).gaveUp) return true;
+    // Given up on earlier, and the main store has the recording: not tried, and not reported,
+    // again. While no copy is online yet it is still tried, so the recording gets somewhere.
+    const mainOnline = azureOn() && fs.existsSync(path.join(dir, 'azure-pushed.json'));
+    if (mainOnline && readJson(triesFile, {}).gaveUp) return true;
     const id = path.basename(dir);
     try {
       const where = await hf.pushRecording(dir, {

@@ -352,7 +352,7 @@ describe('upload queue', () => {
     assert.equal(fs.existsSync(dir), false);
   });
 
-  it('both stores refuse: the second copy is given up once, not reported every round', async () => {
+  it('both stores refuse: the folder is kept and the second copy is still tried', async () => {
     const dir = makeRecording(root, 'a');
     azureFail = () => httpError(403);
     hfFail = () => httpError(403);
@@ -363,8 +363,43 @@ describe('upload queue', () => {
       assert.equal(await q.push(dir), false);
     }
     assert.equal(fs.existsSync(dir), true); // no copy online: never let go
-    assert.equal(reports.filter((r) => r.copy === 'hf').length, 1);
     assert.equal(q.status().waiting, 1);
+    // no copy is online yet, so the second copy is still tried every round
+    assert.equal(reports.filter((r) => r.copy === 'hf').length, 4);
+    // the second store recovers first: the recording gets there, and the folder still waits
+    // for the main store
+    hfFail = () => null;
+    assert.equal(await q.push(dir), false);
+    assert.deepEqual(sent, ['hf:a']);
+    assert.equal(fs.existsSync(dir), true);
+    azureFail = () => null;
+    assert.equal(await q.push(dir), true);
+    assert.equal(fs.existsSync(dir), false);
+  });
+
+  it('second copy given up while the main store has it: not tried or reported again', async () => {
+    const dir = makeRecording(root, 'a');
+    const q = make();
+    q.setRoot(root);
+    fs.writeFileSync(path.join(dir, 'azure-pushed.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'hf-tries.json'), JSON.stringify({ tries: 5, gaveUp: true }));
+    assert.equal(await q.push(dir), true);
+    assert.deepEqual(sent, []);
+    assert.equal(reports.length, 0);
+    assert.equal(fs.existsSync(dir), false);
+  });
+
+  it('a build with only the second store keeps trying after a refusal', async () => {
+    const dir = makeRecording(root, 'a');
+    azureOn = false;
+    hfFail = () => httpError(403);
+    const q = make();
+    q.setRoot(root);
+    assert.equal(await q.push(dir), false);
+    hfFail = () => null;
+    assert.equal(await q.push(dir), true);
+    assert.deepEqual(sent, ['hf:a']);
+    assert.equal(fs.existsSync(dir), false);
   });
 
   it('main store does not answer: the second copy is not tried', async () => {
