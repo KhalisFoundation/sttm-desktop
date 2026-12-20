@@ -26,7 +26,12 @@ const uploadSummary = (u) => {
   }
   if (u.lastOkAt) {
     const at = new Date(u.lastOkAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const backup = u.secondSending > 0 ? ' The backup copy is still being sent.' : '';
+    const backup =
+      u.secondWaiting > 0
+        ? ` The backup copy of ${u.secondWaiting} is still to be sent; ${
+            u.secondWaiting > 1 ? 'they stay' : 'it stays'
+          } in this folder until then.`
+        : '';
     return `Everything is uploaded. Last upload at ${at}.${backup}`;
   }
   return 'Nothing is waiting. Recordings stay in this folder only until they are uploaded.';

@@ -57,6 +57,7 @@ const networkError = (e) => !e.status && (e.name === 'TypeError' || e.name === '
 //   report(event)  told about every copy: { copy: 'azure', ok, seconds } and
 //                  { copy: 'hf', ok, status, reason, gaveUp }
 //   online()       false when the computer knows it is offline
+//   reachable()    resolves true when the main store answers right now (the internet works)
 //   busy(dir)      true for a folder still being written (being recorded into, or a part whose
 //                  files are being finished): never touched
 //   timeoutMs(dir) how long one recording's upload may take before it is stopped for now
@@ -67,6 +68,7 @@ function createQueue({
   config,
   report = () => {},
   online = () => true,
+  reachable = async () => false,
   busy = () => false,
   now = () => Date.now(),
   timeoutMs = (dir) => {
@@ -130,7 +132,8 @@ function createQueue({
     try {
       const dirs = pendingDirs();
       state.uploadsOn = anyUpload();
-      const jobs = [...sending.values()];
+      // A stopped upload that has not ended yet is no longer counted as on its way.
+      const jobs = [...sending.values()].filter((j) => !j.settled);
       state.sending = jobs.filter((j) => !mainDone(j.dir)).length;
       state.secondSending = jobs.length - state.sending;
       state.waiting = dirs.filter((d) => !mainDone(d)).length;
@@ -149,9 +152,10 @@ function createQueue({
 
   // Second copy, in the one Hugging Face dataset. True when the local copy is no longer needed
   // for it: pushed, not set up in this build, the key or the storage refused it, or the server
-  // has refused it too many times (the recording is in the main store by then). No connection
-  // is not counted as a try: it is simply tried again. Every refusal is reported, so the team
-  // sees it (it used to be invisible: the store was full for days and nobody knew).
+  // has failed too many times while the internet works (the recording is in the main store by
+  // then). With no internet it is not counted as a try: it is simply tried again. Every counted
+  // failure is reported, so the team sees it (it used to be invisible: the store was full for
+  // days and nobody knew).
   const pushToHuggingFace = async (dir, signal) => {
     if (!hfOn() || fs.existsSync(path.join(dir, 'hf-pushed.json'))) return true;
     const id = path.basename(dir);
@@ -168,7 +172,14 @@ function createQueue({
       return true;
     } catch (e) {
       const reason = String(e.message || e).slice(0, 200);
-      if (networkError(e) || !online()) {
+      // Nothing answered. With no internet that says nothing about the second store, and it is
+      // just tried again. When the main store does answer, the second store itself cannot be
+      // reached (blocked on this network, or down): that is a failure like any other, counted
+      // and reported, or the folder would wait on this computer for ever without anyone knowing.
+      const unreachable = networkError(e) || !online();
+      const internetWorks =
+        unreachable && online() && azureOn() && (await reachable().catch(() => false));
+      if (unreachable && !internetWorks) {
         log.warn(`recording: Hugging Face copy of ${id}: no connection (${reason})`);
         return false;
       }
@@ -179,7 +190,7 @@ function createQueue({
       const gaveUp = e.status === 401 || e.status === 403 || tries >= HF_MAX_TRIES;
       state.secondCopy = {
         failed: ((state.secondCopy || {}).failed || 0) + 1,
-        last: e.status ? `${e.status}` : 'error',
+        last: e.status ? `${e.status}` : (unreachable && 'not reachable') || 'error',
         gaveUp: gaveUp || Boolean((state.secondCopy || {}).gaveUp),
       };
       report({ copy: 'hf', ok: false, status: e.status || 0, reason, gaveUp });
@@ -205,6 +216,7 @@ function createQueue({
     if (azureOn() && !fs.existsSync(azureDone)) {
       const started = now();
       let ok = false;
+      let refusedByStore = false;
       try {
         const where = await azure.pushRecording(dir, { url: UPLOAD_URL, sas: UPLOAD_SAS, signal });
         fs.writeFileSync(azureDone, JSON.stringify({ at: new Date(now()).toISOString() }));
@@ -212,12 +224,15 @@ function createQueue({
         mainOk(dir);
         log.log(`recording: pushed ${path.basename(dir)} -> ${where}`);
       } catch (e) {
+        refusedByStore = Boolean(e.status);
         state.lastError = String(e.message || e).slice(0, 200);
         log.warn(`recording: upload of ${path.basename(dir)} failed: ${state.lastError}`);
       }
       report({ copy: 'azure', ok, seconds: (now() - started) / 1000 });
-      // The main store could not be reached: the second copy is not tried now.
-      if (!ok) return FAILED;
+      // Nothing answered: the second copy is not tried now either. When the main store answered
+      // and said no (an expired key, say), the second copy still goes, so the recording is
+      // somewhere online; the folder stays until the main store has it too.
+      if (!ok && !refusedByStore) return FAILED;
     }
     return SECOND;
   };
@@ -384,7 +399,10 @@ function uploadLine(
       title: 'This build does not upload. Click to open the recordings folder.',
     };
   }
-  const backup = status.secondSending > 0 ? ' The backup copy is still being sent.' : '';
+  const backup =
+    status.secondSending > 0 || status.secondWaiting > 0
+      ? ' The backup copy is still to be sent.'
+      : '';
   if (sending > 0) {
     return {
       tone: 'plain',

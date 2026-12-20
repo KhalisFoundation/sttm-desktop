@@ -88,6 +88,10 @@ const asBody = (bytes) =>
 
 const configured = (url, sas) => Boolean(url && sas && !String(sas).startsWith('__'));
 
+// The store answered and said no (an expired key, a full store): the error carries the status,
+// so the queue can tell it from no connection.
+const refused = (what, status) => Object.assign(new Error(`${what}: ${status}`), { status });
+
 // Upload one finished recording. Returns the folder it went to; throws when offline.
 // signal: an AbortSignal that stops the upload (the queue stops one that takes too long).
 async function pushRecording(dir, { url, sas, fetchImpl, blockBytes = BLOCK_BYTES, signal } = {}) {
@@ -123,7 +127,7 @@ async function pushRecording(dir, { url, sas, fetchImpl, blockBytes = BLOCK_BYTE
       },
       body: asBody(body),
     });
-    if (!r.ok) throw new Error(`upload ${name}: ${r.status}`);
+    if (!r.ok) throw refused(`upload ${name}`, r.status);
   };
   // A large file: each block is read (off the window's thread) and sent on its own, then the
   // list of blocks makes the blob. Nothing is visible in the container until that last step.
@@ -146,7 +150,7 @@ async function pushRecording(dir, { url, sas, fetchImpl, blockBytes = BLOCK_BYTE
             body: asBody(block),
           },
         );
-        if (!r.ok) throw new Error(`upload ${name} block ${ids.length}: ${r.status}`);
+        if (!r.ok) throw refused(`upload ${name} block ${ids.length}`, r.status);
         ids.push(blockId);
       }
     } finally {
@@ -166,7 +170,7 @@ async function pushRecording(dir, { url, sas, fetchImpl, blockBytes = BLOCK_BYTE
       },
       body: asBody(list),
     });
-    if (!r.ok) throw new Error(`upload ${name} block list: ${r.status}`);
+    if (!r.ok) throw refused(`upload ${name} block list`, r.status);
   };
   // eslint-disable-next-line no-restricted-syntax
   for (const [name, full] of files) {

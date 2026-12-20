@@ -21,6 +21,24 @@ const queue = createQueue({
   report: (event) => ipcRenderer.send('recording-upload-result', event),
   online: () => typeof navigator === 'undefined' || navigator.onLine !== false,
   busy: (dir) => dir === activeDir || held.has(dir),
+  // Any answer at all from the main store's address means the internet works.
+  reachable: async () => {
+    const stopper = new AbortController();
+    const timer = setTimeout(() => stopper.abort(), 10000);
+    try {
+      await fetch(new URL(config.UPLOAD_URL).origin, {
+        method: 'HEAD',
+        mode: 'no-cors',
+        cache: 'no-store',
+        signal: stopper.signal,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
 });
 
 module.exports = {
