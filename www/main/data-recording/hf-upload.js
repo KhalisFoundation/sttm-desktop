@@ -195,9 +195,14 @@ const client = (token, doFetch) => {
 // Add one finished recording to the dataset. Returns where it went; throws when offline or
 // when the key is rejected (error.status carries the HTTP status). Safe to repeat: the same
 // files commit to the same folder.
-async function pushRecording(dir, { token, namespace = 'khalisfoundation', fetchImpl } = {}) {
+// signal: an AbortSignal that stops the upload (the queue stops one that takes too long).
+async function pushRecording(
+  dir,
+  { token, namespace = 'khalisfoundation', fetchImpl, signal } = {},
+) {
   if (!configured(token)) throw new Error('Hugging Face copy is off in this build');
-  const doFetch = fetchImpl || global.fetch;
+  const baseFetch = fetchImpl || global.fetch;
+  const doFetch = signal ? (u, init) => baseFetch(u, { ...init, signal }) : baseFetch;
   const id = path.basename(dir);
   const session = readJson(path.join(dir, 'session.json'), null);
   if (!session) throw new Error('no session.json');

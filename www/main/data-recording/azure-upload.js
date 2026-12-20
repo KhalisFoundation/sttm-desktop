@@ -10,6 +10,12 @@
 //       session.json         kind, Private/Public, mic, Gurdwara Sahib, consent, audio health
 //       complete.json        written last: the recording is fully uploaded
 //
+// A recording is saved in parts of 10 minutes, each uploaded while the recording goes on. Every
+// part is one such folder. In session.json, "series" is the id of the recording's first part and
+// "part" counts 1, 2, 3...; the last part has "end" (why it ended). Pangti times in a part count
+// from the start of that part's audio; the pangti already on screen when a part begins is its
+// first row, marked "carried" in human.jsonl, at 0 seconds.
+//
 // A second copy goes to one Hugging Face dataset (hf-upload.js). uploaded.json in the
 // recording folder keeps what has been sent, so an interrupted upload resumes.
 //
@@ -83,9 +89,11 @@ const asBody = (bytes) =>
 const configured = (url, sas) => Boolean(url && sas && !String(sas).startsWith('__'));
 
 // Upload one finished recording. Returns the folder it went to; throws when offline.
-async function pushRecording(dir, { url, sas, fetchImpl, blockBytes = BLOCK_BYTES } = {}) {
+// signal: an AbortSignal that stops the upload (the queue stops one that takes too long).
+async function pushRecording(dir, { url, sas, fetchImpl, blockBytes = BLOCK_BYTES, signal } = {}) {
   if (!configured(url, sas)) throw new Error('uploads are off in this build');
-  const doFetch = fetchImpl || global.fetch;
+  const baseFetch = fetchImpl || global.fetch;
+  const doFetch = signal ? (u, init) => baseFetch(u, { ...init, signal }) : baseFetch;
   const id = path.basename(dir);
   const session = readJson(path.join(dir, 'session.json'), null);
   if (!session) throw new Error('no session.json');

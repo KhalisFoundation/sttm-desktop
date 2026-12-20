@@ -163,6 +163,25 @@ $gurmukhi-font-family-thick: 'gurbaniakharthick';
     b {
       color: #a32d2d;
     }
+
+    // Whether the recording is online yet; a click opens the folder it waits in.
+    .upload-note {
+      background: none;
+      border: 0;
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+      padding: 0;
+
+      &.ok {
+        color: #047857;
+      }
+
+      &.wait {
+        color: #b45309;
+        font-weight: 600;
+      }
+    }
   }
 
   .record-toggle {

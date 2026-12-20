@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ipcRenderer } from 'electron';
 
 import { Switch } from '../../common/sttm-ui';
+import { useUploadStatus } from '../../common/hooks';
 
 const remote = require('@electron/remote');
 
@@ -16,7 +17,22 @@ const AUTO_KINDS = {
   other: 'It varies',
 };
 
+// What Settings says about recordings on this computer, from the upload queue's status.
+const uploadSummary = (u) => {
+  if (!u.uploadsOn) return 'This build does not upload. Recordings are kept in this folder.';
+  if (u.sending > 0) return `Uploading now${u.waiting > 1 ? ` (${u.waiting} to go)` : ''}.`;
+  if (u.waiting > 0) {
+    return `${u.waiting} not uploaded yet (no internet, or the upload failed). Safe in this folder; tried again every few minutes.`;
+  }
+  if (u.lastOkAt) {
+    const at = new Date(u.lastOkAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return `Everything is uploaded. Last upload at ${at}.`;
+  }
+  return 'Nothing is waiting. Recordings stay in this folder only until they are uploaded.';
+};
+
 const RecordingSettings = () => {
+  const uploads = useUploadStatus();
   const [gurdwaraName, setGurdwaraName] = useState('');
   // Auto-record every diwan: for a Gurdwara Sahib that uses STTM regularly. Set up once; recording
   // then starts by itself whenever STTM opens. null = off, else the saved setup.
@@ -83,6 +99,25 @@ const RecordingSettings = () => {
               }. Each diwan is recorded from its first pangti until after its last, with nobody pressing Record or Stop. Switch off and on again to change the setup.`
             : 'For a Gurdwara Sahib that uses STTM regularly. Set up once; after that every diwan is recorded by itself, from its first pangti until after its last, and uploads as it goes. Nobody presses Record or Stop.'}
         </p>
+        <div className="control-item">
+          <span>Recordings on this computer</span>
+          <button
+            type="button"
+            className="recording-folder-btn"
+            onClick={() => ipcRenderer.invoke('open-recordings-folder')}
+          >
+            <i className="fa fa-folder-open-o" /> Open folder
+          </button>
+        </div>
+        <p className={`recording-note${uploads.waiting > 0 ? ' waiting' : ''}`}>
+          {uploadSummary(uploads)}
+        </p>
+        {uploads.secondCopy && (
+          <p className="recording-note waiting">
+            The backup copy of an earlier recording did not go through ({uploads.secondCopy.last}).
+            That recording is in the main store and safe; the team is told automatically.
+          </p>
+        )}
       </div>
     </div>
   );

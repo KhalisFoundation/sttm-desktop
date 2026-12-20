@@ -475,3 +475,17 @@
   margin: 4px 0 0;
   max-width: 560px;
 }
+
+#recording-settings .recording-note.waiting {
+  color: #b45309;
+}
+
+#recording-settings .recording-folder-btn {
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  color: #374151;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px 10px;
+}

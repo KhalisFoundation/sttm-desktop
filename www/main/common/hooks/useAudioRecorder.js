@@ -4,52 +4,8 @@ import { inputConstraints } from '../mic-check';
 
 const fs = require('fs');
 const path = require('path');
-const azure = require('../../data-recording/azure-upload');
-const hf = require('../../data-recording/hf-upload');
-// The Shadower's Azure container and its append-only key, injected at build (VF_UPLOAD_SAS),
-// and the Hugging Face write token for the second copy (VF_HF_TOKEN).
-const {
-  UPLOAD_URL,
-  UPLOAD_SAS,
-  HF_TOKEN,
-  HF_NAMESPACE,
-} = require('../../addons/voice-follow/shadow/config');
+const { queue, getActive, setActive, hold, release } = require('../../data-recording/uploads');
 const pcm = require('../../data-recording/pcm');
-
-const uploadsOn = () => azure.configured(UPLOAD_URL, UPLOAD_SAS);
-// The Hugging Face copy is tried this many times (one per launch) before the local copy is let go.
-const HF_MAX_TRIES = 5;
-
-const readJson = (f, d) => {
-  try {
-    return JSON.parse(fs.readFileSync(f, 'utf8'));
-  } catch (_) {
-    return d;
-  }
-};
-
-const readSession = (dir) => readJson(path.join(dir, 'session.json'), null);
-
-// Second copy, in the one Hugging Face dataset. True when the local copy is no longer needed for
-// it: pushed, not set up in this build, the key was rejected, or it has failed too many times
-// (the recording is safe in Azure either way).
-const pushToHuggingFace = async (dir) => {
-  if (!hf.configured(HF_TOKEN) || fs.existsSync(path.join(dir, 'hf-pushed.json'))) return true;
-  const id = path.basename(dir);
-  try {
-    const where = await hf.pushRecording(dir, { token: HF_TOKEN, namespace: HF_NAMESPACE });
-    // eslint-disable-next-line no-console
-    console.log(`recording: pushed ${id} -> ${where}`);
-    return true;
-  } catch (e) {
-    const triesFile = path.join(dir, 'hf-tries.json');
-    const tries = (readJson(triesFile, {}).tries || 0) + 1;
-    fs.writeFileSync(triesFile, JSON.stringify({ tries, last: e.message.slice(0, 200) }));
-    // eslint-disable-next-line no-console
-    console.warn(`recording: Hugging Face copy of ${id} failed (${tries}): ${e.message}`);
-    return e.status === 401 || e.status === 403 || tries >= HF_MAX_TRIES;
-  }
-};
 
 // Auto-record keeps this much audio from just before the first pangti goes up (the line is usually
 // being sung while the sevadaar is still finding it).
@@ -60,76 +16,16 @@ const PRE_ROLL_S = 20;
 // 0.003, a diwan through a mixer or laptop mic is far above.
 const SOUND_LEVEL = 0.006;
 
-const sending = new Set(); // recordings being uploaded right now
-let activeDir = null; // the recording being made: never touched until it has stopped
 const RETRY_MS = 5 * 60 * 1000;
-
-// Each copy is sent on its own: a build without the Azure key still sends the Hugging Face copy,
-// and the other way round.
-const anyUpload = () => uploadsOn() || hf.configured(HF_TOKEN);
-
-const pushRecordingOnce = async (dir) => {
-  const session = readSession(dir);
-  if (!session || !anyUpload()) return false;
-  const started = Date.now();
-  const azureDone = path.join(dir, 'azure-pushed.json');
-  let azureOk = !uploadsOn() || fs.existsSync(azureDone);
-  if (!azureOk) {
-    try {
-      const repo = await azure.pushRecording(dir, { url: UPLOAD_URL, sas: UPLOAD_SAS });
-      fs.writeFileSync(azureDone, JSON.stringify({ at: new Date().toISOString() }));
-      azureOk = true;
-      // eslint-disable-next-line no-console
-      console.log(`recording: pushed ${path.basename(dir)} -> ${repo}`);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.warn(`recording: upload of ${path.basename(dir)} failed: ${e.message}`);
-    }
-    ipcRenderer.send('recording-upload-result', {
-      ok: azureOk,
-      seconds: (Date.now() - started) / 1000,
-    });
-  }
-  const hfOk = await pushToHuggingFace(dir);
-  // The local copy goes once every copy this build makes has it. Otherwise it stays and is
-  // tried again (when the internet is back, every few minutes, and at the next launch).
-  if (azureOk && hfOk) fs.rmSync(dir, { recursive: true, force: true });
-  return azureOk && hfOk;
-};
-
-const pushRecording = async (dir) => {
-  if (sending.has(dir)) return true; // already on its way
-  sending.add(dir);
-  try {
-    return await pushRecordingOnce(dir);
-  } finally {
-    sending.delete(dir);
-  }
-};
 
 // Recordings not uploaded yet (offline at the time, or the app was closed first). Tried at
 // launch, whenever the internet comes back, and every few minutes while the app is open.
 const pushPending = async () => {
   const prefs = await ipcRenderer.invoke('get-recording-settings');
   const root = prefs && prefs.recordingsDir;
-  if (!root || !anyUpload() || !fs.existsSync(root)) return;
-  const dirs = fs
-    .readdirSync(root)
-    .map((id) => path.join(root, id))
-    .filter((d) => {
-      const id = path.basename(d);
-      return (
-        d !== activeDir &&
-        fs.existsSync(path.join(d, 'session.json')) &&
-        fs.existsSync(path.join(d, 'audio', `${id}.wav`))
-      );
-    })
-    .sort();
-  // eslint-disable-next-line no-restricted-syntax
-  for (const dir of dirs) {
-    // eslint-disable-next-line no-await-in-loop
-    if (!(await pushRecording(dir))) break; // offline: try again next launch
-  }
+  if (!root) return;
+  queue.setRoot(root);
+  await queue.pushPending();
 };
 
 // Records straight to disk: 16 kHz mono 16-bit WAV written as it goes, samples taken on the audio
@@ -143,10 +39,11 @@ export const useAudioRecorder = () => {
   const soundRef = useRef({ blocks: 0, loud: 0 }); // of the part being recorded
   const agcRef = useRef(false); // the open microphone has automatic gain on
   const armedRef = useRef(false); // Auto-record is on: the microphone stays open between diwans
+  const partStartRef = useRef(null); // the recorder's totals when the part being recorded began
 
   useEffect(() => {
-    pushPending();
     const retry = () => pushPending().catch(() => {});
+    retry();
     window.addEventListener('online', retry);
     const retryTimer = setInterval(retry, RETRY_MS);
 
@@ -186,7 +83,8 @@ export const useAudioRecorder = () => {
     };
 
     const startCapture = async (sessionId, folderPath) => {
-      activeDir = folderPath;
+      setActive(folderPath);
+      partStartRef.current = null;
       if (!recRef.current) await openMic(0);
       const rec = recRef.current;
       // Audio kept from before this moment is written first, so the file starts that much earlier.
@@ -208,7 +106,7 @@ export const useAudioRecorder = () => {
           // eslint-disable-next-line no-console
           console.warn(`recording: microphone did not start: ${e.message}`);
         });
-      } else if (!armed && recRef.current && !activeDir) {
+      } else if (!armed && recRef.current && !getActive()) {
         closeMic();
       }
     };
@@ -238,7 +136,8 @@ export const useAudioRecorder = () => {
       } catch (_) {
         /* session.json missing: upload still works from the WAV */
       }
-      pushRecording(folderPath);
+      release(folderPath);
+      queue.push(folderPath);
     };
 
     const stopCapture = async (folderPath) => {
@@ -247,21 +146,24 @@ export const useAudioRecorder = () => {
       const health = rec ? rec.health() : null;
       const sound = soundRef.current;
       soundRef.current = { blocks: 0, loud: 0 };
+      hold(folderPath); // not uploaded until its files are finished (finishPart)
       if (armedRef.current && rec) {
         await rec.end(); // Auto-record keeps waiting for the next diwan
       } else {
         await closeMic();
       }
-      activeDir = null;
+      setActive(null);
       if (!rec) {
+        release(folderPath);
         fs.rmSync(folderPath, { recursive: true, force: true }); // the microphone never opened
         return;
       }
-      finishPart(folderPath, health, sound);
+      finishPart(folderPath, pcm.partHealth(health, partStartRef.current), sound);
     };
 
-    // Auto-record: the main process closed one part and opened the next. The WAV switches
-    // between two samples, so nothing is lost; the finished part then uploads.
+    // The main process closed one part and opened the next (every 10 minutes, in Record and in
+    // Auto-record). The WAV switches between two samples, so nothing is lost; the finished part
+    // then uploads while the recording goes on.
     const handleRoll = async (_event, { prev, next }) => {
       if (pendingRef.current) await pendingRef.current.catch(() => {});
       const rec = recRef.current;
@@ -277,10 +179,13 @@ export const useAudioRecorder = () => {
       const audioDir = path.join(next.folderPath, 'audio');
       fs.mkdirSync(audioDir, { recursive: true });
       rec.begin(path.join(audioDir, `${next.sessionId}.wav`));
-      activeDir = next.folderPath;
+      hold(prev.folderPath); // not uploaded until its files are finished (finishPart)
+      setActive(next.folderPath);
       ipcRenderer.send('recording-audio-started', { at: Date.now() });
+      const part = pcm.partHealth(health, partStartRef.current);
+      partStartRef.current = health;
       await done;
-      finishPart(prev.folderPath, health, sound);
+      finishPart(prev.folderPath, part, sound);
     };
 
     const handleToggle = async (_event, { isRecording, sessionId, folderPath }) => {
