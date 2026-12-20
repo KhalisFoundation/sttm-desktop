@@ -8,8 +8,8 @@ export const loadBaniVerse = (baniId, verseId, baniLength, nextLine = false) =>
   // .filter(result => result.MangalPosition !== mangalPosition)
   banidb
     .loadBani(baniId, baniLength)
-    .then((allVerses) =>
-      allVerses
+    .then((allVerses) => {
+      const verses = allVerses
         .filter((rowDb) => rowDb.MangalPosition !== 'above')
         .map((rowDb) => {
           let row = rowDb;
@@ -23,17 +23,16 @@ export const loadBaniVerse = (baniId, verseId, baniLength, nextLine = false) =>
           row.crossPlatformID = rowDb.ID;
           return row;
         })
-        .filter((verse) => {
-          if (verse !== null) {
-            const id = verse.ID;
-            if (nextLine) {
-              return id === verseId + 1;
-            }
-            return id === verseId;
-          }
-          return false;
-        }),
-    )
+        .filter((verse) => verse !== null);
+      if (nextLine) {
+        // Verse IDs don't follow the order of a bani (Asa di Vaar mixes lines from
+        // different parts of Gurbani, and custom lines have IDs of their own), so
+        // the next line is the row after the current one, not the one with ID + 1.
+        const index = verses.findIndex((verse) => verse.ID === verseId);
+        return index === -1 || index + 1 >= verses.length ? [] : [verses[index + 1]];
+      }
+      return verses.filter((verse) => verse.ID === verseId);
+    })
     .catch((err) => {
       new Noty({
         type: 'error',
