@@ -218,15 +218,9 @@ module.exports = {
                         // Delete compressed database
                         fs.unlinkSync(dbCompressed);
 
-                        // The open database keeps using the schema it was opened with,
-                        // so a new schema version only works after a restart. Keep the
-                        // new files in new-db and put them in place on the next launch.
-                        const curSchemaVersion = getSchemaVersion(dbSchema);
-                        if (
-                          fs.existsSync(dbPath) &&
-                          curSchemaVersion !== null &&
-                          curSchemaVersion !== getSchemaVersion(newDBSchema)
-                        ) {
+                        // Keeps the new files in new-db and puts them in place on the
+                        // next launch (installPendingDB)
+                        const installOnNextLaunch = () => {
                           store.set('pendingDBHash', newestDBHash);
                           track(
                             'database',
@@ -236,11 +230,31 @@ module.exports = {
                           );
                           remote.getCurrentWindow().setProgressBar(-1);
                           ipcRenderer.send('database-update-pending');
+                        };
+
+                        // The open database keeps using the schema it was opened with,
+                        // so a new schema version only works after a restart.
+                        const curSchemaVersion = getSchemaVersion(dbSchema);
+                        if (
+                          fs.existsSync(dbPath) &&
+                          curSchemaVersion !== null &&
+                          curSchemaVersion !== getSchemaVersion(newDBSchema)
+                        ) {
+                          installOnNextLaunch();
                           return;
                         }
 
-                        // Replace current DB file with new version
-                        fs.renameSync(newDBPath, dbPath);
+                        // Replace current DB file with new version. Windows can't replace
+                        // it while a window has it open, so then it waits for the next
+                        // launch too, instead of being downloaded again at every launch.
+                        try {
+                          fs.renameSync(newDBPath, dbPath);
+                        } catch (renameErr) {
+                          /* eslint-disable-next-line no-console */
+                          console.log(`Database update installs on the next launch: ${renameErr}`);
+                          installOnNextLaunch();
+                          return;
+                        }
                         if (dbPlatform === 'realm') {
                           fs.renameSync(newDBSchema, dbSchema);
                         }
