@@ -141,7 +141,6 @@ export const useAudioRecorder = () => {
     };
 
     const stopCapture = async (folderPath) => {
-      if (pendingRef.current) await pendingRef.current.catch(() => {});
       const rec = recRef.current;
       const health = rec ? rec.health() : null;
       const sound = soundRef.current;
@@ -196,7 +195,16 @@ export const useAudioRecorder = () => {
           console.warn(`recording: microphone did not start: ${e.message}`);
         });
       } else {
-        stopCapture(folderPath);
+        // The stop is finished before anything after it starts: a Record pressed right after a
+        // Stop would otherwise have its microphone closed by the stop still under way.
+        const before = pendingRef.current;
+        pendingRef.current = (async () => {
+          if (before) await before.catch(() => {});
+          await stopCapture(folderPath);
+        })().catch((e) => {
+          // eslint-disable-next-line no-console
+          console.warn(`recording: stop did not finish cleanly: ${e.message}`);
+        });
       }
     };
 

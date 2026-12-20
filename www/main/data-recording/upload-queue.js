@@ -2,7 +2,8 @@
 //
 // Every finished recording (or 10-minute part of one) is a folder on this computer. The queue
 // sends its main copy to Azure and its second copy to Hugging Face, lets the folder go once both
-// are done, and keeps trying whatever is left. It also keeps a small status (how many are still
+// are done, and keeps trying whatever is left. Main copies always go first: no second copy is
+// sent while a recording is still waiting for its main one. It also keeps a small status (how many are still
 // waiting, when the last one went up, whether the second copy is failing) so the Record bar and
 // Settings can show it and nothing fails silently.
 const fs = require('fs');
@@ -56,6 +57,7 @@ const networkError = (e) => !e.status && (e.name === 'TypeError' || e.name === '
 //   report(event)  told about every copy: { copy: 'azure', ok, seconds } and
 //                  { copy: 'hf', ok, status, reason, gaveUp }
 //   online()       false when the computer knows it is offline
+//   reachable()    resolves true when the main store answers right now (the internet works)
 //   busy(dir)      true for a folder still being written (being recorded into, or a part whose
 //                  files are being finished): never touched
 //   timeoutMs(dir) how long one recording's upload may take before it is stopped for now
@@ -66,6 +68,7 @@ function createQueue({
   config,
   report = () => {},
   online = () => true,
+  reachable = async () => false,
   busy = () => false,
   now = () => Date.now(),
   timeoutMs = (dir) => {
@@ -85,15 +88,19 @@ function createQueue({
   // copy, and the other way round.
   const anyUpload = () => azureOn() || hfOn();
 
-  // Folders being uploaded or waiting their turn, each with the promise of its result. They go
-  // one at a time: on a slow connection, parts sent side by side would only slow each other down.
-  const sending = new Map();
-  let tail = Promise.resolve();
+  // Folders being uploaded or waiting their turn, each with its job. One thing is sent at a
+  // time (on a slow connection, parts sent side by side would only slow each other down), and
+  // every waiting main copy goes before any second copy.
+  const sending = new Map(); // dir -> job
+  const mainJobs = [];
+  const secondJobs = [];
+  let pumping = false;
   const listeners = new Set();
   let root = null;
   const state = {
     uploadsOn: anyUpload(),
-    sending: 0,
+    sending: 0, // main copies on their way (being sent, or waiting their turn)
+    secondSending: 0, // second copies on their way
     waiting: 0, // finished, and no copy of it is online yet
     secondWaiting: 0, // the main copy is online; the second copy is not yet
     lastOkAt: null, // when the last recording reached its main store (this launch)
@@ -125,7 +132,10 @@ function createQueue({
     try {
       const dirs = pendingDirs();
       state.uploadsOn = anyUpload();
-      state.sending = sending.size;
+      // A stopped upload that has not ended yet is no longer counted as on its way.
+      const jobs = [...sending.values()].filter((j) => !j.settled);
+      state.sending = jobs.filter((j) => !mainDone(j.dir)).length;
+      state.secondSending = jobs.length - state.sending;
       state.waiting = dirs.filter((d) => !mainDone(d)).length;
       state.secondWaiting = dirs.length - state.waiting;
       emit();
@@ -142,11 +152,16 @@ function createQueue({
 
   // Second copy, in the one Hugging Face dataset. True when the local copy is no longer needed
   // for it: pushed, not set up in this build, the key or the storage refused it, or the server
-  // has refused it too many times (the recording is in the main store by then). No connection
-  // is not counted as a try: it is simply tried again. Every refusal is reported, so the team
-  // sees it (it used to be invisible: the store was full for days and nobody knew).
+  // has failed too many times while the internet works (the recording is in the main store by
+  // then). With no internet it is not counted as a try: it is simply tried again. Every counted
+  // failure is reported, so the team sees it (it used to be invisible: the store was full for
+  // days and nobody knew).
   const pushToHuggingFace = async (dir, signal) => {
     if (!hfOn() || fs.existsSync(path.join(dir, 'hf-pushed.json'))) return true;
+    const triesFile = path.join(dir, 'hf-tries.json');
+    // Given up on earlier (the folder is only still here for its main copy): not tried, and not
+    // reported, again.
+    if (readJson(triesFile, {}).gaveUp) return true;
     const id = path.basename(dir);
     try {
       const where = await hf.pushRecording(dir, {
@@ -161,18 +176,27 @@ function createQueue({
       return true;
     } catch (e) {
       const reason = String(e.message || e).slice(0, 200);
-      if (networkError(e) || !online()) {
+      // Nothing answered. With no internet that says nothing about the second store, and it is
+      // just tried again. When the main store does answer, the second store itself cannot be
+      // reached (blocked on this network, or down): that is a failure like any other, counted
+      // and reported, or the folder would wait on this computer for ever without anyone knowing.
+      const unreachable = networkError(e) || !online();
+      const internetWorks =
+        unreachable && online() && azureOn() && (await reachable().catch(() => false));
+      if (unreachable && !internetWorks) {
         log.warn(`recording: Hugging Face copy of ${id}: no connection (${reason})`);
         return false;
       }
-      const triesFile = path.join(dir, 'hf-tries.json');
       const tries = (readJson(triesFile, {}).tries || 0) + 1;
-      fs.writeFileSync(triesFile, JSON.stringify({ tries, last: reason }));
-      log.warn(`recording: Hugging Face copy of ${id} failed (${tries}): ${reason}`);
       const gaveUp = e.status === 401 || e.status === 403 || tries >= HF_MAX_TRIES;
+      fs.writeFileSync(
+        triesFile,
+        JSON.stringify({ tries, last: reason, ...(gaveUp && { gaveUp }) }),
+      );
+      log.warn(`recording: Hugging Face copy of ${id} failed (${tries}): ${reason}`);
       state.secondCopy = {
         failed: ((state.secondCopy || {}).failed || 0) + 1,
-        last: e.status ? `${e.status}` : 'error',
+        last: e.status ? `${e.status}` : (unreachable && 'not reachable') || 'error',
         gaveUp: gaveUp || Boolean((state.secondCopy || {}).gaveUp),
       };
       report({ copy: 'hf', ok: false, status: e.status || 0, reason, gaveUp });
@@ -180,84 +204,148 @@ function createQueue({
     }
   };
 
-  const pushOnce = async (dir, signal) => {
-    if (!readJson(path.join(dir, 'session.json'), null) || !anyUpload()) return false;
+  // What a step of a job ends in.
+  const DONE = 'done'; // nothing more to do for this folder
+  const SECOND = 'second'; // the main copy is online; the second copy is still to go
+  const FAILED = 'failed'; // not now; it is tried again later
+
+  // The main copy. Also lets the folder go when there is nothing to keep, or nothing more to do.
+  const mainCopy = async (dir, signal) => {
+    if (!readJson(path.join(dir, 'session.json'), null) || !anyUpload()) return FAILED;
     // Stopped within a second of starting (or of a part closing): there is nothing to keep, and
     // left in place it would be tried, and fail, for ever.
     if (audioSeconds(dir) <= 1) {
       fs.rmSync(dir, { recursive: true, force: true });
-      return true;
+      return DONE;
     }
-    const started = now();
     const azureDone = path.join(dir, 'azure-pushed.json');
-    let azureOk = !azureOn() || fs.existsSync(azureDone);
-    if (!azureOk) {
+    if (azureOn() && !fs.existsSync(azureDone)) {
+      const started = now();
+      let ok = false;
+      let refusedByStore = false;
       try {
         const where = await azure.pushRecording(dir, { url: UPLOAD_URL, sas: UPLOAD_SAS, signal });
         fs.writeFileSync(azureDone, JSON.stringify({ at: new Date(now()).toISOString() }));
-        azureOk = true;
+        ok = true;
         mainOk(dir);
         log.log(`recording: pushed ${path.basename(dir)} -> ${where}`);
       } catch (e) {
+        refusedByStore = Boolean(e.status);
         state.lastError = String(e.message || e).slice(0, 200);
         log.warn(`recording: upload of ${path.basename(dir)} failed: ${state.lastError}`);
       }
-      report({ copy: 'azure', ok: azureOk, seconds: (now() - started) / 1000 });
-      refresh();
+      report({ copy: 'azure', ok, seconds: (now() - started) / 1000 });
+      // Nothing answered: the second copy is not tried now either. When the main store answered
+      // and said no (an expired key, say), the second copy still goes, so the recording is
+      // somewhere online; the folder stays until the main store has it too.
+      if (!ok && !refusedByStore) return FAILED;
     }
-    // The main store could not be reached: the second copy is not tried now.
-    if (!azureOk) return false;
+    return SECOND;
+  };
+
+  // The second copy, and letting the folder go. The local copy goes once every copy this build
+  // makes is settled, and never before at least one copy is online. Otherwise it stays and is
+  // tried again (when the internet is back, every few minutes, and at the next launch).
+  const secondCopy = async (dir, signal) => {
     const hadSecond = fs.existsSync(path.join(dir, 'hf-pushed.json'));
-    const hfOk = await pushToHuggingFace(dir, signal);
+    const settled = await pushToHuggingFace(dir, signal);
     const hasSecond = fs.existsSync(path.join(dir, 'hf-pushed.json'));
     // A build without Azure: Hugging Face is the main store.
     if (!azureOn() && hasSecond && !hadSecond) mainOk(dir);
-    // The local copy goes once every copy this build makes is settled, and never before at
-    // least one copy is online. Otherwise it stays and is tried again (when the internet is
-    // back, every few minutes, and at the next launch).
-    const online1 = azureOn() ? azureOk : hasSecond;
-    if (online1 && hfOk) fs.rmSync(dir, { recursive: true, force: true });
-    return online1 && hfOk;
+    const online1 = azureOn() ? fs.existsSync(path.join(dir, 'azure-pushed.json')) : hasSecond;
+    if (!online1 || !settled) return FAILED;
+    fs.rmSync(dir, { recursive: true, force: true });
+    return DONE;
   };
 
-  // One recording's upload. When it takes too long it is stopped, and the queue moves on to the
-  // next one; it is tried again later (both uploaders pick up where they left off). The folder
-  // stays marked as on its way until the stopped upload has really ended, so the same recording
-  // is never being sent twice at once.
-  const pushWithin = (dir) =>
+  // One step of a job. When it takes too long it is stopped and the queue moves on to the next
+  // one; it is tried again later (both uploaders pick up where they left off). Resolves with how
+  // the step ended; never rejects.
+  const runStep = (job) =>
     new Promise((resolve) => {
+      let moved = false; // the queue has moved on
+      const moveOn = (outcome) => {
+        if (moved) return;
+        moved = true;
+        resolve(outcome);
+      };
       const stopper = typeof AbortController === 'function' ? new AbortController() : null;
       const timer = setTimeout(() => {
         state.lastError = 'the upload took too long';
-        log.warn(`recording: upload of ${path.basename(dir)} took too long; trying again later`);
+        log.warn(
+          `recording: upload of ${path.basename(job.dir)} took too long; trying again later`,
+        );
         if (stopper) stopper.abort();
-        setTimeout(() => resolve(false), graceMs);
-      }, timeoutMs(dir));
-      pushOnce(dir, stopper ? stopper.signal : undefined)
+        setTimeout(() => moveOn(FAILED), graceMs);
+      }, timeoutMs(job.dir));
+      const step = job.stage === 'main' ? mainCopy : secondCopy;
+      Object.assign(job, { live: true });
+      Promise.resolve()
+        .then(() => step(job.dir, stopper ? stopper.signal : undefined))
         .catch((e) => {
           state.lastError = String((e && e.message) || e).slice(0, 200);
-          return false;
+          return FAILED;
         })
-        .then((ok) => {
+        .then((outcome) => {
           clearTimeout(timer);
-          sending.delete(dir);
-          refresh();
-          resolve(ok);
+          Object.assign(job, { live: false });
+          // The queue had already moved on: only now is this folder really off the wire. Until
+          // here it stayed marked as on its way, so it could not be started a second time.
+          if (job.settled && sending.get(job.dir) === job) {
+            sending.delete(job.dir);
+            refresh();
+          }
+          moveOn(outcome);
         });
     });
 
-  // Send one finished recording, after any that are already on their way. Resolves true when it
-  // is done with (both copies settled).
-  const push = (dir) => {
-    if (sending.has(dir)) return sending.get(dir); // already on its way
-    const result = tail.then(() => pushWithin(dir));
-    tail = result.then(
-      () => {},
-      () => {},
-    );
-    sending.set(dir, result);
+  const settle = (job, ok) => {
+    Object.assign(job, { settled: true });
+    if (!job.live && sending.get(job.dir) === job) sending.delete(job.dir);
     refresh();
-    return result;
+    job.resolve(ok);
+  };
+
+  // Works through the jobs: every main copy first, then the second copies.
+  const pump = async () => {
+    if (pumping) return;
+    pumping = true;
+    try {
+      for (;;) {
+        const job = mainJobs.shift() || secondJobs.shift();
+        if (!job) break;
+        // eslint-disable-next-line no-await-in-loop
+        const outcome = await runStep(job);
+        if (outcome === SECOND) {
+          Object.assign(job, { stage: 'second' });
+          secondJobs.push(job);
+          refresh();
+        } else {
+          settle(job, outcome === DONE);
+          // Offline: nothing else will go either. What is waiting its turn is left for later.
+          if (outcome === FAILED && !online()) {
+            [...mainJobs.splice(0), ...secondJobs.splice(0)].forEach((j) => settle(j, false));
+          }
+        }
+      }
+    } finally {
+      pumping = false;
+    }
+  };
+
+  // Send one finished recording, after any that are already on their way. Resolves true when it
+  // is done with (both copies settled), false when something is left for later.
+  const push = (dir) => {
+    if (sending.has(dir)) return sending.get(dir).result; // already on its way
+    const job = { dir, stage: 'main', live: false, settled: false };
+    job.result = new Promise((resolve) => {
+      job.resolve = resolve;
+    });
+    sending.set(dir, job);
+    mainJobs.push(job);
+    refresh();
+    pump();
+    return job.result;
   };
 
   // Recordings not uploaded yet (offline at the time, or the app was closed first). Tried at
@@ -268,12 +356,7 @@ function createQueue({
       refresh();
       return;
     }
-    // eslint-disable-next-line no-restricted-syntax
-    for (const dir of pendingDirs()) {
-      // eslint-disable-next-line no-await-in-loop
-      const ok = await push(dir);
-      if (!ok && !online()) break; // offline: nothing else will go either
-    }
+    await Promise.all(pendingDirs().map((dir) => push(dir)));
   };
 
   return {
@@ -313,7 +396,8 @@ function uploadLine(
   // While recording, "saved online" is only said of a part of this recording.
   const mine = !recording || (status.lastOkFor || 0) >= since - 1000;
   const lastOkAt = mine ? status.lastOkAt : null;
-  const nothing = !recording && !sending && !waiting && !lastOkAt;
+  const secondLeft = status.secondSending > 0 || status.secondWaiting > 0;
+  const nothing = !recording && !sending && !waiting && !lastOkAt && !secondLeft;
   if (nothing) return null;
   if (!uploadsOn) {
     return {
@@ -322,6 +406,7 @@ function uploadLine(
       title: 'This build does not upload. Click to open the recordings folder.',
     };
   }
+  const backup = secondLeft ? ' The backup copy is still to be sent.' : '';
   if (sending > 0) {
     return {
       tone: 'plain',
@@ -342,9 +427,13 @@ function uploadLine(
       tone: 'ok',
       text: `${recording ? 'Saved online' : 'Uploaded'} ${ago(Math.max(0, now - lastOkAt))}`,
       title: recording
-        ? `Every ${partMinutes} minutes of the recording is uploaded while you record.`
-        : 'The recording is uploaded. Nothing is waiting on this computer.',
+        ? `Every ${partMinutes} minutes of the recording is uploaded while you record.${backup}`
+        : `The recording is uploaded.${backup || ' Nothing is waiting on this computer.'}`,
     };
+  }
+  // Uploaded before this launch; only its backup copy is still on this computer.
+  if (!recording) {
+    return { tone: 'ok', text: 'Uploaded', title: `The recording is uploaded.${backup}` };
   }
   return {
     tone: 'plain',

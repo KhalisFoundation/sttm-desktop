@@ -260,8 +260,10 @@ describe('upload queue', () => {
     assert.equal(await q.push(b), true); // the next one went
     await q.pushPending(); // a retry round: a is still on its way, so it is not started again
     assert.equal(startsOfA, 1);
-    assert.equal(q.status().sending, 1);
     assert.equal(fs.existsSync(a), true);
+    // and it is shown as waiting, not as uploading for ever
+    assert.equal(q.status().sending, 0);
+    assert.equal(uploadLine(q.status(), {}).text, '1 waiting to upload');
   });
 
   it('a recordings folder that cannot be read does not stop the queue', async () => {
@@ -280,6 +282,248 @@ describe('upload queue', () => {
     const b = makeRecording(root, 'b');
     assert.equal(await q.push(b), true);
     assert.equal(fs.existsSync(b), false);
+  });
+
+  it('second store cannot be reached while the internet works: counted, reported, then let go', async () => {
+    const dir = makeRecording(root, 'a');
+    hfFail = noConnection;
+    let probes = 0;
+    const q = createQueue({
+      azure: {
+        configured: () => true,
+        pushRecording: async (d) => {
+          sent.push(`azure:${path.basename(d)}`);
+          return 'x';
+        },
+      },
+      hf: {
+        configured: () => true,
+        pushRecording: async () => {
+          throw noConnection();
+        },
+      },
+      config: { UPLOAD_URL: 'u', UPLOAD_SAS: 's', HF_TOKEN: 'hf_x' },
+      report: (e) => reports.push(e),
+      reachable: async () => {
+        probes += 1;
+        return true; // the main store answers: the internet is fine
+      },
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    for (let i = 1; i < HF_MAX_TRIES; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      assert.equal(await q.push(dir), false);
+      assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'hf-tries.json'), 'utf8')).tries, i);
+      assert.equal(q.status().secondWaiting, 1);
+    }
+    assert.deepEqual(q.status().secondCopy, {
+      failed: HF_MAX_TRIES - 1,
+      last: 'not reachable',
+      gaveUp: false,
+    });
+    // while it waits, the app does not say that nothing is left on this computer
+    const line = uploadLine(q.status(), { now: q.status().lastOkAt + 1000 });
+    assert.match(line.title, /backup copy is still to be sent/);
+    assert.equal(await q.push(dir), true); // the last try: let go, the main store has it
+    assert.equal(fs.existsSync(dir), false);
+    assert.equal(probes, HF_MAX_TRIES);
+    const second = reports.filter((r) => r.copy === 'hf');
+    assert.equal(second.length, HF_MAX_TRIES);
+    assert.equal(second[HF_MAX_TRIES - 1].gaveUp, true);
+    assert.equal(q.status().secondCopy.gaveUp, true);
+  });
+
+  it('main store refuses (an expired key): the second copy still goes, and the folder stays', async () => {
+    const dir = makeRecording(root, 'a');
+    azureFail = () => httpError(403);
+    const q = make();
+    q.setRoot(root);
+    assert.equal(await q.push(dir), false);
+    assert.deepEqual(sent, ['hf:a']);
+    assert.equal(fs.existsSync(dir), true);
+    assert.equal(fs.existsSync(path.join(dir, 'hf-pushed.json')), true);
+    assert.equal(q.status().waiting, 1);
+    assert.equal(uploadLine(q.status(), {}).text, '1 waiting to upload');
+    // the key is renewed: the main copy goes, and only then is the folder let go
+    azureFail = () => null;
+    assert.equal(await q.push(dir), true);
+    assert.deepEqual(sent, ['hf:a', 'azure:a']);
+    assert.equal(fs.existsSync(dir), false);
+  });
+
+  it('both stores refuse: the second copy is given up once, not reported every round', async () => {
+    const dir = makeRecording(root, 'a');
+    azureFail = () => httpError(403);
+    hfFail = () => httpError(403);
+    const q = make();
+    q.setRoot(root);
+    for (let i = 0; i < 4; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      assert.equal(await q.push(dir), false);
+    }
+    assert.equal(fs.existsSync(dir), true); // no copy online: never let go
+    assert.equal(reports.filter((r) => r.copy === 'hf').length, 1);
+    assert.equal(q.status().waiting, 1);
+  });
+
+  it('main store does not answer: the second copy is not tried', async () => {
+    const dir = makeRecording(root, 'a');
+    azureFail = noConnection;
+    const q = make();
+    q.setRoot(root);
+    assert.equal(await q.push(dir), false);
+    assert.deepEqual(sent, []);
+    assert.equal(fs.existsSync(dir), true);
+  });
+
+  it('every main copy goes before any second copy', async () => {
+    const dirs = ['a', 'b', 'c'].map((id) => makeRecording(root, id));
+    const q = make();
+    q.setRoot(root);
+    await q.pushPending();
+    assert.deepEqual(sent, ['azure:a', 'azure:b', 'azure:c', 'hf:a', 'hf:b', 'hf:c']);
+    dirs.forEach((d) => assert.equal(fs.existsSync(d), false));
+    assert.equal(q.status().sending, 0);
+    assert.equal(q.status().secondSending, 0);
+  });
+
+  it('a part that closes while second copies are going gets its main copy next', async () => {
+    const a = makeRecording(root, 'a');
+    const b = makeRecording(root, 'b');
+    const order = [];
+    let c = null;
+    let q = null;
+    let later = null;
+    q = createQueue({
+      azure: {
+        configured: () => true,
+        pushRecording: async (dir) => {
+          order.push(`azure:${path.basename(dir)}`);
+          return 'x';
+        },
+      },
+      hf: {
+        configured: () => true,
+        pushRecording: async (dir) => {
+          order.push(`hf:${path.basename(dir)}`);
+          // a new part closes while the first second copy is on its way
+          if (path.basename(dir) === 'a') {
+            c = makeRecording(root, 'c');
+            later = q.push(c);
+          }
+          fs.writeFileSync(path.join(dir, 'hf-pushed.json'), '{}');
+          return 'y';
+        },
+      },
+      config: { UPLOAD_URL: 'u', UPLOAD_SAS: 's', HF_TOKEN: 'hf_x' },
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    await q.pushPending();
+    assert.equal(await later, true);
+    assert.deepEqual(order, ['azure:a', 'azure:b', 'hf:a', 'azure:c', 'hf:b', 'hf:c']);
+    [a, b, c].forEach((d) => assert.equal(fs.existsSync(d), false));
+  });
+
+  it('while only second copies are going, the status says the recordings are online', async () => {
+    const a = makeRecording(root, 'a');
+    let release = null;
+    const seen = [];
+    const q = createQueue({
+      azure: { configured: () => true, pushRecording: async () => 'x' },
+      hf: {
+        configured: () => true,
+        pushRecording: (dir) =>
+          new Promise((resolve) => {
+            release = () => {
+              fs.writeFileSync(path.join(dir, 'hf-pushed.json'), '{}');
+              resolve('y');
+            };
+          }),
+      },
+      config: { UPLOAD_URL: 'u', UPLOAD_SAS: 's', HF_TOKEN: 'hf_x' },
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    q.subscribe((st) => seen.push(`${st.sending}/${st.secondSending}`));
+    const done = q.push(a);
+    while (!release) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+    }
+    const st = q.status();
+    assert.equal(st.sending, 0);
+    assert.equal(st.secondSending, 1);
+    assert.equal(st.waiting, 0);
+    assert.equal(st.secondWaiting, 1);
+    const line = uploadLine(st, { now: st.lastOkAt + 1000 });
+    assert.equal(line.text, 'Uploaded just now');
+    assert.match(line.title, /backup copy is still to be sent/);
+    assert.equal(fs.existsSync(a), true); // kept until the second copy is settled
+    release();
+    assert.equal(await done, true);
+    assert.equal(fs.existsSync(a), false);
+    assert.ok(seen.includes('1/0')); // it did say "uploading" while the main copy went
+  });
+
+  it('a build with only the second store shows its upload as the main one', async () => {
+    const a = makeRecording(root, 'a');
+    let release = null;
+    const q = createQueue({
+      azure: { configured: () => false },
+      hf: {
+        configured: () => true,
+        pushRecording: (dir) =>
+          new Promise((resolve) => {
+            release = () => {
+              fs.writeFileSync(path.join(dir, 'hf-pushed.json'), '{}');
+              resolve('y');
+            };
+          }),
+      },
+      config: { HF_TOKEN: 'hf_x' },
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    const done = q.push(a);
+    while (!release) {
+      // eslint-disable-next-line no-await-in-loop
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5);
+      });
+    }
+    assert.equal(q.status().sending, 1);
+    assert.equal(uploadLine(q.status(), {}).text, 'Uploading…');
+    release();
+    assert.equal(await done, true);
+    assert.equal(uploadLine(q.status(), {}).text, 'Uploaded just now');
+  });
+
+  it('offline: what is waiting its turn is left for later without being tried', async () => {
+    ['a', 'b', 'c'].forEach((id) => makeRecording(root, id));
+    let tries = 0;
+    const q = createQueue({
+      azure: {
+        configured: () => true,
+        pushRecording: async () => {
+          tries += 1;
+          throw new TypeError('Failed to fetch');
+        },
+      },
+      hf: { configured: () => false },
+      config: { UPLOAD_URL: 'u', UPLOAD_SAS: 's' },
+      online: () => false,
+      log: { log() {}, warn() {} },
+    });
+    q.setRoot(root);
+    await q.pushPending();
+    assert.equal(tries, 1);
+    assert.equal(q.status().waiting, 3);
+    assert.equal(q.status().sending, 0);
+    assert.equal(uploadLine(q.status(), {}).text, '3 waiting to upload');
   });
 
   it('never touches the recording being made', async () => {
@@ -457,6 +701,12 @@ describe('uploadLine', () => {
   it('reads when a recording began from its folder name', () => {
     assert.equal(startOf('/x/2026-12-20T06-35-35-277Z'), Date.parse('2026-12-20T06:35:35.277Z'));
     assert.equal(startOf('/x/not-a-time'), null);
+  });
+  it('after a relaunch with only backup copies left, it still says so', () => {
+    const l = uploadLine({ ...base, secondWaiting: 2 }, { now });
+    assert.equal(l.text, 'Uploaded');
+    assert.match(l.title, /backup copy is still to be sent/);
+    assert.equal(uploadLine({ ...base }, { now }), null);
   });
   it('after Stop: uploading, then uploaded', () => {
     assert.equal(uploadLine({ ...base, sending: 1, waiting: 1 }, { now }).text, 'Uploading…');

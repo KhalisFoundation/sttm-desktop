@@ -24,9 +24,17 @@ const uploadSummary = (u) => {
   if (u.waiting > 0) {
     return `${u.waiting} not uploaded yet (no internet, or the upload failed). Safe in this folder; tried again every few minutes.`;
   }
-  if (u.lastOkAt) {
-    const at = new Date(u.lastOkAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    return `Everything is uploaded. Last upload at ${at}.`;
+  if (u.lastOkAt || u.secondWaiting > 0) {
+    const at =
+      u.lastOkAt &&
+      new Date(u.lastOkAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const backup =
+      u.secondWaiting > 0
+        ? ` The backup copy of ${u.secondWaiting} is still to be sent; ${
+            u.secondWaiting > 1 ? 'they stay' : 'it stays'
+          } in this folder until then.`
+        : '';
+    return `Everything is uploaded.${at ? ` Last upload at ${at}.` : ''}${backup}`;
   }
   return 'Nothing is waiting. Recordings stay in this folder only until they are uploaded.';
 };
