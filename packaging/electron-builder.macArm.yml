@@ -42,6 +42,11 @@ mac:
   icon: "assets/STTM.icns"
   hardenedRuntime: true
   artifactName: "SikhiToTheMax-${version}-${os}-${arch}.${ext}"
+  # This file replaces package.json's "build" for arm64, so keep these in step with its mac.extendInfo
+  extendInfo:
+    NSLocalNetworkUsageDescription: "STTM uses the local network to find and cast to Chromecasts, and so a phone on the same Wi-Fi can be the microphone for Voice Autopilot"
+    NSBonjourServices:
+      - _googlecast._tcp
   entitlements: "./entitlements.mac.inherit.plist"
   target:
     - target: dmg
@@ -52,4 +57,5 @@ mac:
         - arm64
   notarize:
     teamId:
+afterPack: "./packaging/after-pack.js"
 afterSign: "./notarize.js"
