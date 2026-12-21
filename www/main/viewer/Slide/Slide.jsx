@@ -102,6 +102,8 @@ const Slide = React.memo((props) => {
   }, [verseObj, isMiscSlide, showContinuousVerses]);
 
   useEffect(() => {
+    // The Akhand Paath view places the pangti once, with its translations (ShabadDeck).
+    if (showContinuousVerses) return;
     setTimeout(() => {
       if (activeVerseRef && activeVerseRef.current?.className.includes('active-viewer-verse')) {
         activeVerseRef.current.scrollIntoView({

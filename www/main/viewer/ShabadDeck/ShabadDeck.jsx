@@ -21,6 +21,7 @@ import { i18n } from '../../common/i18n';
 
 const os = require('os');
 const aiTranslationDB = require('../../banidb/pss-db');
+const { stepToVerse } = require('../utils/verse-step');
 
 const platform = os.platform();
 
@@ -283,27 +284,15 @@ function ShabadDeck() {
     pane3,
   ]);
 
+  // Akhand Paath view, the next pangti: one scroll, to one place (utils/verse-step.js). The
+  // whole pangti with its translations goes to the middle. This used to be two scrolls (the
+  // pangti into view here, then the Gurbani line alone centred by the slide), so the screen
+  // scrolled and then re-centred at every pangti, pushing the translations off the bottom.
+  // The same 100 ms wait the slide's scroll had, so the translations are drawn and measured.
   useEffect(() => {
-    if (activeVerseId && showContinuousVerses) {
-      const verseDOM = verseRefs.current[activeVerseId];
-
-      if (!verseDOM) {
-        return;
-      }
-
-      const rect = verseDOM.getBoundingClientRect();
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      const isVisible = rect.top >= 0 && rect.bottom <= viewportHeight;
-
-      if (isVisible) {
-        return;
-      }
-
-      verseDOM.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-      });
-    }
+    if (!activeVerseId || !showContinuousVerses) return undefined;
+    const timeoutId = setTimeout(() => stepToVerse(verseRefs.current[activeVerseId]), 100);
+    return () => clearTimeout(timeoutId);
   }, [activeVerseId, showContinuousVerses, verseRefKeys.current]);
 
   useEffect(() => {
