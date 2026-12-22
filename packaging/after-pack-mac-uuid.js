@@ -6,7 +6,8 @@
 // says it must be unique (technotes TN3179 and TN3178). Electron's prebuilt program has one fixed
 // UUID, so the stable and Experimental apps built on the same Electron version share it.
 //
-// The UUID is made from the app id, version and arch, so the same build always gets the same one.
+// The UUID is made from the app id and arch only, so it stays the same across updates. With a new one
+// per version, macOS blocked the first Chromecast search after each update.
 // This runs before code signing, which must come after any change to the program.
 const crypto = require('crypto');
 const fs = require('fs');
@@ -53,6 +54,6 @@ exports.default = async function afterPack(context) {
   const { appInfo } = context.packager;
   const name = appInfo.productFilename;
   const program = path.join(context.appOutDir, `${name}.app`, 'Contents', 'MacOS', name);
-  const { before, after } = setUuid(program, `${appInfo.id}|${appInfo.version}|${context.arch}`);
+  const { before, after } = setUuid(program, `${appInfo.id}|${context.arch}`);
   console.log(`  • mac-uuid: ${appInfo.id} ${before} -> ${after}`);
 };
