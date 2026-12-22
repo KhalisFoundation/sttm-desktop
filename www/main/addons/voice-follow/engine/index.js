@@ -14,7 +14,7 @@ const { Infer, heardForComparing } = require('./infer');
 const { SP } = require('./sentencepiece');
 const { Recognizer } = require('./recognizer');
 const { Follower } = require('./follower');
-const { FollowerV2 } = require('./follower2');
+const { FollowerV2, setEarlyChange } = require('./follower2');
 const NITNEM = require('./assets/nitnem-lines');
 const { partialRatio } = require('./fuzz');
 const modelManager = require('./model-manager');
@@ -91,6 +91,8 @@ module.exports = {
   createRecognizer,
   createFollower,
   createPaathFollower,
+  // Early pangti change in read Paath (the sangat's choice in the Autopilot menu; 0 = off).
+  setPaathEarly: setEarlyChange,
   // Performance tiers (self-test, live stepping, tier for the session log).
   pace,
   // Speech or singing (optional YAMNet classifier; see speech-music).

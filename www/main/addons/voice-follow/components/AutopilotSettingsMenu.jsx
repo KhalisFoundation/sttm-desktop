@@ -57,6 +57,7 @@ const AutopilotSettingsMenu = () => {
     networkControlApi,
     akhandpatt,
     displayNextLine,
+    autopilotPaathEarly,
   } = useStoreState((state) => state.userSettings);
   const {
     setAutopilotTransliteration,
@@ -64,6 +65,7 @@ const AutopilotSettingsMenu = () => {
     setNetworkControlApi,
     setAkhandpatt,
     setDisplayNextLine,
+    setAutopilotPaathEarly,
   } = useStoreActions((actions) => actions.userSettings);
 
   // The same as ticking Akhand Paatth View in Settings: that view has no next line, so the
@@ -116,7 +118,9 @@ const AutopilotSettingsMenu = () => {
   }, [open]);
 
   // Dot on the gear when an option differs from its default, so its state shows while closed.
-  const changed = !!autopilotTransliteration || !!autopilotEnglish || !!networkControlApi;
+  const paathEarly = [1, 2].includes(Number(autopilotPaathEarly)) ? Number(autopilotPaathEarly) : 0;
+  const changed =
+    !!autopilotTransliteration || !!autopilotEnglish || !!networkControlApi || paathEarly > 0;
   const t = (k) => i18n.t(`VOICE_FOLLOW.MENU.${k}`);
   const showAdvanced = advancedOpen || !!networkControlApi;
 
@@ -168,6 +172,26 @@ const AutopilotSettingsMenu = () => {
             on={!!akhandpatt}
             onChange={setScrollMode}
           />
+          {/* When the next pangti goes up in read Paath: the sangat's own choice. Normal is
+              Autopilot as it always was. */}
+          <div className="vf-menu-row vf-menu-pick" title={t('PAATH_EARLY_TIP')}>
+            <span id="vf-opt-paath-early-label">{t('PAATH_EARLY')}</span>
+            <div className="vf-seg" role="radiogroup" aria-labelledby="vf-opt-paath-early-label">
+              {[0, 1, 2].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  id={`vf-opt-paath-early-${n}`}
+                  role="radio"
+                  aria-checked={paathEarly === n}
+                  className={classNames('vf-seg-btn', paathEarly === n && 'vf-seg-on')}
+                  onClick={() => setAutopilotPaathEarly(n)}
+                >
+                  {t(`PAATH_EARLY_${n}`)}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="vf-menu-rule" />
           {/* Advanced: folded away unless opened, or already on. */}
           <button

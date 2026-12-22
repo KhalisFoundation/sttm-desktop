@@ -1680,6 +1680,39 @@ $vf2-yellow-bar: #f2c200;
 .vf-update-row {
   padding-top: 6px;
 }
+// A choice of one of a few (Paath: next pangti), under its label.
+.vf-menu-pick {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+.vf-seg {
+  display: flex;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.vf-seg-btn {
+  flex: 1;
+  padding: 3px 6px;
+  border: 0;
+  border-left: 1px solid #ccc;
+  background: #fff;
+  color: #333;
+  font-size: 12px;
+  cursor: pointer;
+  &:first-child {
+    border-left: 0;
+  }
+  &.vf-seg-on {
+    background: $vf2-orange;
+    color: #fff;
+  }
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+    outline-offset: -2px;
+  }
+}
 .vf-update-ver {
   color: #999;
   font-size: 11px;
