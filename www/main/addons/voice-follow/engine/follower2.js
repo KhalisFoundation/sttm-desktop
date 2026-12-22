@@ -469,6 +469,7 @@ class FollowerV2 {
     this.foreign = 0;
     this.lastEnd = -1;
     this.ant = null;
+    this.prog = { line, mid: false };
     return true;
   }
 
@@ -495,7 +496,9 @@ class FollowerV2 {
     // A pangti left early stays known across the hand-over, found again by its verse ID.
     const antAt = Number.isInteger(prev.ant) && prev.verseIds ? prev.verseIds[prev.ant] : null;
     const ant = antAt != null ? this.verseIds.indexOf(antAt) : -1;
-    this.ant = ant >= 0 && ant < line ? ant : null;
+    // ...by a follower the choice applies to only (Akhand Paath takes nothing of it over).
+    const early = this.readBani && !this.c.akhand;
+    this.ant = early && ant >= 0 && ant < line ? ant : null;
     this.prog = { line, mid: false };
     return true;
   }
@@ -530,7 +533,14 @@ class FollowerV2 {
       if (this.text.depth[Lc.end] >= Math.min(3, this.lineLen[cur])) this.prog.mid = true;
       return -1;
     }
-    if (!this.prog.mid && this.lineLen[cur] > c.antShort) return -1;
+    if (!this.prog.mid) {
+      if (this.lineLen[cur] > c.antShort) return -1;
+      // A short pangti with no fix inside it yet: what is heard must fit THIS pangti's end clearly
+      // better than the end of anything before it (the gain a new pangti needs to be entered).
+      // Words still in the window from the pangti before it, which ends in the same word, are
+      // not this pangti being read.
+      if (cur > 0 && this.gainOver(Lc, cur - 1) < c.enterGain) return -1;
+    }
     const nx = this.nextSaid(cur);
     if (nx < 0) return -1;
     this.ant = cur;

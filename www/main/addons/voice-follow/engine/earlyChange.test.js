@@ -324,3 +324,165 @@ test('a whole reading, window by window: never behind Normal, never more than on
     });
   }
 });
+
+// ---- cases from the independent review (everyday words only) ----
+const D = [
+  'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ',
+  'ਲਾਲ ਪੀਲਾ ਨੀਲਾ ਹਰਾ ਚਿੱਟਾ',
+  'ਜੂਨ ਜੁਲਾਈ ਅਗਸਤ ਸਤੰਬਰ ਅਕਤੂਬਰ',
+  'ਇੱਕ ਦੋ ਤਿੰਨ ਚਾਰ ਪੰਜ ਛੇ ਸੱਤ',
+];
+const li = (r) => (r ? r.lineIndex : null);
+const early01 = (f) => {
+  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
+  assert.strictEqual(li(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ')), 1);
+  assert.strictEqual(f.ant, 0);
+};
+test('[F] only the three stops exist: 3, -1, 2.5 are Normal', () => {
+  [3, -1, 2.5, 4, null, undefined].forEach((x) => assert.strictEqual(setEarlyChange(x), 0));
+});
+
+test('[I] a poor match that happens to end on the last word does not change the pangti', () => {
+  setEarlyChange(1);
+  const f = mk(D);
+  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ'); // a fix inside the pangti
+  // six other letters, then five of its own up to the start of its last word: fits 0.45 per letter,
+  // enough to stay on the pangti (0.35) but under what an early change needs (0.5)
+  const r = hear(f, 'ਕਖਗਘਚਛ ਵਾਰ ਐਤ');
+  assert.strictEqual(li(r), 0);
+  assert.ok(r.confidence >= 0.35 && r.confidence < 0.5);
+});
+
+test('[J] the sevadaar moves the screen after an early change: nothing of it is kept', () => {
+  setEarlyChange(1);
+  const f = mk(D);
+  early01(f);
+  assert.ok(f.seek(2));
+  assert.strictEqual(f.ant, null);
+  // the reader is heard again in the second half of pangti 0: back by the usual rule (4 windows)
+  let last = 2;
+  for (let i = 0; i < 6; i += 1) {
+    const r = hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ');
+    if (r) last = r.lineIndex;
+  }
+  assert.strictEqual(last, 0);
+});
+
+test('[K/L/M] a back move, a far jump and letting go all forget the pangti left early', () => {
+  // back move: the reader reads pangti 0 again from its start
+  setEarlyChange(1);
+  let f = mk(D);
+  early01(f);
+  let last = 1;
+  for (let i = 0; i < 6; i += 1) {
+    const r = hear(f, 'ਸੋਮਵਾਰ ਮੰਗ');
+    if (r) last = r.lineIndex;
+  }
+  assert.strictEqual(last, 0);
+  assert.strictEqual(f.ant, null);
+  // letting go: nothing of this text is heard any more
+  f = mk(D);
+  early01(f);
+  let r;
+  for (let i = 0; i < 30 && !(r && r.verseIndex === -1); i += 1)
+    r = hear(f, 'ਕਿਤਾਬ ਪੜ੍ਹਨੀ ਚੰਗੀ ਗੱਲ ਹੈ');
+  assert.strictEqual(r && r.verseIndex, -1);
+  assert.strictEqual(f.ant, null);
+  // far jump: 12 pangtis on
+  const many = D.concat([
+    'ਅੱਠ ਨੌਂ ਦਸ ਗਿਆਰਾਂ ਬਾਰਾਂ',
+    'ਕਾਲਾ ਗੁਲਾਬੀ ਸੰਤਰੀ ਜਾਮਨੀ',
+    'ਤੇਰਾਂ ਚੌਦਾਂ ਪੰਦਰਾਂ ਸੋਲਾਂ',
+    'ਮਾਘ ਫੱਗਣ ਚੇਤ ਵਿਸਾਖ ਜੇਠ',
+    'ਹਾੜ ਸਾਵਣ ਭਾਦੋਂ ਅੱਸੂ ਕੱਤਕ',
+    'ਮੱਘਰ ਪੋਹ ਸਵੇਰ ਦੁਪਹਿਰ ਸ਼ਾਮ',
+    'ਨਵੰਬਰ ਦਸੰਬਰ ਸ਼ੁੱਕਰਵਾਰ ਸ਼ਨੀਵਾਰ',
+    'ਉੱਤਰ ਦੱਖਣ ਪੂਰਬ ਪੱਛਮ',
+  ]);
+  f = mk(many);
+  early01(f);
+  last = 1;
+  for (let i = 0; i < 8; i += 1) {
+    r = hear(f, 'ਉੱਤਰ ਦੱਖਣ ਪੂਰਬ');
+    if (r) last = r.lineIndex;
+  }
+  assert.strictEqual(last, 11);
+  assert.strictEqual(f.ant, null);
+});
+
+test('[N] a row with nothing said (a divider) is passed over by an early change', () => {
+  setEarlyChange(1);
+  const f = mk([D[0], '❁', D[1]]);
+  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
+  assert.strictEqual(li(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ')), 2);
+});
+
+test('[O] after an early change the old pangti read again from its start brings it back; its end alone does not', () => {
+  setEarlyChange(1);
+  let f = mk(D);
+  early01(f);
+  // its second half goes on being heard: the new pangti stands, however long
+  for (let i = 0; i < 8; i += 1) assert.strictEqual(li(hear(f, 'ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ')), 1);
+  assert.strictEqual(f.ant, 0);
+  // its first half heard again (the pangti itself still left early): back after the usual 4 windows
+  f = mk(D);
+  early01(f);
+  const got = [];
+  for (let i = 0; i < 4; i += 1) got.push(li(hear(f, 'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰ')));
+  assert.strictEqual(got[3], 0);
+});
+
+test('[P] Akhand Paath takes nothing over from a read follower that had left a pangti early', () => {
+  setEarlyChange(1);
+  const f = mk(D, { baniId: 2 });
+  early01(f);
+  const g = mk(D, { akhand: true });
+  g.adopt(f, 1);
+  const fresh = mk(D, { akhand: true, startLine: 1 });
+  const a = [];
+  const b = [];
+  for (let i = 0; i < 8; i += 1) {
+    a.push(li(hear(g, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ')));
+    b.push(li(hear(fresh, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ')));
+  }
+  assert.deepStrictEqual(a, b);
+});
+
+test('[runaway] short pangtis ending in the same word: silence after one never moves the screen on', () => {
+  const texts = [
+    'ਸੋਮ ਸ਼ਨੀਵਾਰ',
+    'ਮੰਗਲ ਸ਼ਨੀਵਾਰ',
+    'ਬੁੱਧ ਸ਼ਨੀਵਾਰ',
+    'ਵੀਰ ਸ਼ਨੀਵਾਰ',
+    'ਐਤ ਸ਼ਨੀਵਾਰ',
+    'ਜੂਨ ਸ਼ਨੀਵਾਰ',
+    'ਜਨਵਰੀ ਫਰਵਰੀ ਅਪ੍ਰੈਲ ਅਗਸਤ',
+  ];
+  // pangti 0 and 1 are read, then nothing: older letters leave the window, the last word stays
+  const heard = [
+    'ਸੋਮ ਸ਼ਨੀ',
+    'ਸੋਮ ਸ਼ਨੀਵਾਰ ਮੰਗ',
+    'ਸੋਮ ਸ਼ਨੀਵਾਰ ਮੰਗਲ ਸ਼ਨੀ',
+    'ਸੋਮ ਸ਼ਨੀਵਾਰ ਮੰਗਲ ਸ਼ਨੀਵਾਰ',
+    'ਸ਼ਨੀਵਾਰ ਮੰਗਲ ਸ਼ਨੀਵਾਰ',
+    'ਮੰਗਲ ਸ਼ਨੀਵਾਰ',
+    'ਗਲ ਸ਼ਨੀਵਾਰ',
+    'ਸ਼ਨੀਵਾਰ',
+    'ਸ਼ਨੀਵਾਰ',
+    'ਸ਼ਨੀਵਾਰ',
+    'ਸ਼ਨੀਵਾਰ',
+  ];
+  [1, 2].forEach((level) => {
+    setEarlyChange(level);
+    const f = mk(texts);
+    let onScreen = 0;
+    heard.forEach((s) => {
+      const r = hear(f, s);
+      if (r) onScreen = r.lineIndex;
+      assert.ok(
+        onScreen <= 2,
+        `level ${level}: shows pangti ${onScreen}, the reader never got past pangti 1`,
+      );
+    });
+  });
+});
