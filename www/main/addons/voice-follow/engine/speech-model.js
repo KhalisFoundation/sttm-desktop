@@ -138,14 +138,26 @@ function builtin() {
   };
 }
 
+// A model pack shipped with the app (the Zipformer v1 tester build): Resources/voice-follow/speech-pack in
+// the installed app, build-resources/voice-follow/speech-pack when run from the source folder. With no
+// such folder the app runs the built-in model, exactly as before.
+function bundledPack() {
+  const tries = [];
+  if (process.resourcesPath) tries.push(path.join(process.resourcesPath, 'voice-follow', 'speech-pack'));
+  tries.push(path.resolve(__dirname, '../../../../../build-resources/voice-follow/speech-pack'));
+  return tries.find((d) => fs.existsSync(path.join(d, 'model.json'))) || null;
+}
+
 let current = null;
 function active() {
-  if (!current)
-    current = process.env.VF_SPEECH_MODEL ? loadPack(process.env.VF_SPEECH_MODEL) : builtin();
+  if (!current) {
+    const dir = process.env.VF_SPEECH_MODEL || bundledPack();
+    current = dir ? loadPack(dir) : builtin();
+  }
   return current;
 }
 
 // Output classes per frame: every piece, plus the blank when it sits after the last piece.
 const classes = (m) => m.vocab.length + (m.blank >= m.vocab.length ? 1 : 0);
 
-module.exports = { active, loadPack, builtin, parseSentencePiece, classes, DEFAULT_IO };
+module.exports = { active, loadPack, builtin, bundledPack, parseSentencePiece, classes, DEFAULT_IO };

@@ -773,7 +773,7 @@ const PC_FR_SKIP_SIMRAN = 1;
 // real Shabad changes ride on distinctive pangtis and keep full weight. 0 = off (today).
 const PC_FR_COMMON_W = 0.2;
 const PC_FR_COMMON_SHARE = 0.75;
-const COMMON_WORDS = new Set(require('./commonWords.json').words);
+const COMMON_WORDS = new Set(require('./commonWords').words);
 // Looked up by comparing: a pangti word is read through a Compared view exactly as the database gives it (only
 // dandas and numbers attached to it are skipped while comparing); no changed copy of the word is made.
 const COMMON_BY_HASH = new Map();

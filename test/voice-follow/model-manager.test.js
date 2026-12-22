@@ -29,6 +29,8 @@ function fixture(t, type = 'renderer', fsOverride = {}) {
         assert.equal(type, 'renderer');
         return { app };
       }
+      // the built-in model: no model pack (speech-model.js)
+      if (id === './speech-model') return { active: () => ({ onnx: null }) };
       if (id === 'os') return { tmpdir: () => temporary };
       if (id === 'fs') return { ...fs, ...fsOverride };
       if (id === 'https')

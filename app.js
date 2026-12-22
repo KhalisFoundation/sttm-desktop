@@ -577,8 +577,13 @@ autoUpdater.on('error', () => {
   }
 });
 
+// A tester build (package.json "sttmTesterBuild") never updates: an update would replace its speech
+// model and harness with the public release.
+// eslint-disable-next-line global-require
+const testerBuild = require('./package.json').sttmTesterBuild || '';
+
 function checkForUpdates(manual = false) {
-  if (process.env.NODE_ENV !== 'development') {
+  if (process.env.NODE_ENV !== 'development' && !testerBuild) {
     if (manual) {
       manualUpdate = true;
     }
@@ -1788,7 +1793,7 @@ ipcMain.on('checkForUpdates', checkForUpdates);
 // "Update now" in the Voice Autopilot gear. Builds that never update (development, app stores,
 // an unsupported Windows) answer "unavailable".
 const canUpdateNow = () =>
-  process.env.NODE_ENV !== 'development' && !appstore && !isUnsupportedWindow;
+  process.env.NODE_ENV !== 'development' && !appstore && !isUnsupportedWindow && !testerBuild;
 ipcMain.handle('update-now:info', () => ({ version: appVersion, available: canUpdateNow() }));
 ipcMain.on('update-now:start', () => {
   if (!canUpdateNow()) {

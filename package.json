@@ -1,5 +1,6 @@
 {
-  "productName": "SikhiToTheMax",
+  "productName": "SikhiToTheMax Zipformer Test",
+  "sttmTesterBuild": "zh1",
   "name": "sttm-desktop",
   "version": "9.3.3",
   "description": "The SikhiToTheMax desktop app",
@@ -143,7 +144,7 @@
     "uuid": "^9.0.1"
   },
   "build": {
-    "appId": "org.khalisfoundation.sttm",
+    "appId": "org.khalisfoundation.sttm.zh1test",
     "protocols": {
       "name": "SikhiToTheMax",
       "schemes": [
