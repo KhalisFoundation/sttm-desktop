@@ -1,10 +1,14 @@
 import { handleRequestControl, getFontSizeSlot } from '../utils';
 import { changeFontSize } from '../../../quick-tools-utils';
 import { trackShabadOpen } from '../../../common/analytics';
+import { createPinAttempts } from '../utils/pin-attempts';
 
 const remote = require('@electron/remote');
 
 const analytics = remote.getGlobal('analytics');
+
+// Wrong PINs from devices on the local network, by the device's address.
+const localPinAttempts = createPinAttempts();
 
 const useSocketListeners = (
   socketData,
@@ -42,9 +46,19 @@ const useSocketListeners = (
   if (socketData) {
     // A local device (`localFrom`) uses the local network's own PIN.
     const { localFrom } = socketData;
-    const isPinCorrect = localFrom
-      ? !!window.localSync && parseInt(socketData.pin, 10) === window.localSync.pin
-      : parseInt(socketData.pin, 10) === adminPin;
+    const localDevice =
+      localFrom && window.localSync ? window.localSync.host.addressOf(localFrom) : undefined;
+    // A device that keeps sending wrong PINs gets "wrong PIN" for a while whatever it sends,
+    // so the PIN can't be found by trying them all.
+    const isLocalDevicePaused = !!localDevice && localPinAttempts.isPaused(localDevice);
+    const isLocalPinCorrect =
+      !isLocalDevicePaused &&
+      !!window.localSync &&
+      parseInt(socketData.pin, 10) === window.localSync.pin;
+    if (localDevice && !isLocalDevicePaused) {
+      localPinAttempts.record(localDevice, isLocalPinCorrect);
+    }
+    const isPinCorrect = localFrom ? isLocalPinCorrect : parseInt(socketData.pin, 10) === adminPin;
     const reply = localFrom
       ? (message) => window.localSync && window.localSync.host.send(message, localFrom)
       : undefined;

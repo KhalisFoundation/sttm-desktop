@@ -96,7 +96,7 @@ class Host extends Emitter {
       negotiated: true,
       id: DIRECT_CHANNEL.id,
     });
-    this.peers.set(id, { pc, dc });
+    this.peers.set(id, { pc, dc, address: host });
     const drop = () => {
       if (this.peers.get(id)?.pc !== pc) return;
       this.peers.delete(id);
@@ -139,6 +139,11 @@ class Host extends Emitter {
 
   get peerCount() {
     return this.peers.size;
+  }
+
+  /** The network address a connected device has, which outlasts its reconnects. */
+  addressOf(id) {
+    return this.peers.get(id)?.address;
   }
 
   addresses() {
