@@ -33,7 +33,14 @@ function nextSwitchWins(wins, sCand, sCur, cfg) {
   }
   const margin = sCand - sCur;
   const winning = sCand >= cfg.min && margin >= cfg.margin;
-  if (!winning) return { wins: Math.max(0, wins - 1), decisive: false, held: false };
+  if (!winning) {
+    // Soft hold (cfg.softHold): still matching and ahead of the current shabad, just not by the
+    // margin — keep the wins instead of stepping back.
+    if (cfg.softHold > 0 && sCand >= cfg.min && sCand > sCur) {
+      return { wins, decisive: false, held: false };
+    }
+    return { wins: Math.max(0, wins - 1), decisive: false, held: false };
+  }
   const strong = sCand >= cfg.strongMin && margin >= cfg.strongMargin;
   return { wins: wins + (strong ? 2 : 1), decisive: strong, held: false };
 }

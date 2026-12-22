@@ -152,7 +152,7 @@ const WARM_INDEX_DELAY_MS = 1500; // after the window's first paint
 // as the database gives it, with spaces, dandas and numbers skipped while comparing
 // (engine/compared.js).
 const { partialRatio } = engine;
-const { Compared, sameCompared, heardForComparing } = require('../engine/compared');
+const { Compared, sameCompared, hashCompared, heardForComparing } = require('../engine/compared');
 
 // Pure, unit-tested switch/display policy (see switchPolicy.js + .test.js).
 const {
@@ -186,6 +186,7 @@ const {
   simranHeard,
   simranGone,
   waheguruLine,
+  countSimran,
 } = require('./simran');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
 const { elapse: fragElapse, step: fragStep } = require('./fragmentConfirm');
@@ -235,7 +236,7 @@ const DETECT_STABLE = 2; // leader must hold this many decodes before auto-selec
 // (Share-of-all-candidates looks tiny because short first-letters are ambiguous —
 // dozens of shabads collect a few votes each, diluting the leader's slice.)
 // 0.65 ≈ leader roughly 2x the runner-up.
-const AUTO_LOCK_CONF = 0.65; // separation needed to auto-select
+const AUTO_LOCK_CONF = 0.5; // separation needed to auto-select
 const DETECT_MIN_EVIDENCE = 8; // leader must have this much absolute vote weight too
 const DETECT_TOP_N = 3; // how many candidates to surface in the UI
 // A shabad that BEGINS with what's being sung is a much stronger signal than one
@@ -250,12 +251,12 @@ const START_MATCH_WEIGHT = 12;
 // permissive (a wrong lock self-corrects: the correct shabad simply wins the
 // acoustic comparison and we switch to it).
 const AP_LOCK_MIN_LETTERS = 5; // a small phrase is enough to lock the FIRST shabad
-const AP_LOCK_STABLE = 2; // hold the lead this many decodes before the first lock
+const AP_LOCK_STABLE = 1; // hold the lead this many decodes before the first lock
 // The FIRST lock needs a clear full-text leader: many shabads share a line (e.g.
 // "charan kamal rid antar dhaare" is in both 1452 and 4590), and a near-tie is a
 // coin flip that then costs ~40 s to undo. Level 2 benchmark: every correct first
 // lock had a margin >= 0.12 over the runner-up; the one wrong lock had 0.00.
-const AP_LOCK_TEXT_MARGIN = 0.08;
+const AP_LOCK_TEXT_MARGIN = 0.06;
 // First-lock line evidence: two different verses of the Shabad, or one decisive decode
 // (anchor). The panel's progress uses the same gate, so it only reaches 100% when a lock can
 // fire (without it the bar stops at 70%). A one-verse route was tried for kirtan that dwells on
@@ -306,7 +307,7 @@ const SWITCH_HYP_SLICE = 35; // chars of recent decoded audio to score (≈ the 
 // thresholds sit cleanly between the two, so real switches pass and the confusion
 // is rejected — without needing slower confirmation (offline confusion-pair
 // benchmark; harness not shipped).
-const SWITCH_ACOUSTIC_MIN = 0.65; // candidate must match the recent audio at least this well
+const SWITCH_ACOUSTIC_MIN = 0.75; // candidate must match the recent audio at least this well
 // Ardas: the projector shows the Waheguru slide instead of a stale or wrong pangti while the
 // Ardas is said, and Autopilot holds there. Only Ardas, recognised by its own pangtis, puts the
 // slide up (NG_ARDAS_SHABADS); the Shabad heard again for NG_BACK_DECODES decodes in a row (so
@@ -373,7 +374,7 @@ const NG_ARDAS_RECENT_MS = 120000; // a hold raised again this soon after an Ard
 const NG_RET_TEXT_MS = 8000; // heard text probed against the index: the last this much
 const NG_RET_EVERY_MS = 1500;
 const NG_KEEP_MS = Math.max(NG_TALK_MS, NG_TALK_W) + 5000; // classifier windows, decodes kept
-const NG_SIMRAN_FIT_MS = 10000; // no Simran slide while the Shabad on screen fitted this recently
+const NG_SIMRAN_FIT_MS = 90000; // no Simran slide while the Shabad on screen fitted this recently
 // The Fateh said aloud (simran.js): the Waheguru slide NG_FATEH_WAIT_MS after it, when nobody is
 // singing (the speech-music classifier) and the Shabad on screen has not been sung or read again
 // since; not once it is NG_FATEH_KEEP_MS old. (A ragi says it mid-kirtan too: Renton rn56, where
@@ -436,14 +437,14 @@ const ngArdasMarker = (c) => {
 };
 const NG_BACK_DECODES = 8; // (about 4 s of decodes: longer than one quoted pangti)
 const NG_FOLLOW_CONF = 0.6; // a follower fix counts as Gurbani only when it moves on this surely
-const SWITCH_ACOUSTIC_MARGIN = 0.15; // ...and beat the current shabad by at least this much
+const SWITCH_ACOUSTIC_MARGIN = 0.2; // ...and beat the current shabad by at least this much
 // Length-aware penalty applied to the CANDIDATE score only (the current shabad is
 // scored by cursorLineScore, which we leave untouched so it stays strong). A proposed
 // switch to a shabad whose only match is a short line contained in the hyp is
 // discounted. 15 chars ≈ a few Gurmukhi words; validated to cut erroneous switches
 // with no recall loss (see maxLineScore comment; validated on the offline
 // sung-kirtan benchmark, harness not shipped).
-const SWITCH_CAND_MIN_LINE_CHARS = 15;
+const SWITCH_CAND_MIN_LINE_CHARS = 22;
 // 3 net winning decodes — the knee on the 86-min real-kirtan switch benchmark
 // (offline 86-min sung-kirtan benchmark; harness not shipped), ranked by a UX
 // metric that splits "wrong" into STALE
@@ -464,6 +465,138 @@ const SWITCH_CAND_MIN_LINE_CHARS = 15;
 // (misses switches: recall 68->60%), so raising it is not safe. The 9s stress ceiling
 // (~35% on-correct) is latency-bound (react time ~4-5s vs 9s dwell), not tunable.
 const SWITCH_CONFIRM = 3; // consecutive winning decodes needed to commit a switch
+// Windowed switch confirmation: a candidate's wins count over the last SWITCH_WIN_WINDOW seconds, kept
+// per candidate across decodes where another candidate leads, instead of SWITCH_CONFIRM wins in a row.
+// 0 = consecutive (today). Ported from b3048.
+const SWITCH_WIN_WINDOW = 0;
+// Span rule (fork B, Nov 4 2026): overlapping 10 s windows hear the same phrase several times, so
+// consecutive judge wins can all come from one quoted line. A judge commit needs its winning
+// decodes to cover SWITCH_SPAN_LINES distinct pangtis of the candidate, or to keep winning for
+// SWITCH_SPAN_S seconds on one pangti. 0 = off (today).
+const SWITCH_SPAN_S = 4;
+// SWITCH_YOUNG_S (Dec 1 2026, Sravaani v2 trial): > 0 = for this many seconds after a Shabad comes on screen, the
+// switch judge uses the SWITCH_YOUNG_* thresholds and skips the span rule, so a fresh lock on the wrong Shabad is
+// left quickly, while a Shabad that has stayed on screen keeps the tighter rules. 0 = off (today's behaviour).
+const SWITCH_YOUNG_S = 60;
+const SWITCH_YOUNG_BANI = 0; // 0 = the young-Shabad rule does not apply while the screen shows a Bani
+const SWITCH_YOUNG_ACOUSTIC_MIN = 0.65;
+const SWITCH_YOUNG_ACOUSTIC_MARGIN = 0.15;
+const SWITCH_YOUNG_STRONG_MIN = 0.8;
+const SWITCH_SPAN_LINES = 2;
+// SWITCH_SPAN_PAATH_SEQ (Nov 6 2026, Akhand Paath practice clips): 0 = no span hold while Akhand Paath is followed in
+// sequence (paathSeq on): the reading moves on to the next Shabad in Ang order, and the hold kept the previous Shabad on
+// screen 4-7 s at every crossing (shipped crosses in ~1 s). 1 = the span rule applies here too (as before).
+const SWITCH_SPAN_PAATH_SEQ = 1;
+// SWITCH_SPAN_SEQ_NEXT_VERSES (Nov 6 2026, Akhand Paath practice clips: the 4-7 s lag happens at crossings before
+// Akhand Paath following has started, so SWITCH_SPAN_PAATH_SEQ alone misses them): > 0 = also no span hold when the
+// candidate's line comes right after the current Shabad in Gurbani order (its verse id is past the current Shabad's
+// last verse id by at most this many). Reading on into the next Shabad needs no proof that it is not a quoted line.
+// Compares verse ids only (no text). 0 = off.
+const SWITCH_SPAN_SEQ_NEXT_VERSES = 0;
+const SWITCH_SPAN_BANI = 0; // 0 = skip the span rule on a Bani: the screen shows a Bani, a Shabad of a pooled Bani (Aarti,
+// Jaap), or a Shabad opened within SWITCH_SPAN_BANI_AFTER_S of a Bani being on screen (moves inside Aarti, Asa di Vaar)
+const SWITCH_SPAN_BANI_AFTER_S = 60;
+// Only medley Banis whose singers jump between pieces; Japji, Anand, Rehras are sung as Kirtan in order and keep the rule.
+const SWITCH_SPAN_BANI_IDS = [22, 4]; // Aarti, Jaap Sahib
+// SWITCH_SPAN_ASA (Dec 2 2026, Sravaani v2 trial; 0 = off, today's behaviour): 1 = the span rule is also skipped while
+// the screen shows Asa Di Vaar (Bani 90), or a Shabad opened within SWITCH_SPAN_BANI_AFTER_S of it being on screen, so
+// the Shabads sung between its Pauris open as quickly as they do without the span rule. Nothing else about the Bani
+// changes (it is not treated as a pooled Bani). 2 = as 1, and the switch judge also uses the SWITCH_YOUNG_* thresholds there.
+const SWITCH_SPAN_ASA = 3;
+const SWITCH_SPAN_ASA_BANI = 90;
+// SEEK_ASA (Dec 2 2026, off by default): 1 = SEEK_BANI_EXEMPT does not apply while Asa Di Vaar (Bani 90) is on screen
+// (Shabads are sung between its Pauris, so the seeking slide is right there); 2 = also today's 2-win trigger there.
+const SEEK_ASA = 0;
+// Aarti mode (Nov 4 2026): inside a medley Bani above (on screen, a Shabad that is one of its pieces, or within
+// SWITCH_SPAN_BANI_AFTER_S of it), follow by its own rules. All 0 = today's behaviour.
+// AARTI_NO_SEEK: 1 = no Waheguru seeking slide while inside it.
+const AARTI_NO_SEEK = 1;
+// Seeking-slide knobs (Nov 4 2026, sravaani-loss-diagnosis.md): with Sravaani the Waheguru seeking slide stayed up for
+// 20-70 s over the right Shabad, because it only came down when the current Shabad scored >= SWITCH_ACOUSTIC_MIN by
+// SWITCH_ACOUSTIC_MARGIN. All 0 = today's behaviour.
+// SEEK_QUIET_S: also take the slide down once the leading contender has had 0 wins for this many seconds.
+const SEEK_QUIET_S = 0;
+// SEEK_TRIGGER_WINS: wins a contender needs before the slide goes up (0 = today's 2).
+const SEEK_TRIGGER_WINS = 3;
+// SEEK_TRIGGER_MOVING_S (Nov 5 2026): > 0 = SEEK_TRIGGER_WINS applies only while the locked Shabad is being followed
+// (the follower moved on to a pangti within this many seconds); a lock that is not moving gets the slide at today's 2
+// wins. Keeps the slower slide where a right Shabad is being sung (Akhand) and drops it on stuck locks (hall mic).
+// 0 = SEEK_TRIGGER_WINS applies always (as before).
+const SEEK_TRIGGER_MOVING_S = 0;
+// SEEK_BANI_EXEMPT: 1 = no seeking slide while the screen shows any Bani (wider than AARTI_NO_SEEK's medley Banis).
+const SEEK_BANI_EXEMPT = 1;
+// BANI_LEAVE_BANI (Dec 2 2026, Sravaani v2 trial; 0 = off): the Bani ID (90 = Asa Di Vaar) that the screen may leave
+// for a Shabad sung inside it. While that Bani is on screen, when the text search names the same Shabad outside
+// the Bani as its top result BANI_LEAVE_HITS times within BANI_LEAVE_WINDOW_S seconds, over at least
+// BANI_LEAVE_SPAN_S seconds, and in at least BANI_LEAVE_SHARE of the searches in that window, each with a score
+// of BANI_LEAVE_MIN or more, the screen moves to that Shabad. The Bani stays the return slot.
+const BANI_LEAVE_BANI = 0;
+const BANI_LEAVE_HITS = 8;
+const BANI_LEAVE_SPAN_S = 15;
+const BANI_LEAVE_WINDOW_S = 30;
+const BANI_LEAVE_SHARE = 0.5;
+const BANI_LEAVE_MIN = 0.2;
+// SEEK_SPANHELD_EXEMPT: 1 = a contender the span rule is holding back does not put the slide up.
+const SEEK_SPANHELD_EXEMPT = 0;
+// SEEK_SPANHELD_TRIGGER (Nov 28 2026, Sravaani v2 trial, hard set): 1 = a contender that won enough decodes to switch
+// but is held back by the span rule puts the seeking slide up (with SEEK_TRIGGER_WINS at SWITCH_CONFIRM the slide
+// otherwise never goes up for it, and the old Shabad stays on screen). 0 = off (today).
+const SEEK_SPANHELD_TRIGGER = 1;
+// SEEK_CUR_FIT_S (Nov 27 2026, Sravaani v2 trial, l3clip26 / l3clip03): > 0 = the seeking slide does not go up while
+// the Shabad on screen matched what was heard (PC_FRAGMENT_CUR_FIT) within this many seconds, and comes down as soon
+// as the Shabad on screen matches again. 0 = off.
+const SEEK_CUR_FIT_S = 0;
+// AARTI_NEXT: > 0 = a contender that is one of the next AARTI_NEXT pieces in the Bani's own order switches with
+// AARTI_NEXT_EASE fewer wins and without the span rule. Any other contender keeps the full bar.
+const AARTI_NEXT = 0;
+const AARTI_NEXT_EASE = 1;
+// AARTI_EXIT_GUARD: 1 = the medley exemptions (no span rule) apply only to a contender that is itself a piece of
+// Aarti or Jaap; a hop out to any other Shabad keeps the span rule.
+const AARTI_EXIT_GUARD = 0;
+// 6. Evidence decay (Nov 3 2026 harness rethink): each candidate Shabad keeps a running score. A judge of
+// it adds (sCand - sCur - SWITCH_EVID_OFFSET) when sCand >= SWITCH_ACOUSTIC_MIN, else takes off 0.05; the
+// score halves every SWITCH_EVID_HALF_S seconds; the switch commits at SWITCH_EVID_TH. Another candidate's
+// decode never takes from it. Reset on every lock or switch. 0 = off (today's win counting).
+const SWITCH_EVID_HALF_S = 0;
+const SWITCH_EVID_TH = 0.6;
+const SWITCH_EVID_OFFSET = 0.1;
+// 7. Soft hold: a candidate that is not winning but still matches (>= the min) and beats the Shabad on
+// screen keeps its wins instead of stepping back one. 0 = off.
+const SWITCH_SOFT_HOLD = 0;
+// 8. Lost-follower demotion: when the follower has not moved on for LOST_DEMOTE_S seconds, the Shabad on
+// screen no longer defends itself (half the margin, every win strong) and the top-2 retrieval candidates
+// are judged on every decode whatever their votes. 0 = off.
+const LOST_DEMOTE_S = 0;
+// 9. Text-led first lock: while searching, the full-text route's top-1 of the last TEXT_LOCK_M decodes;
+// when TEXT_LOCK_K of them name the latest top-1 Shabad at score >= TEXT_LOCK_MIN, lock on it (the
+// first-letter route need not nominate). 0 = off.
+const TEXT_LOCK_K = 0;
+const TEXT_LOCK_M = 6;
+const TEXT_LOCK_MIN = 0.35;
+const TEXT_LOCK_BANI = 0; // 1 = count a PAATH_POOL_BANIS Bani (Jaap) as one key across its shabads
+const TEXT_LOCK_MIN_WORDS = 0; // distinct words across the K text-lock hits (0 = off)
+// 9b. Plurality text lock (Nov 5 2026, sravaani-loss-diagnosis.md: AKJ saloks are the full-text top-1 in only 7-18%
+// of searches at scores 0.19-0.31, yet more often than any other Shabad, while the first-letter vote never names them).
+// While searching: over the last TEXT_PLURALITY_S seconds of full-text searches, the Shabad that is rank-1 most often
+// locks once it has TEXT_PLURALITY_MIN_HITS rank-1 hits and leads the runner-up by TEXT_PLURALITY_LEAD hits.
+// Only top-1 results scoring >= TEXT_PLURALITY_MIN count. Bani pooling as TEXT_LOCK_BANI. 0 = off (today).
+const TEXT_PLURALITY_S = 0;
+const TEXT_PLURALITY_MIN_HITS = 4;
+const TEXT_PLURALITY_LEAD = 2;
+const TEXT_PLURALITY_MIN = 0;
+// TEXT_PLURALITY_AGE_S: no plurality lock in the first N seconds of a searching stretch (the early searches are noise:
+// wrong locks at 4-25 s on l3clip27/36/37). A stretch restarts after a 5 s gap in searching. 0 = off.
+const TEXT_PLURALITY_AGE_S = 0;
+// Plurality gates (Nov 5 2026, Fork B; P4's wrong first locks aa14 / aa26 / aa27 at text scores 0.22-0.37):
+// TEXT_PLURALITY_NO_POOL: 1 = no plurality lock onto a Shabad that is a piece of a pooled Bani (PAATH_POOL_BANIS: Jaap,
+//   Aarti ...); those are found by the pool route. TEXT_PLURALITY_FIT: > 0 = the heard text must fit one of the
+//   candidate's pangtis at least this well (maxLineScore, the switch judge's own measure) at lock time. 0 = off.
+const TEXT_PLURALITY_NO_POOL = 0;
+const TEXT_PLURALITY_FIT = 0;
+// TEXT_PLURALITY_RATIO: > 0 = the leader's rank-1 count must be at least this multiple of the runner-up's (P4's wrong
+// locks led by 1.4-1.6x; the salok it should find led by ~3.7x). 0 = off.
+const TEXT_PLURALITY_RATIO = 0;
+const TEXT_TAIL_WORDS = 8; // >0: the full-text route also matches the last N words of the window (best per line)
 // End-of-Bani exit (switchPolicy.switchConfirmNeeded): on a sung Bani's last BANI_END_EXIT pangtis a decisive
 // win commits a switch at once. 0 = off (as 9.0.4). Sung Banis only (Aarti): a recited paath decodes densely,
 // so the normal confirm already follows it out, and at the end of Rehras the spoken Fateh would win at once.
@@ -519,17 +652,28 @@ const PC_FRAG = { minScore: 0.6, minMargin: 0.1, w: 0.7 };
 // acoustic switch judge is unchanged. Never while a Bani is followed. 0 = off.
 const PANKTI_CUMULATION_SWITCH = 1;
 const PC_SWITCH_MIN_LETTERS = 10;
+// VF_SW_CFG knobs (b-rel-fb): defaults = the release values.
+const PC_SW_MIN_SCORE = 0.5;
+const PC_SW_MIN_MARGIN = 0.1;
+const PC_SW_MARGIN_FULL = 0.2;
+const PC_SW_REPEAT = 0.15;
+const PC_SW_NEIGHBOUR = 0.35;
+const PC_SW_TAU_S = 90;
+const PC_SW_LOCK = 2.0;
+const PC_SW_DISTINCT = 3;
+const PC_SW_LEAD = 2;
+const PC_SW_CAP = 1.5;
 const PC_SWITCH = {
-  minScore: 0.5,
-  minMargin: 0.1,
-  marginFull: 0.2,
-  repeat: 0.15,
-  neighbour: 0.35,
-  tauS: 90,
-  lock: 2.0,
-  distinct: 3,
-  lead: 2,
-  cap: 1.5,
+  minScore: PC_SW_MIN_SCORE,
+  minMargin: PC_SW_MIN_MARGIN,
+  marginFull: PC_SW_MARGIN_FULL,
+  repeat: PC_SW_REPEAT,
+  neighbour: PC_SW_NEIGHBOUR,
+  tauS: PC_SW_TAU_S,
+  lock: PC_SW_LOCK,
+  distinct: PC_SW_DISTINCT,
+  lead: PC_SW_LEAD,
+  cap: PC_SW_CAP,
 };
 // Repeated pangti (owner's case: "ਦਰਸ ਤੇਰੇ ਕੀ ਪਿਆਸ ਮਨਿ ਲਾਗੀ", Shabad 1512, one pangti sung again and
 // again between long pauses): Pankti Cumulation (switch) also switches when ONE pangti of another
@@ -583,26 +727,78 @@ const PC_FRAGMENT_GAP_S = 8;
 // EXPERIMENT gates (GAB-Hard, Oct 18), 0 = off:
 const PC_FRAGMENT_FRESH_S = 20; // a confirm counts only pangtis hit within this many seconds
 const PC_FRAGMENT_RETURN = 0; // the Shabad just left confirms on 2 pangtis (like "Changing to")
+// PC_FRAGMENT_NO_WAHEGURU_SHABAD (Nov 27 2026, Sravaani v2 trial, l3clip26): 1 = the fragment route does not change to a
+// Shabad where at least half the pangtis are Waheguru lines (Simran inside an Akhand Kirtan Shabad is not a Shabad
+// change; the judge route already holds these with SWITCH_WAHEGURU_LINE_HOLD_S). The pangti words are compared
+// exactly as written.
+const PC_FRAGMENT_NO_WAHEGURU_SHABAD = 0;
+// PC_FRAGMENT_CUR_HOLD_S (Nov 27 2026, Sravaani v2 trial, l3clip26 / l3clip03): > 0 = the fragment route does not change
+// Shabad while the Shabad on screen itself matched what was heard (score >= PC_FRAGMENT_CUR_FIT) within this many
+// seconds: a real Shabad change stops matching the old Shabad, a refrain or parmaan inside it does not.
+const PC_FRAGMENT_CUR_HOLD_S = 30;
+const PC_FRAGMENT_CUR_FIT = 0.7;
+const waheguruLineText = (uni) => {
+  const ws = tokenize(uni || '');
+  return ws.length > 0 && ws.filter((w) => w === 'ਵਾਹਿਗੁਰੂ').length / ws.length >= 0.5;
+};
+const waheguruShabad = (lines) =>
+  !!lines && lines.length > 0 && lines.filter(waheguruLineText).length / lines.length >= 0.5;
 const PC_FRAGMENT_COOLDOWN_S = 0; // no fragment confirm / judge assist this soon after a Shabad change
 const PC_FRAGMENT_ASSIST_MIN_LETTERS = 0; // judge assist only from a hit piece this long
 const PC_FRAGMENT_MIN_LETTERS_CONFIRM = 0; // the piece that completes a confirm must be this long
 // A Shabad with fewer than this many real pangtis (a salok, usually sung as a parmaan inside the Shabad on
 // screen) is left to the acoustic judge: fragment confirm never changes the screen to it. 0 = off.
 const PC_FRAGMENT_MIN_PANGTIS = 3;
+// VF_SW_CFG knobs (b-rel-fb): defaults = the release values.
+const PC_FR_MIN_LETTERS = 8;
+const PC_FR_MIN_SCORE = 0.8;
+const PC_FR_SHORT_LETTERS = 8;
+const PC_FR_SHORT_SCORE = 1.0;
+const PC_FR_MIN_MARGIN = 0.25;
+const PC_FR_SHARED_W = 0.2;
+const PC_FR_REPEAT = 0.15;
+const PC_FR_CAP = 1.5;
+const PC_FR_TAU_S = 90;
+const PC_FR_DISTINCT_CHANGE = 2;
+const PC_FR_DISTINCT_LIST = 3;
+const PC_FR_LOCK = 1.6;
+const PC_FR_MIN_LINE_LETTERS = 8;
+// PC_FR_SKIP_SIMRAN (Nov 5 2026): 1 = while Waheguru Simran is heard (simranHeard), fragment pieces add no weight to
+// any Shabad. rn08: during Simran the fragment store confirmed a Shabad whose pangti is all Waheguru and held it 179 s.
+// 0 = off (today).
+const PC_FR_SKIP_SIMRAN = 1;
+// PC_FR_COMMON_W (Nov 5 2026): > 0 = a fragment hit on a pangti made mostly (>= PC_FR_COMMON_SHARE of its whole words)
+// of very common Gurbani words (commonWords.json: the 400 most frequent whole words in the app's Gurbani database,
+// counts only) adds this weight instead of 1. Hall-mic pieces like ਮੇਰਾ / ਸਤਿਗੁਰੁ match such pangtis by chance (kh20);
+// real Shabad changes ride on distinctive pangtis and keep full weight. 0 = off (today).
+const PC_FR_COMMON_W = 0.2;
+const PC_FR_COMMON_SHARE = 0.75;
+const COMMON_WORDS = new Set(require('./commonWords.json').words);
+// Looked up by comparing: a pangti word is read through a Compared view exactly as the database gives it (only
+// dandas and numbers attached to it are skipped while comparing); no changed copy of the word is made.
+const COMMON_BY_HASH = new Map();
+COMMON_WORDS.forEach((w) => {
+  const v = new Compared(w);
+  const h = hashCompared(v);
+  if (!COMMON_BY_HASH.has(h)) COMMON_BY_HASH.set(h, []);
+  COMMON_BY_HASH.get(h).push(v);
+});
+const isCommonWord = (v) => (COMMON_BY_HASH.get(hashCompared(v)) || []).some((u) => sameCompared(u, v));
 const PC_FRAGMENT = {
-  minLetters: 5,
-  minScore: 0.8,
-  shortLetters: 8,
-  shortScore: 1.0,
-  minMargin: 0.25,
-  sharedW: 0.2,
-  repeat: 0.15,
-  cap: 1.5,
-  tauS: 90,
-  distinctChange: 2,
-  distinctList: 3,
-  lock: 1.6,
-  minLineLetters: 8,
+  minLetters: PC_FR_MIN_LETTERS,
+  minScore: PC_FR_MIN_SCORE,
+  shortLetters: PC_FR_SHORT_LETTERS,
+  shortScore: PC_FR_SHORT_SCORE,
+  minMargin: PC_FR_MIN_MARGIN,
+  sharedW: PC_FR_SHARED_W,
+  repeat: PC_FR_REPEAT,
+  cap: PC_FR_CAP,
+  tauS: PC_FR_TAU_S,
+  distinctChange: PC_FR_DISTINCT_CHANGE,
+  distinctList: PC_FR_DISTINCT_LIST,
+  lock: PC_FR_LOCK,
+  minLineLetters: PC_FR_MIN_LINE_LETTERS,
+  commonW: PC_FR_COMMON_W,
 };
 // Mool Mantar home (ported from cycle 12): the Mool Mantar begins dozens of shabads, so
 // it ties exactly and never locks, leaving nothing on screen. After this many distinct
@@ -717,7 +913,76 @@ const PAATH_READ_BANIS = [21, 23, 2, 22]; // + Aarti: a shabad in both Sohila an
 // never locks. Pool the votes of a paath Bani's shabads (split over at least two)
 // into one candidate; a steady clear pooled lead locks its best shabad, and the
 // one-line paath rule then opens the Bani.
-const PAATH_POOL_BANIS = [4, AARTI_BANI]; // Jaap Sahib; Aarti (a medley of pieces)
+const PAATH_POOL_JAPJI = 0;
+const PAATH_POOL_JAPJI_MIN = 0.2; // Japji pools only on a strong line match (ported from b3048)
+// POOL_SWAIYE (Nov 5 2026, kh17): 1 = also pool the Bhatt Swaiye (Banis 81-85, ਸਵਈਏ ਮਹਲੇ ਪਹਿਲੇ ... ਪੰਜਵੇ ਕੇ), whose
+// sibling pieces share refrains, so the app finds the Swaiye as one Bani instead of hopping between siblings. 0 = off.
+const POOL_SWAIYE = 0;
+// SWITCH_SKIP_SIMRAN (Nov 5 2026, rn08): 1 = while Waheguru Simran is heard (simranHeard), the switch judge does not commit
+// a switch (vote or backstop). rn08: with the 4 s span the judge switched onto an all-Waheguru pangti during Simran at 623 s
+// and held it ~140 s; PC_FR_SKIP_SIMRAN only covers the fragment route. 0 = off.
+const SWITCH_SKIP_SIMRAN = 0;
+// SIMRAN_MODE (Dec 21 2026, Zipformer v1; 0 = off): 1 = one Simran check at the gate every lock passes (ngGateLock). A pangti
+// that is mostly Waheguru opens no other Shabad while Waheguru was heard in the last SIMRAN_MODE_W seconds, and while Simran
+// is heard no other Shabad opens unless its pangti clearly matches the latest transcript. The Shabad on screen stays.
+const SIMRAN_MODE = 0;
+const SIMRAN_MODE_W = 6;
+// SWITCH_WAHEGURU_LINE_HOLD_S (Nov 5 2026, rn08): > 0 = the switch judge does not commit onto a pangti that is itself
+// mostly Waheguru (countSimran share >= 0.5) within this many seconds of Simran last being heard. rn08: the Simran slowed
+// into syllables simranHeard no longer counts (595-640 s), and at 623 s the judge backstop switched onto
+// ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ ਵਾਹਿ ਜੀਉ and held it ~140 s. Other switches are untouched. 0 = off.
+const SWITCH_WAHEGURU_LINE_HOLD_S = 60;
+// FIND_PAATH_TEXT_MIN (Nov 5 2026, l3clip36/38): the full-text top-1 score the find-paath route needs before its acoustic
+// rescoring (3 agreeing votes over 4+ steps, margin 0.05) may lock. Shipped finds the Akhand saloks this way at 34 s;
+// Sravaani's text scores for them sit at 0.19-0.31, under the hard-coded 0.3. 0.3 = today.
+const FIND_PAATH_TEXT_MIN = 0.3;
+// FIND_PAATH_VOTES / FIND_PAATH_SPAN (Dec 2 2026, Sravaani v2, fresh Aarti): how many agreeing acoustic votes the
+// find-paath route needs, and over how many steps they must spread, before it locks. A lock a few seconds into a
+// sung Bani on little evidence held a wrong Shabad for a minute. 3 and 4 = today.
+const FIND_PAATH_VOTES = 4;
+const FIND_PAATH_SPAN = 12;
+// STUCK_LOCK_RELEASE_S (Nov 5 2026, held-out test: wrong first locks held for minutes with the follower never moving on):
+// > 0 = if the follower has not moved on through a single pangti of the locked Shabad for this many seconds since the
+// lock, and a different contender is winning, release the lock: back to searching with the Waheguru slide up, instead
+// of holding the wrong Shabad. 0 = off (today). General rule; N is never tuned on the test split.
+const STUCK_LOCK_RELEASE_S = 0;
+// STALE_HOLD_S (Nov 28 2026, Sravaani v2 trial, hard set): > 0 = while following a kirtan Shabad, if singing is heard
+// for this many seconds in total with no piece of it matching the Shabad on screen (PC_FRAGMENT_CUR_FIT), let go: Waheguru slide up and back to searching. 0 = off (today).
+const STALE_HOLD_S = 0;
+// STALE_HOLD_ASA_S (Dec 3 2026, off by default; Asa Di Vaar development recording): > 0 = the same rule, only while
+// Asa Di Vaar (Bani 90) is on screen: singing heard for this many seconds in total with no piece of it matching the
+// Vaar (a Shabad sung between Pauris that has not been found yet) puts the Waheguru slide up and goes back to searching.
+const STALE_HOLD_ASA_S = 12;
+// STALE_HOLD_ASA_FIT (Dec 4 2026): > 0 = only heard seconds whose decode does NOT match a pangti near the Vaar cursor
+// (score below this) count toward STALE_HOLD_ASA_S, so a Pauri pangti sung slowly or repeated never raises the slide.
+const STALE_HOLD_ASA_FIT = 0.7;
+// STALE_HOLD_ASA_RESET (Dec 4 2026): 1 = a heard decode that matches a pangti near the Vaar cursor starts the count again,
+// so only an unbroken stretch of singing with no match to the Vaar raises the slide.
+const STALE_HOLD_ASA_RESET = 0;
+// STALE_HOLD_ASA_FIT_ALL (Dec 4 2026): 1 = the heard decode is compared against every pangti of the Vaar (not only those near
+// the cursor), so the slide rises only when what is sung matches nothing in Asa Di Vaar.
+const STALE_HOLD_ASA_FIT_ALL = 0;
+// STALE_HOLD_ASA_VOTE (Dec 4 2026): > 0 = the slide rises only if, in the last STALE_HOLD_ASA_VOTE_WINDOW_S seconds, the text
+// search named one Shabad outside the Vaar as its top result at least this many times (a Shabad really is being sung
+// between Pauris). STALE_HOLD_ASA_VOTE_SKIP = a Shabad ID left out of that count (the all-Waheguru Shabad heard in Simran).
+const STALE_HOLD_ASA_VOTE = 8;
+const STALE_HOLD_ASA_VOTE_WINDOW_S = 30;
+const STALE_HOLD_ASA_VOTE_SKIP = 5428;
+// YOUNG_VOTE_S (Dec 5 2026, Sravaani v2 trial, off by default): > 0 = for this many seconds after a kirtan Shabad (not a
+// Bani) comes on screen, if the text search named one other Shabad as its top result (score >= YOUNG_VOTE_MIN) at least
+// YOUNG_VOTE_N times over at least YOUNG_VOTE_SPAN_S seconds inside the last YOUNG_VOTE_WINDOW_S seconds, and the Shabad
+// on screen was in none of those search results, let go: Waheguru slide up and back to searching. For a first lock on
+// an item that has ended while the next Shabad starts slowly (too few letters heard for the switch judge).
+const YOUNG_VOTE_S = 90;
+const YOUNG_VOTE_N = 6;
+const YOUNG_VOTE_MIN = 0.6;
+const YOUNG_VOTE_WINDOW_S = 20;
+const YOUNG_VOTE_SPAN_S = 8;
+const YOUNG_VOTE_SKIP = 5428; // a Shabad ID left out of the count (the all-Waheguru Shabad heard in Simran)
+// SEEK_MAX_S (Nov 28 2026): > 0 = a seeking slide that has stayed up this many seconds without
+// a switch or a return goes back to a fresh search instead of waiting on the old Shabad. 0 = off (today).
+const SEEK_MAX_S = 120;
+const PAATH_POOL_BANIS = [4, AARTI_BANI, ...(PAATH_POOL_JAPJI > 0 ? [2] : []), ...(POOL_SWAIYE > 0 ? [81, 82, 83, 84, 85] : [])]; // Jaap Sahib; Aarti (a medley of pieces); Japji (knob)
 const PAATH_POOL_STABLE = 3; // decodes the pooled lead must hold
 // The same pooling on the full-text search (the first letters of Jaap's short words
 // are often misheard, so the vote above can stay empty): this many of the last
@@ -727,7 +992,22 @@ const PAATH_POOL_HITS = 5;
 // Aarti needs fewer: its pieces are long Savaiye whose words score low when a whole hall
 // sings them, so the top line lands on an Aarti piece persistently but weakly. 4 of 8 at
 // the same score floor fires on no kirtan cold start (41 Level 2 clips) that 5 of 8 did not.
-const PAATH_POOL_HITS_BY_BANI = { [AARTI_BANI]: 4 };
+// PAATH_POOL_HITS_AARTI / PAATH_POOL_NEAR (Nov 27 2026, Sravaani v2 trial): hits needed for the Aarti, and how far below
+// the top full-text line a line of a pooled Bani may sit and still count as that decode's pooled hit (0 = top line only).
+const PAATH_POOL_HITS_AARTI = 3;
+const PAATH_POOL_NEAR = 0.1;
+// SUNG_SKIP_DWELL (Nov 29 2026, Sravaani v2 trial): > 0 = on a sung Bani (Asa Di Vaar), a move past the next line must
+// persist this many windows before the follower takes it (0 = the follower's own setting, 1 window).
+const SUNG_SKIP_DWELL = 4;
+// PAATH_POOL_WINDOW_AARTI: > 0 = the Aarti counts its hits over this many decodes (other pooled Banis keep
+// PAATH_POOL_WINDOW). PAATH_POOL_NEAR applies to lines of the Aarti only (pt01: with Jaap Sahib included, a Paath clip
+// locked a wrong Bani).
+const PAATH_POOL_WINDOW_AARTI = 24;
+// PAATH_POOL_NO_TIE: 1 = a line of the Aarti that scores the same as a line of a Shabad outside the Aarti (a pangti
+// that more than one Shabad shares) does not count as an Aarti hit: a shared pangti cannot tell which Bani is being read.
+// 2 = only when that other Shabad belongs to another Bani (a line the Aarti shares with Japji Sahib, say).
+const PAATH_POOL_NO_TIE = 2;
+const PAATH_POOL_HITS_BY_BANI = { [AARTI_BANI]: PAATH_POOL_HITS_AARTI };
 const PAATH_POOL_TEXT_MIN = 0.2; // minimum full-text score of that top line
 // Kirtan pace (engine/pace.js): on a slow PC the Shabad search runs less often (searchScale =
 // its hop / today's hop, 1 on every PC that is not paced). The search's lock evidence is counted
@@ -844,13 +1124,13 @@ function baniPreference(index, recent) {
   return prefer;
 }
 const CORRECTION_SECONDS = 45; // audio kept before a sevadaar correction
-const RETURN_WINDOW_DECODES = 240; // ~2 min at the 0.5 s following hop
+const RETURN_WINDOW_DECODES = 480; // ~2 min at the 0.5 s following hop
 // Strong-win fast path: a win this decisive (far above the 0.60/0.20 confusion
 // zone, inside the >=0.67/>=0.33 zone real switches score) counts double, so a
 // clear new shabad commits in ~2 decodes (~1s) instead of ~3. Borderline matches
 // still need the full 3 — the false-switch protection is untouched, only the
 // unmistakable cases go faster.
-const SWITCH_STRONG_MIN = 0.8; // candidate absolute score for a decisive win
+const SWITCH_STRONG_MIN = 0.85; // candidate absolute score for a decisive win
 const SWITCH_STRONG_MARGIN = 0.3; // ...and margin over the current shabad
 // Acoustic backstop (FOLLOWING phase): sung shabads the first-letter vote never
 // surfaces are the measured starvation case, so a second proposer screens the
@@ -863,6 +1143,34 @@ const BACKSTOP_CACHE_MAX = 300; // cap on cached line profiles (oldest evicted)
 // Short fragments fully contained in an unrelated short line score ~1.0 and
 // were ~3/4 of false switches on the 86-min sung stream; holding for the next
 // decode (~0.5s later) costs ~nothing.
+// JUDGE_SHORT_LETTERS (Dec 20 2026, round 3; 0 = off, today's behaviour): > 0 = while FOLLOWING, a decode with fewer than
+// DETECT_MIN_LETTERS first letters (slow Kirtan: one to three words per decode) no longer skips the whole switch judge when
+// it has at least this many first letters and SWITCH_HYP_MIN heard letters. The first-letter vote sits the decode out; the
+// judge's text-search proposer (backstop), the return slot and the seeking-slide rules run as on any decode.
+const JUDGE_SHORT_LETTERS = 0;
+// SWITCH_SPAN_UNHEARD_S (Dec 20 2026, round 3; 0 = off, today's behaviour): > 0 = the span rule does not hold a switch back
+// once this many seconds of heard singing (decodes of SWITCH_HYP_MIN letters or more) have gone by since the Shabad or Bani on
+// screen last fitted what was heard (NG_FIT, or a follower move) or came on screen. A Shabad that is being sung keeps the
+// span rule's protection against a quoted line; one that nobody has sung for this long has nothing to protect.
+const SWITCH_SPAN_UNHEARD_S = 0;
+// YOUNG_VOTE_SKIP_SIMRAN (Dec 20 2026, round 3; 0 = off, today's behaviour): 1 = a text search made while Waheguru Simran is
+// heard (simranHeard) is not added to the search-vote window of YOUNG_VOTE_S: during Simran the search names the all-Waheguru
+// Shabads, which says nothing about a change of Shabad (as PC_FR_SKIP_SIMRAN for the fragment route).
+const YOUNG_VOTE_SKIP_SIMRAN = 0;
+// JUDGE_SHORT_UNHEARD_S (Dec 20 2026, round 3; 0 = no such condition): > 0 = JUDGE_SHORT_LETTERS applies only once this many
+// seconds of heard singing have gone by with none of it fitting the Shabad or Bani on screen (counted as SWITCH_SPAN_UNHEARD_S).
+const JUDGE_SHORT_UNHEARD_S = 0;
+// SWITCH_UNHEARD_YOUNG_S (Dec 21 2026, round 4; 0 = off, today's behaviour): > 0 = a kirtan Shabad on screen (not a Bani)
+// that nothing heard has fitted for this many seconds of heard singing (counted as SWITCH_SPAN_UNHEARD_S) is judged as a
+// Shabad in its first minute is (SWITCH_YOUNG_* thresholds, no span hold). The settled thresholds protect a Shabad that
+// is being sung; one that nobody has sung for this long has nothing to protect.
+const SWITCH_UNHEARD_YOUNG_S = 0;
+// SWITCH_UNHEARD_YOUNG_SIMRAN_S (Dec 21 2026, round 4; 0 = no such condition): > 0 = SWITCH_UNHEARD_YOUNG_S does not apply
+// within this many seconds of Waheguru Simran last being heard (simranLastAt, as SWITCH_WAHEGURU_LINE_HOLD_S). In Akhand
+// Kirtan the Shabad on screen goes unheard because Simran is sung between its pangtis, not because the Shabad changed:
+// with the rule on during Simran the judge moved onto the all-Waheguru Shabads (Train Akhand Kirtan list: 13 of the 17
+// added Shabad changes came within 30 s of Simran).
+const SWITCH_UNHEARD_YOUNG_SIMRAN_S = 0;
 const SWITCH_HYP_MIN = 8; // chars of heard audio needed to count a win
 // Display hold: sung audio often yields a decode with no banidb hit, and in
 // kirtan a single pangti can take 5-25s with natural pauses. Wiping the visible
@@ -2148,6 +2456,18 @@ const VoiceFollow = () => {
   const startInFlightRef = useRef(null); // the Start being set up right now, if any
   const lineCacheRef = useRef(new Map()); // shabadId -> { linesCompared, verses } | null (loading)
   const bsWinsRef = useRef(new Map()); // backstop wins banked per shabadId (survives screen flap)
+  const lockRouteRef = useRef('other'); // bench trace: which route asked for the lock
+  const winHistRef = useRef(new Map()); // SWITCH_WIN_WINDOW: win timestamps per candidate shabadId
+  const evidRef = useRef(new Map()); // SWITCH_EVID_HALF_S: { score, t } per candidate shabadId
+  const spanRef = useRef(new Map()); // SWITCH_SPAN_S: winning { t, line } per candidate shabadId
+  const baniLeaveRef = useRef({ bani: null, win: [], fire: null }); // BANI_LEAVE_BANI: top search results while the Bani is on screen
+  const curSinceRef = useRef(0); // SWITCH_YOUNG_S: when the current Shabad came on screen
+  const spanBaniAtRef = useRef(0); // SWITCH_SPAN_BANI: last time a Bani was on screen
+  const spanAsaAtRef = useRef(0); // SWITCH_SPAN_ASA: last time Asa Di Vaar was on screen
+  const pluralityAgeRef = useRef({ start: 0, last: 0 }); // TEXT_PLURALITY_AGE_S: when this searching stretch began
+  const textPluralityRef = useRef([]); // TEXT_PLURALITY_S: recent full-text top-1 { t, key, shabadId, verseId }
+  const textLockRef = useRef([]); // TEXT_LOCK_K: last TEXT_LOCK_M text-route top-1 { shabadId, verseId, score }
+  const fragmentOk = () => true; // b-rel has no LOCK_GUARD_CHARS
   const sameGurbaniRef = useRef(new Map()); // 'a:b' -> Promise<boolean> (DUP_AWARE_LOCK)
   const bsAdoptKeyRef = useRef(''); // last screened field we ran adoption against
   // Seeking slide: while a switch evaluation is genuinely live (a contender is
@@ -2155,6 +2475,10 @@ const VoiceFollow = () => {
   // of a possibly-wrong shabad. seekingRef tracks whether WE put it up, so we
   // never clear a misc slide the user opened themselves.
   const seekingRef = useRef(false);
+  const asaStallRef = useRef({ session: null, cursor: null, heardS: 0 }); // STALE_HOLD_ASA_S
+  const youngVoteRef = useRef({ cur: null, win: [] }); // YOUNG_VOTE_S: recent text-search tops while a young Shabad is on screen
+  const asaVoteRef = useRef([]); // STALE_HOLD_ASA_VOTE: recent top text-search results while the Vaar is on screen
+  const seekQuietRef = useRef(0); // SEEK_QUIET_S: when the leading contender last fell to 0 wins under the slide
   // Not-Gurbani slide (NG_*): ours = we put the Waheguru slide up for non-Gurbani audio;
   // lastFit = when Gurbani last fitted; hops = the last NG_TALK_MS of decodes ({t, s, fit,
   // word}); lastProgress = the follower's last move on; back = fitting decodes in a row while
@@ -2317,6 +2641,12 @@ const VoiceFollow = () => {
             sung: ngSung(r),
             voice: r.speech + r.singing >= 0.15,
           });
+          // Logging only: the classifier window as the trace sees it (session log, and the bench
+          // trace when the replay driver provides __recordSm).
+          const smEv = { speech: r.speech, singing: r.singing, music: r.music, ...ng.sm[ng.sm.length - 1] };
+          sessionLog.logEvent('sm', { session: sessionIdRef.current, ...smEv });
+          // eslint-disable-next-line no-undef
+          if (typeof __recordSm === 'function') __recordSm(smEv);
           while (ng.sm.length && now - ng.sm[0].t > NG_KEEP_MS) ng.sm.shift();
           // Singing is back (kirtan, or paath read together): Autopilot chooses again from a
           // fresh search (the Shabad from before may not be the one being sung). Our slide
@@ -2494,6 +2824,27 @@ const VoiceFollow = () => {
         ngNotSungNow()
       ) {
         return true; // a heading that is only the Fateh: never a Shabad to open
+      }
+      // Simran check at the one gate every automatic Shabad change passes (SIMRAN_MODE): a pangti that is
+      // mostly Waheguru opens no other Shabad while Waheguru was heard in the last SIMRAN_MODE_W s; while
+      // Simran is heard, no other Shabad opens unless its pangti clearly matches what was heard.
+      if (
+        SIMRAN_MODE > 0 &&
+        !opts.promote &&
+        !opts.window &&
+        cand.shabadId !== currentShabadIdRef.current &&
+        (waheguruLineText(anvaad.unicode(cand.verse || ''))
+          ? ng.simran.heard.some((x) => x.has && now - x.t <= SIMRAN_MODE_W * 1000)
+          : simranHeard(ng.simran, now) && !ngCandHeard(cand))
+      ) {
+        // the switch judge starts over instead of holding a won slot for this candidate
+        switchCandRef.current = null;
+        backstopRef.current = null;
+        if (now - ng.holdLogAt > 5000) {
+          ng.holdLogAt = now;
+          sessionLog.logEvent('simran_block', { session: sessionIdRef.current, to: cand.shabadId });
+        }
+        return true;
       }
       // Waheguru Simran: no Shabad is opened over it (Renton: a Shabad of Bhai Nand Lal Ji went up
       // 25 s into the sangat's Simran; its pangti matched what was heard at 0.44-0.60), unless its
@@ -2926,7 +3277,8 @@ const VoiceFollow = () => {
       const now = Date.now();
       const raw = (rout.text || '').trim();
       if (raw) ng.texts.push({ t: now, text: raw });
-      if (raw) noteSimran(ng.simran, now, raw);
+      if (raw) noteSimran(ng.simran, now, raw, SIMRAN_MODE > 0);
+      if (simranHeard(ng.simran, now)) ng.simranLastAt = now; // SWITCH_WAHEGURU_LINE_HOLD_S
       while (ng.texts.length && now - ng.texts[0].t > NG_RET_TEXT_MS) ng.texts.shift();
       if (now - (ng.retAt || 0) < NG_RET_EVERY_MS) return;
       const joined = ng.texts
@@ -3499,6 +3851,7 @@ const VoiceFollow = () => {
         ? await engine.createPaathFollower(verses, {
             inputSr: sampleRate,
             baniId: sundarGutkaBaniId,
+            ...(SUNG_SKIP_DWELL > 0 ? { sungSkipDwell: SUNG_SKIP_DWELL } : {}),
           })
         : await engine.createFollower(verses, { inputSr: sampleRate, ...KIRTAN_FOLLOW });
       if (session !== sessionRef.current) return;
@@ -3905,7 +4258,83 @@ const VoiceFollow = () => {
       const client = await ensureFlIndex();
       if (!client || signal.aborted) return null;
       try {
-        return await client.search(text, cap, { signal });
+        const noteTop = (list) => {
+          if (YOUNG_VOTE_S > 0) {
+            const yv = youngVoteRef.current;
+            const curY = currentShabadIdRef.current;
+            if (curY == null || baniIdOf(curY) != null) {
+              yv.cur = null;
+              yv.win = [];
+            } else {
+              if (yv.cur !== curY) {
+                yv.cur = curY;
+                yv.win = [];
+              }
+              const nowY = Date.now();
+              const topY = list && list[0];
+              if (!(YOUNG_VOTE_SKIP_SIMRAN > 0 && simranHeard(ngRef.current.simran, nowY)))
+                yv.win.push({
+                  t: nowY,
+                  id: topY ? topY.shabadId : null,
+                  s: topY ? topY.score : 0,
+                  curIn: !!(list && list.some((c) => c.shabadId === curY)),
+                });
+              while (yv.win.length && nowY - yv.win[0].t > YOUNG_VOTE_WINDOW_S * 1000) yv.win.shift();
+            }
+          }
+          if (STALE_HOLD_ASA_VOTE > 0) {
+            const win = asaVoteRef.current;
+            const nowV = Date.now();
+            if (baniIdOf(currentShabadIdRef.current) !== SWITCH_SPAN_ASA_BANI) win.length = 0;
+            else {
+              const topV = list && list[0];
+              win.push({ t: nowV, id: topV ? topV.shabadId : null });
+              while (win.length && nowV - win[0].t > STALE_HOLD_ASA_VOTE_WINDOW_S * 1000) win.shift();
+            }
+          }
+          if (!(BANI_LEAVE_BANI > 0)) return;
+          const st = baniLeaveRef.current;
+          const b = baniIdOf(currentShabadIdRef.current);
+          if (b !== BANI_LEAVE_BANI) {
+            st.bani = null;
+            st.win = [];
+            st.fire = null;
+            return;
+          }
+          if (st.bani !== b) {
+            st.bani = b;
+            st.win = [];
+            st.fire = null;
+          }
+          const now = Date.now();
+          const top = list && list[0];
+          st.win.push({ t: now, id: top ? top.shabadId : null, s: top ? top.score : 0 });
+          while (st.win.length && now - st.win[0].t > BANI_LEAVE_WINDOW_S * 1000) st.win.shift();
+          if (!top || top.score < BANI_LEAVE_MIN) return;
+          if (curBaniShabadsRef.current && curBaniShabadsRef.current.has(top.shabadId)) return;
+          const hits = st.win.filter((x) => x.id === top.shabadId && x.s >= BANI_LEAVE_MIN);
+          if (
+            hits.length >= BANI_LEAVE_HITS &&
+            now - hits[0].t >= BANI_LEAVE_SPAN_S * 1000 &&
+            hits.length / st.win.length >= BANI_LEAVE_SHARE
+          ) {
+            st.fire = { shabadId: top.shabadId, verseId: top.verseId };
+          }
+        };
+        const whole = await client.search(text, cap, { signal });
+        noteTop(whole);
+        // TEXT_TAIL_WORDS: a long window of short lines (Jaap) dilutes the whole-window score;
+        // also match its last words and keep each line's better score.
+        const words = String(text).trim().split(/\s+/);
+        if (!(TEXT_TAIL_WORDS > 0) || words.length <= TEXT_TAIL_WORDS || signal.aborted) return whole;
+        const tail = await client.search(words.slice(-TEXT_TAIL_WORDS).join(' '), cap, { signal });
+        noteTop(tail);
+        const best = new Map();
+        [...(whole || []), ...(tail || [])].forEach((c) => {
+          const k = `${c.shabadId}:${c.verseId}`;
+          if (!best.has(k) || c.score > best.get(k).score) best.set(k, c);
+        });
+        return [...best.values()].sort((a, b) => b.score - a.score).slice(0, cap);
       } catch (error) {
         if (error.name !== 'AbortError') {
           // A dead worker (timeout, crash) is let go so the next call rebuilds; a ready one
@@ -3956,9 +4385,17 @@ const VoiceFollow = () => {
     async (cand, opts = {}) => {
       if (!cand || !cand.verse) return;
       if (lockingRef.current) return; // a lock/switch is already committing
+      winHistRef.current = new Map();
+      spanRef.current = new Map();
+      evidRef.current = new Map();
+      textLockRef.current = [];
       // Ardas recognised, or its hold still on: Autopilot keeps the
       // Waheguru slide and chooses nothing else. The sevadaar's own picks always go through.
       if (!opts.manual && ngGateLock(cand, opts)) return;
+      // Bench trace only (no behaviour): the route behind this lock/switch, when the replay driver records it.
+      // eslint-disable-next-line no-undef
+      if (typeof __recordRoute === 'function') __recordRoute({ route: opts.manual ? 'manual' : lockRouteRef.current, shabadId: cand.shabadId, verseId: cand.verseId, from: currentShabadIdRef.current ?? null });
+      lockRouteRef.current = 'other';
       // The sevadaar picked a Shabad themself: the hold is over, their choice stands.
       if (opts.manual && ngRef.current.hold) ngTakeDown('sevadaar');
       lockingRef.current = true;
@@ -4019,6 +4456,7 @@ const VoiceFollow = () => {
                 ? await engine.createPaathFollower(profile.verses, {
                     inputSr: sampleRateRef.current,
                     baniId,
+                    ...(SUNG_SKIP_DWELL > 0 ? { sungSkipDwell: SUNG_SKIP_DWELL } : {}),
                     startLine: profile.verses.findIndex((v) => v.verseId === cand.verseId),
                     // A Bani opened from the Shabad line just locked starts there (opts.startAt:
                     // the paath-line and two-shabads-in-order rules).
@@ -4142,6 +4580,7 @@ const VoiceFollow = () => {
         bsAdoptKeyRef.current = '';
         if (cand.shabadId !== currentShabadIdRef.current) {
           currentShabadIdRef.current = cand.shabadId;
+          curSinceRef.current = Date.now();
           if (typeof cand.shabadId === 'number') {
             recentShabadsRef.current = [
               ...recentShabadsRef.current.filter((x) => x !== cand.shabadId),
@@ -4382,6 +4821,7 @@ const VoiceFollow = () => {
     ps.streak += 1;
     ps.cross = { sid: null, n: 0 };
     ps.backs = 0;
+    if (currentShabadIdRef.current !== sid) curSinceRef.current = Date.now();
     currentShabadIdRef.current = sid;
     recentShabadsRef.current = [...recentShabadsRef.current.filter((x) => x !== sid), sid].slice(
       -RECENT_SHABADS,
@@ -4670,6 +5110,7 @@ const VoiceFollow = () => {
                 return;
               const at = moolProfile.verses.findIndex((v) => v.verseId === 1);
               if (at >= 0) {
+                lockRouteRef.current = 'mool'; // bench trace only
                 autopilotLock({ shabadId: 1, verseId: 1, verse: moolProfile.rawLines[at] });
                 return;
               }
@@ -4686,36 +5127,71 @@ const VoiceFollow = () => {
             memory.step !== step;
           const poolIndex = await getBaniIndex().catch(() => null);
           if (stale()) return;
-          const poolBani =
-            top &&
-            poolIndex &&
-            top.score >= PAATH_POOL_TEXT_MIN &&
-            !PAATH_SKIP_SHABADS.has(top.shabadId)
-              ? (poolIndex.byShabad.get(top.shabadId) || [])
+          const poolBaniOf = (l) =>
+            l && poolIndex && !PAATH_SKIP_SHABADS.has(l.shabadId)
+              ? (poolIndex.byShabad.get(l.shabadId) || [])
                   .map((x) => x.bani)
                   .find((b) => PAATH_POOL_BANIS.includes(b))
               : undefined;
+          const poolTop =
+            PAATH_POOL_NEAR > 0 && top
+              ? (leaders || []).find(
+                  (l) => l.score >= top.score - PAATH_POOL_NEAR && poolBaniOf(l) === AARTI_BANI,
+                ) || top
+              : top;
+          const poolTied =
+            PAATH_POOL_NO_TIE > 0 &&
+            poolTop &&
+            poolBaniOf(poolTop) === AARTI_BANI &&
+            (leaders || []).some(
+              (l) =>
+                l.shabadId !== poolTop.shabadId &&
+                (PAATH_POOL_NO_TIE > 1
+                  ? (() => {
+                      const bs = (poolIndex && poolIndex.byShabad.get(l.shabadId)) || [];
+                      return bs.length > 0 && !bs.some((x) => x.bani === AARTI_BANI);
+                    })()
+                  : poolBaniOf(l) !== AARTI_BANI) &&
+                Math.abs(l.score - poolTop.score) < 1e-6,
+            );
+          const poolBaniRaw = poolTied ? undefined : poolBaniOf(poolTop);
+          // Japji pools only on a strong line match (PAATH_POOL_JAPJI_MIN).
+          const poolBani =
+            poolBaniRaw != null &&
+            poolTop.score >= (poolBaniRaw === 2 ? PAATH_POOL_JAPJI_MIN : PAATH_POOL_TEXT_MIN)
+              ? poolBaniRaw
+              : undefined;
           memory.pool = [...(memory.pool || []), poolBani ?? null].slice(
-            -perSearch(PAATH_POOL_WINDOW, scale),
+            -perSearch(Math.max(PAATH_POOL_WINDOW, PAATH_POOL_WINDOW_AARTI), scale),
           );
           if (
             poolBani != null &&
-            memory.pool.filter((b) => b === poolBani).length >=
+            memory.pool
+              .slice(
+                -perSearch(
+                  poolBani === AARTI_BANI && PAATH_POOL_WINDOW_AARTI > 0
+                    ? PAATH_POOL_WINDOW_AARTI
+                    : PAATH_POOL_WINDOW,
+                  scale,
+                ),
+              )
+              .filter((b) => b === poolBani).length >=
               perSearch(PAATH_POOL_HITS_BY_BANI[poolBani] || PAATH_POOL_HITS, scale)
           ) {
             let poolProfile;
             try {
-              poolProfile = await loadShabadProfile(top.shabadId);
+              poolProfile = await loadShabadProfile(poolTop.shabadId);
             } catch (_) {
               return;
             }
             if (stale()) return;
-            const at = poolProfile.verses.findIndex((v) => v.verseId === top.verseId);
+            const at = poolProfile.verses.findIndex((v) => v.verseId === poolTop.verseId);
             if (at >= 0) {
               memory.pool = [];
+              lockRouteRef.current = 'pool-jaap'; // bench trace only
               autopilotLock({
-                shabadId: top.shabadId,
-                verseId: top.verseId,
+                shabadId: poolTop.shabadId,
+                verseId: poolTop.verseId,
                 verse: poolProfile.rawLines[at],
               });
               return;
@@ -4723,7 +5199,7 @@ const VoiceFollow = () => {
           }
           if (
             top &&
-            top.score >= 0.3 &&
+            top.score >= FIND_PAATH_TEXT_MIN &&
             margin >= AP_LOCK_TEXT_MARGIN &&
             leaders.length >= 3 &&
             acousticPcm?.length
@@ -4776,14 +5252,15 @@ const VoiceFollow = () => {
               }
               const agreeing = memory.acousticVotes.filter((v) => v.id === top.shabadId);
               if (
-                agreeing.length >= 3 &&
-                step - agreeing[0].step >= 4 &&
+                agreeing.length >= FIND_PAATH_VOTES &&
+                step - agreeing[0].step >= FIND_PAATH_SPAN &&
                 scored[0].id === top.shabadId &&
                 scored[0].score - scored[1].score >= 0.05
               ) {
                 const profile = profiles[0];
                 const canonicalIndex = profile.verses.findIndex((v) => v.verseId === top.verseId);
                 if (canonicalIndex >= 0) {
+                  lockRouteRef.current = 'find-paath'; // bench trace only
                   autopilotLock({
                     shabadId: top.shabadId,
                     verseId: top.verseId,
@@ -4869,6 +5346,7 @@ const VoiceFollow = () => {
               const at = profile.verses.findIndex((v) => v.verseId === lockVerse);
               if (at >= 0) {
                 memory.kf = null;
+                lockRouteRef.current = 'find-pangti'; // bench trace only
                 autopilotLock({
                   shabadId: lockId,
                   verseId: lockVerse,
@@ -4993,6 +5471,7 @@ const VoiceFollow = () => {
                 return;
               const canonicalIndex = profile.verses.findIndex((v) => v.verseId === top.verseId);
               if (canonicalIndex >= 0) {
+                lockRouteRef.current = 'find-context'; // bench trace only
                 autopilotLock({
                   shabadId: top.shabadId,
                   verseId: top.verseId,
@@ -5073,6 +5552,7 @@ const VoiceFollow = () => {
                 const at = profile ? profile.verses.findIndex((v) => v.verseId === k0.verseId) : -1;
                 if (at >= 0) {
                   if (SHADOW_BUILD) diag(`vf pankti cumulation switch -> ${k0.shabadId}`);
+                  lockRouteRef.current = 'pangti'; // bench trace only
                   autopilotLock({
                     shabadId: k0.shabadId,
                     verseId: k0.verseId,
@@ -5083,6 +5563,109 @@ const VoiceFollow = () => {
               }
             }
           }
+        }
+      }
+      // YOUNG_VOTE_S: a young kirtan Shabad on screen, the search keeps naming one other Shabad and never this one.
+      if (
+        YOUNG_VOTE_S > 0 &&
+        autopilotRef.current &&
+        phaseRef.current === 'following' &&
+        !lockingRef.current &&
+        !isMiscSlideRef.current &&
+        !seekingRef.current &&
+        currentShabadIdRef.current != null &&
+        baniIdOf(currentShabadIdRef.current) == null &&
+        Date.now() - curSinceRef.current < YOUNG_VOTE_S * 1000
+      ) {
+        const yv = youngVoteRef.current;
+        const curY = currentShabadIdRef.current;
+        if (yv.cur === curY && yv.win.length && !yv.win.some((x) => x.curIn)) {
+          const firstAt = new Map();
+          const counts = new Map();
+          let fire = false;
+          yv.win.forEach((x) => {
+            if (x.id == null || x.id === curY || x.id === YOUNG_VOTE_SKIP || x.s < YOUNG_VOTE_MIN) return;
+            if (!firstAt.has(x.id)) firstAt.set(x.id, x.t);
+            const n = (counts.get(x.id) || 0) + 1;
+            counts.set(x.id, n);
+            if (n >= YOUNG_VOTE_N && x.t - firstAt.get(x.id) >= YOUNG_VOTE_SPAN_S * 1000) fire = true;
+          });
+          if (fire) {
+            sessionLog.logEvent('stale_release', { session: sessionIdRef.current, from: curY, youngVote: 1 });
+            if (typeof __recordRoute === 'function') __recordRoute({ route: 'young-vote-release', from: curY });
+            yv.win = [];
+            seekingRef.current = true; // our seeking slide: the next lock takes it down
+            try {
+              setMiscSlideText(slideStrings.waheguru);
+              setIsMiscSlide(true);
+            } catch (_) {
+              /* Closing store. */
+            }
+            if (ngEnterSearchingRef.current) ngEnterSearchingRef.current();
+            return;
+          }
+        }
+      }
+      // STALE_HOLD_ASA_S: Asa Di Vaar on screen, singing heard, and the follower has not moved to another pangti of the
+      // Vaar for this many heard seconds: a Shabad is being sung between Pauris. Waheguru slide up, back to searching.
+      if (
+        STALE_HOLD_ASA_S > 0 &&
+        autopilotRef.current &&
+        phaseRef.current === 'following' &&
+        !lockingRef.current &&
+        baniIdOf(currentShabadIdRef.current) === SWITCH_SPAN_ASA_BANI
+      ) {
+        const st = asaStallRef.current;
+        const cursorNow = curCursorRef.current;
+        if (st.session !== session || st.cursor !== cursorNow) {
+          st.session = session;
+          st.cursor = cursorNow;
+          st.heardS = 0;
+        } else if (
+          heardForComparing(text).length >= PC_QUIET_LETTERS &&
+          !simranHeard(ngRef.current.simran, Date.now())
+        ) {
+          let fits = false;
+          if (STALE_HOLD_ASA_FIT > 0 && cursorNow != null && curLinesComparedRef.current) {
+            const near =
+              STALE_HOLD_ASA_FIT_ALL > 0
+                ? curLinesComparedRef.current
+                : curLinesComparedRef.current.slice(Math.max(0, cursorNow - BANI_CUR_SPAN), cursorNow + BANI_CUR_SPAN + 1);
+            fits =
+              maxLineScore(heardForComparing(text).slice(-SWITCH_HYP_SLICE), near, SWITCH_CAND_MIN_LINE_CHARS) >=
+              STALE_HOLD_ASA_FIT;
+          }
+          if (!fits) st.heardS += AP_REC_HOP_S;
+          else if (STALE_HOLD_ASA_RESET > 0) st.heardS = 0;
+        }
+        let asaVoteOk = true;
+        if (STALE_HOLD_ASA_VOTE > 0 && st.heardS >= STALE_HOLD_ASA_S) {
+          const counts = new Map();
+          let bestN = 0;
+          asaVoteRef.current.forEach((x) => {
+            if (x.id == null || x.id === STALE_HOLD_ASA_VOTE_SKIP) return;
+            if (curBaniShabadsRef.current && curBaniShabadsRef.current.has(x.id)) return;
+            const n = (counts.get(x.id) || 0) + 1;
+            counts.set(x.id, n);
+            if (n > bestN) bestN = n;
+          });
+          asaVoteOk = bestN >= STALE_HOLD_ASA_VOTE;
+        }
+        if (st.heardS >= STALE_HOLD_ASA_S && asaVoteOk && !isMiscSlideRef.current && !seekingRef.current) {
+          const fromId = currentShabadIdRef.current;
+          sessionLog.logEvent('stale_release', { session: sessionIdRef.current, from: fromId, asaStallS: Math.round(st.heardS) });
+          if (typeof __recordRoute === 'function')
+            __recordRoute({ route: 'asa-stall-release', from: fromId, unfitS: Math.round(st.heardS) });
+          st.heardS = 0;
+          seekingRef.current = true; // our seeking slide: the next lock takes it down
+          try {
+            setMiscSlideText(slideStrings.waheguru);
+            setIsMiscSlide(true);
+          } catch (_) {
+            /* Closing store. */
+          }
+          if (ngEnterSearchingRef.current) ngEnterSearchingRef.current();
+          return;
         }
       }
       // --- Fragment confirm (fragmentConfirm.js): short pieces of the next pangti, scored
@@ -5180,7 +5763,21 @@ const VoiceFollow = () => {
                 (l) => l && l.length >= PC_FRAGMENT.minLineLetters,
               ).length;
               if (!(PC_FRAGMENT_MIN_PANGTIS > 0 && real < PC_FRAGMENT_MIN_PANGTIS))
-                cands.push({ id, role, linesCompared: prof.linesCompared, prof });
+                cands.push({
+                  id,
+                  role,
+                  linesCompared: prof.linesCompared,
+                  prof,
+                  // PC_FR_COMMON_W: which pangtis are mostly very common words (whole words, never split;
+                  // each word read as the database gives it, see isCommonWord)
+                  common:
+                    PC_FR_COMMON_W > 0
+                      ? (prof.verses || []).map((v) => {
+                          const ws = (v.words || []).map((w) => new Compared(w)).filter((w) => w.length);
+                          return ws.length > 0 && ws.filter(isCommonWord).length / ws.length >= PC_FR_COMMON_SHARE;
+                        })
+                      : null,
+                });
             } else if (!fc.has(id) && loads < 2) {
               loads += 1;
               if (fc.size >= PC_FRAGMENT_CACHE) {
@@ -5199,12 +5796,15 @@ const VoiceFollow = () => {
                 });
             }
           });
-          const r = fragStep(
-            fr.store,
-            { hyp: hypFull, cur: { linesCompared: curLinesComparedRef.current }, cands },
-            partialRatio,
-            PC_FRAGMENT,
-          );
+          const r =
+            PC_FR_SKIP_SIMRAN && simranHeard(ngRef.current.simran, Date.now())
+              ? { hits: [], ready: null, sCur: 0 }
+              : fragStep(
+                  fr.store,
+                  { hyp: hypFull, cur: { linesCompared: curLinesComparedRef.current }, cands },
+                  partialRatio,
+                  PC_FRAGMENT,
+                );
           if (r.hits.length) {
             r.hits.forEach((h) => {
               if (h.w >= 1) fr.recent.set(h.id, { at: nowMs, index: h.index, len: hypFull.length });
@@ -5231,6 +5831,51 @@ const VoiceFollow = () => {
             });
           }
           let gate = null;
+          if (r.sCur >= PC_FRAGMENT_CUR_FIT) fr.curFitAt = nowMs;
+          const staleS =
+            STALE_HOLD_ASA_S > 0 && baniIdOf(curId) === SWITCH_SPAN_ASA_BANI ? STALE_HOLD_ASA_S : STALE_HOLD_S;
+          if (staleS > 0 || SEEK_MAX_S > 0) {
+            if (r.sCur >= PC_FRAGMENT_CUR_FIT || fr.staleCur !== curId) {
+              fr.staleCur = curId;
+              fr.unfitS = 0;
+            } else if (
+              hypFull.length >= PC_QUIET_LETTERS &&
+              !simranHeard(ngRef.current.simran, nowMs)
+            )
+              fr.unfitS = (fr.unfitS || 0) + AP_REC_HOP_S;
+            const seekLong =
+              SEEK_MAX_S > 0 &&
+              seekingRef.current &&
+              nowMs - (fr.seekUpAt || nowMs) >= SEEK_MAX_S * 1000;
+            if (
+              seekLong ||
+              (staleS > 0 && fr.unfitS >= staleS && !isMiscSlideRef.current && !seekingRef.current)
+            ) {
+              sessionLog.logEvent('stale_release', {
+                session: sessionIdRef.current,
+                from: curId,
+                unfitS: Math.round(fr.unfitS),
+              });
+              if (typeof __recordRoute === 'function')
+                __recordRoute({ route: seekLong ? 'seek-long-release' : 'stale-release', from: curId, unfitS: Math.round(fr.unfitS) });
+              fr.unfitS = 0;
+              seekingRef.current = true; // our seeking slide: the next lock takes it down
+              try {
+                setMiscSlideText(slideStrings.waheguru);
+                setIsMiscSlide(true);
+              } catch (_) {
+                /* Closing store. */
+              }
+              if (ngEnterSearchingRef.current) ngEnterSearchingRef.current();
+              return;
+            }
+          }
+          if (
+            r.ready &&
+            PC_FRAGMENT_CUR_HOLD_S > 0 &&
+            nowMs - (fr.curFitAt || 0) < PC_FRAGMENT_CUR_HOLD_S * 1000
+          )
+            gate = 'curfit';
           if (r.ready) {
             const rc = cands.find((x) => x.id === r.ready.id);
             const need =
@@ -5272,10 +5917,11 @@ const VoiceFollow = () => {
           ) {
             const c = cands.find((x) => x.id === r.ready.id);
             const v = (c && c.prof.verses[r.ready.index]) || {};
-            if (v.verseId) {
+            if (v.verseId && !(PC_FRAGMENT_NO_WAHEGURU_SHABAD > 0 && waheguruShabad(c.prof.displayLines))) {
               if (SHADOW_BUILD) diag(`vf fragment confirm -> ${r.ready.id}`);
               fr.store = new Map();
               fr.lastConfirm = nowMs;
+              lockRouteRef.current = 'fragment'; // bench trace only
               await autopilotLock({
                 shabadId: r.ready.id,
                 verseId: v.verseId,
@@ -5290,7 +5936,22 @@ const VoiceFollow = () => {
       // Search uses ASCII-font first letters (the DB's FirstLetterStr encoding).
       // The recognizer's unverified text is never a display or canonical source.
       const fl = toAsciiFirstLetters(text);
-      if (fl.length < DETECT_MIN_LETTERS) return;
+      const shortJudge =
+        JUDGE_SHORT_LETTERS > 0 &&
+        !!autopilotRef.current &&
+        phaseRef.current === 'following' &&
+        fl.length < DETECT_MIN_LETTERS &&
+        fl.length >= JUDGE_SHORT_LETTERS &&
+        heardForComparing(text).length >= SWITCH_HYP_MIN &&
+        (JUDGE_SHORT_UNHEARD_S <= 0 ||
+          (ngRef.current.hops || []).filter(
+            (h) => h.t > Math.max(ngRef.current.lastFit || 0, curSinceRef.current || 0),
+          ).length *
+            AP_REC_HOP_S >=
+            JUDGE_SHORT_UNHEARD_S);
+      if (!shortJudge) {
+        if (fl.length < DETECT_MIN_LETTERS) return;
+      }
       const sequence = ++transcriptSeqRef.current;
       const phase = phaseRef.current;
       const originShabad = currentShabadIdRef.current;
@@ -5307,12 +5968,13 @@ const VoiceFollow = () => {
       // Fade prior evidence a touch each decode so the tally tracks what's being
       // sung now, not a false start from a few seconds ago.
       const votes = detectVotesRef.current;
-      votes.forEach((v, k) => {
-        const sk = scaleFor(k);
-        const nv = v * (sk > 1 ? DETECT_VOTE_DECAY ** sk : DETECT_VOTE_DECAY);
-        if (nv < 0.4) votes.delete(k);
-        else votes.set(k, nv);
-      });
+      if (!shortJudge)
+        votes.forEach((v, k) => {
+          const sk = scaleFor(k);
+          const nv = v * (sk > 1 ? DETECT_VOTE_DECAY ** sk : DETECT_VOTE_DECAY);
+          if (nv < 0.4) votes.delete(k);
+          else votes.set(k, nv);
+        });
 
       // Build the query set: contiguous n-grams (CONTAINS — tolerant of errors in
       // the surrounding letters), a couple of leave-one-out variants of the recent
@@ -5340,7 +6002,7 @@ const VoiceFollow = () => {
       for (let d = 1; d < tail.length - 1; d += 1) {
         addQ(tail.slice(0, d) + tail.slice(d + 1), tail.length - 1, FIRST_LETTERS_ANYWHERE);
       }
-      if (!queries.length) return;
+      if (!queries.length && !shortJudge) return;
 
       const results = await Promise.all(
         queries.map((g) =>
@@ -5374,7 +6036,7 @@ const VoiceFollow = () => {
         });
       });
 
-      if (!votes.size) {
+      if (!votes.size && !shortJudge) {
         if (!(autopilotRef.current && phaseRef.current === 'following')) {
           // Hold the last shortlist across a few no-hit decodes (sung audio
           // often misses a decode) instead of flashing it away; only clear
@@ -5397,7 +6059,7 @@ const VoiceFollow = () => {
       // share of the whole ambiguous field. Candidate bars are shown relative to
       // the leader so the top guess reads as a full bar.
       const ranked = [...votes.entries()].sort((a, b) => b[1] - a[1]);
-      const best = ranked[0][1];
+      const best = ranked.length ? ranked[0][1] : 0;
       let runnerUp = 1;
       if (DUP_AWARE_LOCK && autopilotRef.current && phaseRef.current === 'searching') {
         // A copy of the leader's text is the same candidate, not its rival.
@@ -5411,7 +6073,7 @@ const VoiceFollow = () => {
         if (!isCurrentTranscript()) return;
       }
       const second = ranked[runnerUp] ? ranked[runnerUp][1] : 0;
-      const leaderId = ranked[0][0];
+      const leaderId = ranked.length ? ranked[0][0] : null;
       const lead = best / (best + second || best);
 
       const shortlist = ranked.slice(0, DETECT_TOP_N).map(([sid, v]) => {
@@ -5424,7 +6086,7 @@ const VoiceFollow = () => {
           share: v / best,
         };
       });
-      publishRanks(shortlist);
+      if (!shortJudge) publishRanks(shortlist);
       if (!(autopilotRef.current && phaseRef.current === 'following')) {
         boardRef.current.search({ ranked, rows: rowByShabad });
         publishBoard();
@@ -5434,7 +6096,9 @@ const VoiceFollow = () => {
       if (!(autopilotRef.current && phaseRef.current === 'following')) setCands(shortlist);
 
       const st = detectStableRef.current;
-      if (leaderId === st.id) st.count += 1;
+      if (shortJudge) {
+        /* a short decode casts no first-letter vote: the leader count stays as it is */
+      } else if (leaderId === st.id) st.count += 1;
       else {
         st.id = leaderId;
         st.count = 1;
@@ -5452,7 +6116,8 @@ const VoiceFollow = () => {
       }
 
       const cand = shortlist[0];
-      if (!cand || !cand.verse) return;
+      if ((!cand || !cand.verse) && !shortJudge) return;
+      if (shortJudge && phaseRef.current !== 'following') return;
 
       if (autopilotRef.current) {
         // A lock/switch already committing? Let it finish before deciding again.
@@ -5480,8 +6145,123 @@ const VoiceFollow = () => {
               poolStableRef.current.count >= perSearchStable(PAATH_POOL_STABLE, scale)
             ) {
               poolStableRef.current = { bani: null, count: 0 };
+              lockRouteRef.current = 'pool'; // bench trace only
               autopilotLock({ shabadId: pooled.sid, verseId: row.verseId, verse: row.verse });
               return;
+            }
+          }
+          // Text-led first lock (TEXT_LOCK_K): the full-text route alone, held over K of M decodes.
+          if (TEXT_LOCK_K > 0) {
+            const tops = await searchCanonicalText(text, 1, abort.signal);
+            if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+            const top = tops && tops[0];
+            const tl = textLockRef.current;
+            // A PAATH_POOL_BANIS Bani (Jaap) spreads over many shabads: count its lines as one key.
+            let key = top ? `s${top.shabadId}` : null;
+            if (top && TEXT_LOCK_BANI > 0) {
+              const bIndex = await getBaniIndex().catch(() => null);
+              if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+              const b = bIndex && !PAATH_SKIP_SHABADS.has(top.shabadId)
+                ? (bIndex.byShabad.get(top.shabadId) || []).map((x) => x.bani).find((x) => PAATH_POOL_BANIS.includes(x))
+                : undefined;
+              if (b != null) key = `b${b}`;
+            }
+            tl.push(top ? { key, shabadId: top.shabadId, verseId: top.verseId, score: top.score, words: heardForComparing(text).split(/\s+/).filter(Boolean) } : null);
+            while (tl.length > TEXT_LOCK_M) tl.shift();
+            if (top && top.score >= TEXT_LOCK_MIN) {
+              const hits = tl.filter((x) => x && x.key === key && x.score >= TEXT_LOCK_MIN);
+              const n = hits.length;
+              // TEXT_LOCK_MIN_WORDS: the same short phrase heard again is one piece of evidence, not K
+              // (GAB kh15: four words repeated for 8 s locked a Shabad the clip never sings).
+              const distinct = new Set(hits.flatMap((x) => x.words || [])).size;
+              if (n >= TEXT_LOCK_K && distinct >= TEXT_LOCK_MIN_WORDS && fragmentOk()) {
+                let verse = null;
+                try {
+                  verse = await banidb.getVerse(top.shabadId, top.verseId);
+                } catch (_) {
+                  verse = null;
+                }
+                if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+                if (verse) {
+                  sessionLog.logEvent('text_lock', { session: sessionIdRef.current, shabadId: top.shabadId, verseId: top.verseId, n });
+                  textLockRef.current = [];
+                  lockRouteRef.current = 'textlock'; // bench trace only
+                  autopilotLock({ shabadId: top.shabadId, verseId: top.verseId, verse });
+                  return;
+                }
+              }
+            }
+          }
+          // Plurality text lock (TEXT_PLURALITY_S): the Shabad most often rank-1 over the last few seconds.
+          if (TEXT_PLURALITY_S > 0) {
+            const ptops = await searchCanonicalText(text, 1, abort.signal);
+            if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+            const pt = ptops && ptops[0];
+            let pkey = pt ? `s${pt.shabadId}` : null;
+            if (pt && TEXT_LOCK_BANI > 0) {
+              const bIndex = await getBaniIndex().catch(() => null);
+              if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+              const b = bIndex && !PAATH_SKIP_SHABADS.has(pt.shabadId)
+                ? (bIndex.byShabad.get(pt.shabadId) || []).map((x) => x.bani).find((x) => PAATH_POOL_BANIS.includes(x))
+                : undefined;
+              if (b != null) pkey = `b${b}`;
+            }
+            const nowP = Date.now();
+            const pa = pluralityAgeRef.current;
+            if (!pa.last || nowP - pa.last > 5000) pa.start = nowP;
+            pa.last = nowP;
+            const pOldEnough = !(TEXT_PLURALITY_AGE_S > 0) || nowP - pa.start >= TEXT_PLURALITY_AGE_S * 1000;
+            const pl = textPluralityRef.current;
+            if (pt && pt.score >= TEXT_PLURALITY_MIN) pl.push({ t: nowP, key: pkey, shabadId: pt.shabadId, verseId: pt.verseId });
+            while (pl.length && nowP - pl[0].t > TEXT_PLURALITY_S * 1000) pl.shift();
+            const pCounts = new Map();
+            pl.forEach((x) => pCounts.set(x.key, (pCounts.get(x.key) || 0) + 1));
+            const pRanked = [...pCounts.entries()].sort((a, b) => b[1] - a[1]);
+            if (pRanked.length) {
+              const [pLeadKey, pN] = pRanked[0];
+              const pSecond = pRanked.length > 1 ? pRanked[1][1] : 0;
+              if (pOldEnough && pN >= TEXT_PLURALITY_MIN_HITS && pN - pSecond >= TEXT_PLURALITY_LEAD && (!(TEXT_PLURALITY_RATIO > 0) || pN >= TEXT_PLURALITY_RATIO * pSecond) && fragmentOk()) {
+                const pLast = [...pl].reverse().find((x) => x.key === pLeadKey);
+                if (TEXT_PLURALITY_NO_POOL > 0) {
+                  const gIndex = await getBaniIndex().catch(() => null);
+                  if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+                  const inPool =
+                    gIndex &&
+                    (gIndex.byShabad.get(pLast.shabadId) || []).some((x) => PAATH_POOL_BANIS.includes(x.bani));
+                  if (inPool) pLast.blocked = true;
+                }
+                if (!pLast.blocked && TEXT_PLURALITY_FIT > 0) {
+                  const gProf = await loadShabadProfile(pLast.shabadId).catch(() => null);
+                  if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+                  const fit = gProf ? maxLineScore(heardForComparing(text), gProf.linesCompared, SWITCH_CAND_MIN_LINE_CHARS) : 0;
+                  if (fit < TEXT_PLURALITY_FIT) pLast.blocked = true;
+                }
+              }
+              if (pOldEnough && pN >= TEXT_PLURALITY_MIN_HITS && pN - pSecond >= TEXT_PLURALITY_LEAD && (!(TEXT_PLURALITY_RATIO > 0) || pN >= TEXT_PLURALITY_RATIO * pSecond) && fragmentOk() &&
+                  !([...pl].reverse().find((x) => x.key === pLeadKey) || {}).blocked) {
+                const pLast = [...pl].reverse().find((x) => x.key === pLeadKey);
+                let verse = null;
+                try {
+                  verse = await banidb.getVerse(pLast.shabadId, pLast.verseId);
+                } catch (_) {
+                  verse = null;
+                }
+                if (!isCurrentTranscript() || lockingRef.current || phaseRef.current !== 'searching') return;
+                if (verse) {
+                  sessionLog.logEvent('text_lock', {
+                    session: sessionIdRef.current,
+                    reason: 'plurality',
+                    shabadId: pLast.shabadId,
+                    verseId: pLast.verseId,
+                    n: pN,
+                    second: pSecond,
+                  });
+                  textPluralityRef.current = [];
+                  lockRouteRef.current = 'plurality'; // bench trace only
+                  autopilotLock({ shabadId: pLast.shabadId, verseId: pLast.verseId, verse });
+                  return;
+                }
+              }
             }
           }
           // Require the unique full-text leader to agree with the first-letter
@@ -5517,6 +6297,7 @@ const VoiceFollow = () => {
               (leaders[1] && leaders[0].score - leaders[1].score < AP_LOCK_TEXT_MARGIN)
             )
               return;
+            lockRouteRef.current = 'find'; // bench trace only
             autopilotLock(cand);
           }
           return;
@@ -5537,6 +6318,47 @@ const VoiceFollow = () => {
           return;
         }
         const curId = currentShabadIdRef.current;
+        // Aarti mode / SWITCH_SPAN_BANI 0: is the screen inside a medley Bani (see SWITCH_SPAN_BANI_IDS)?
+        let inMedley = false;
+        let medleyNext = null; // AARTI_NEXT: the next pieces in the Bani's own order
+        let medleyIx = null; // AARTI_EXIT_GUARD: the Bani index, to tell pieces from other Shabads
+        if ((!SWITCH_SPAN_BANI || AARTI_NO_SEEK || AARTI_NEXT > 0) && curId != null) {
+          if (SWITCH_SPAN_BANI_IDS.includes(baniIdOf(curId))) {
+            spanBaniAtRef.current = Date.now();
+            inMedley = true;
+            if (AARTI_EXIT_GUARD) {
+              medleyIx = await getBaniIndex().catch(() => null);
+              if (!isCurrentTranscript() || lockingRef.current) return;
+            }
+          } else {
+            const spanIx = await getBaniIndex().catch(() => null);
+            if (!isCurrentTranscript() || lockingRef.current) return;
+            medleyIx = spanIx;
+            const own = ((spanIx && spanIx.byShabad.get(curId)) || []).filter((x) =>
+              SWITCH_SPAN_BANI_IDS.includes(x.bani),
+            );
+            inMedley = own.length > 0 || Date.now() - spanBaniAtRef.current <= SWITCH_SPAN_BANI_AFTER_S * 1000;
+            if (AARTI_NEXT > 0 && own.length) {
+              medleyNext = new Set();
+              own.forEach((x) =>
+                ((spanIx.banis && spanIx.banis[x.bani]) || [])
+                  .slice(x.pos + 1, x.pos + 1 + AARTI_NEXT)
+                  .forEach((sid) => medleyNext.add(sid)),
+              );
+            }
+          }
+        }
+        let asaNear = false;
+        if (SWITCH_SPAN_ASA > 0 && curId != null) {
+          if (baniIdOf(curId) === SWITCH_SPAN_ASA_BANI) spanAsaAtRef.current = Date.now();
+          // 3 (Dec 3 2026): only while Asa Di Vaar itself is on screen (no 60 s after-window, no young thresholds), so a
+          // Shabad opened from the Vaar keeps the span rule's protection.
+          asaNear =
+            SWITCH_SPAN_ASA === 3
+              ? baniIdOf(curId) === SWITCH_SPAN_ASA_BANI
+              : Date.now() - spanAsaAtRef.current <= SWITCH_SPAN_BANI_AFTER_S * 1000;
+        }
+        const spanExempt = (!SWITCH_SPAN_BANI && inMedley) || asaNear;
         const tiedLeaderIds = new Set();
         if (
           textCandidates.length > 1 &&
@@ -5591,13 +6413,46 @@ const VoiceFollow = () => {
           orderFreeLineScore(heardWords, curWordsAll, SWITCH_CAND_MIN_LINE_CHARS),
         );
         const sCurFull = Math.max(sCurWindow, sCurAll);
+        // Lost-follower demotion (LOST_DEMOTE_S): the follower has not moved on for a while.
+        const lostDemoted =
+          LOST_DEMOTE_S > 0 && (Date.now() - (ngRef.current.lastProgress || 0)) / 1000 > LOST_DEMOTE_S;
+        let unheardYoung = false;
+        if (
+          SWITCH_UNHEARD_YOUNG_S > 0 &&
+          baniIdOf(curId) == null &&
+          !(
+            SWITCH_UNHEARD_YOUNG_SIMRAN_S > 0 &&
+            Date.now() - (ngRef.current.simranLastAt || 0) <= SWITCH_UNHEARD_YOUNG_SIMRAN_S * 1000
+          )
+        ) {
+          const ngU = ngRef.current;
+          const sinceFitU = Math.max(ngU.lastFit || 0, curSinceRef.current || 0);
+          unheardYoung =
+            (ngU.hops || []).filter((h) => h.t > sinceFitU).length * AP_REC_HOP_S >= SWITCH_UNHEARD_YOUNG_S;
+        }
+        const swYoung =
+          (SWITCH_YOUNG_S > 0 &&
+            Date.now() - curSinceRef.current < SWITCH_YOUNG_S * 1000 &&
+            (SWITCH_YOUNG_BANI > 0 || baniIdOf(curId) == null)) ||
+          (SWITCH_SPAN_ASA === 2 && asaNear) ||
+          unheardYoung;
+        const swMin = swYoung ? SWITCH_YOUNG_ACOUSTIC_MIN : SWITCH_ACOUSTIC_MIN;
+        const swMargin = swYoung ? SWITCH_YOUNG_ACOUSTIC_MARGIN : SWITCH_ACOUSTIC_MARGIN;
+        let spanUnheard = false;
+        if (SWITCH_SPAN_UNHEARD_S > 0) {
+          const ngS = ngRef.current;
+          const sinceFit = Math.max(ngS.lastFit || 0, curSinceRef.current || 0);
+          spanUnheard =
+            (ngS.hops || []).filter((h) => h.t > sinceFit).length * AP_REC_HOP_S >= SWITCH_SPAN_UNHEARD_S;
+        }
         const acousticCfg = {
-          min: SWITCH_ACOUSTIC_MIN,
-          margin: SWITCH_ACOUSTIC_MARGIN,
-          strongMin: SWITCH_STRONG_MIN,
-          strongMargin: SWITCH_STRONG_MARGIN,
+          min: swMin,
+          margin: lostDemoted ? swMargin / 2 : swMargin,
+          strongMin: lostDemoted ? 0 : swYoung ? SWITCH_YOUNG_STRONG_MIN : SWITCH_STRONG_MIN,
+          strongMargin: lostDemoted ? 0 : SWITCH_STRONG_MARGIN,
           hypLen: hypFull.length,
           hypMin: SWITCH_HYP_MIN,
+          softHold: SWITCH_SOFT_HOLD,
         };
         let kfFlipTop = null; // PANKTI_SHARED_HOLD: { id, margin } of the heard line over all Gurbani
         if (PANKTI_SHARED_HOLD > 0) {
@@ -5609,7 +6464,26 @@ const VoiceFollow = () => {
             ? { id: fl0[0].shabadId, margin: fl0[0].score - (fl0[1]?.score || 0) }
             : { id: null, margin: 0 };
         }
-        const stepSlot = (slot, sCand) => {
+        if (BANI_LEAVE_BANI > 0 && baniLeaveRef.current.fire && !lockingRef.current) {
+          const f = baniLeaveRef.current.fire;
+          baniLeaveRef.current.fire = null;
+          if (baniIdOf(curId) === BANI_LEAVE_BANI) {
+            let verse = null;
+            try {
+              verse = await banidb.getVerse(f.shabadId, f.verseId);
+            } catch (_) {
+              verse = null;
+            }
+            if (!isCurrentTranscript() || lockingRef.current) return;
+            if (verse) {
+              baniLeaveRef.current.win = [];
+              lockRouteRef.current = 'bani-leave'; // bench trace only
+              autopilotLock({ shabadId: f.shabadId, verseId: f.verseId, verse });
+              return;
+            }
+          }
+        }
+        const stepSlot = (slot, sCand, lineIdx = -1) => {
           // Suppress confirmation only for identities in the tied leader set.
           const vetoed =
             !!(vetoRef.current && vetoRef.current.id === slot.shabadId) ||
@@ -5623,6 +6497,17 @@ const VoiceFollow = () => {
             return false;
           }
           const step = nextSwitchWins(slot.wins, sCand, sCurFull, acousticCfg);
+          if (SWITCH_WIN_WINDOW > 0 && !step.held) {
+            // Count this candidate's wins over the window, kept while other candidates lead.
+            const nowMs = Date.now();
+            const h = (winHistRef.current.get(slot.shabadId) || []).filter((t) => nowMs - t <= SWITCH_WIN_WINDOW * 1000);
+            if (step.wins > slot.wins && h[h.length - 1] !== nowMs) {
+              h.push(nowMs);
+              if (step.decisive) h.push(nowMs);
+            }
+            winHistRef.current.set(slot.shabadId, h);
+            step.wins = h.length;
+          }
           if (
             kfFlipTop &&
             step.wins > slot.wins &&
@@ -5635,6 +6520,60 @@ const VoiceFollow = () => {
             return slot.wins >= SWITCH_CONFIRM; // a shared line: hold the count
           }
           slot.wins = step.wins; // eslint-disable-line no-param-reassign
+          const isNextPiece = !!(medleyNext && medleyNext.has(slot.shabadId));
+          // Span rule: track this candidate's winning pangtis; true = hold a commit that all came from one line.
+          const spanBlocks = (wantCommit) => {
+            if (!step.held) slot.spanHeld = false; // eslint-disable-line no-param-reassign
+            if (SWITCH_SPAN_S <= 0 || step.held || swYoung) return false;
+            if (spanUnheard) return false;
+            if (isNextPiece) return false;
+            if (!SWITCH_SPAN_PAATH_SEQ && paathSeqRef.current && paathSeqRef.current.on) return false;
+            if (SWITCH_SPAN_SEQ_NEXT_VERSES > 0 && typeof slot.verseId === 'number') {
+              const cv = (curProfileRef.current && curProfileRef.current.verses) || [];
+              const lastV = cv.length ? cv[cv.length - 1].verseId : null;
+              if (typeof lastV === 'number' && slot.verseId > lastV && slot.verseId - lastV <= SWITCH_SPAN_SEQ_NEXT_VERSES)
+                return false;
+            }
+            if (
+              spanExempt &&
+              !(
+                AARTI_EXIT_GUARD &&
+                !((medleyIx && medleyIx.byShabad.get(slot.shabadId)) || []).some((x) =>
+                  SWITCH_SPAN_BANI_IDS.includes(x.bani),
+                )
+              )
+            )
+              return false;
+            const nowMs = Date.now();
+            let w = spanRef.current.get(slot.shabadId) || [];
+            if (step.wins > 0 && sCand >= acousticCfg.min && lineIdx >= 0) w.push({ t: nowMs, line: lineIdx });
+            if (step.wins === 0) w = [];
+            w = w.filter((x) => nowMs - x.t <= Math.max(60, SWITCH_SPAN_S * 4) * 1000);
+            spanRef.current.set(slot.shabadId, w);
+            if (!wantCommit) return false;
+            const lines = new Set(w.map((x) => x.line)).size;
+            const span = w.length ? (nowMs - w[0].t) / 1000 : 0;
+            if (lines >= SWITCH_SPAN_LINES || span >= SWITCH_SPAN_S) return false;
+            slot.wins = Math.min(slot.wins, SWITCH_CONFIRM - 1); // eslint-disable-line no-param-reassign
+            slot.spanHeld = true; // eslint-disable-line no-param-reassign
+            return true;
+          };
+          if (SWITCH_EVID_HALF_S > 0 && !step.held) {
+            // Evidence decay: this candidate's own running score decides the commit.
+            const nowMs = Date.now();
+            const ev = evidRef.current.get(slot.shabadId) || { score: 0, t: nowMs };
+            let e = ev.score * 0.5 ** ((nowMs - ev.t) / 1000 / SWITCH_EVID_HALF_S);
+            e += sCand >= acousticCfg.min ? sCand - sCurFull - SWITCH_EVID_OFFSET : -0.05;
+            evidRef.current.set(slot.shabadId, { score: e, t: nowMs });
+            slot.lastScore = sCand; // eslint-disable-line no-param-reassign
+            slot.bestScore = Math.max(slot.bestScore || 0, sCand); // eslint-disable-line no-param-reassign
+            slot.wins = Math.min(slot.wins, SWITCH_CONFIRM - 1); // eslint-disable-line no-param-reassign
+            if (spanBlocks(e >= SWITCH_EVID_TH)) return false;
+            if (e < SWITCH_EVID_TH) return false;
+            if (!fragmentOk()) return false;
+            slot.wins = SWITCH_CONFIRM; // eslint-disable-line no-param-reassign
+            return true;
+          }
           // Held decodes judged nothing — keep showing the last judged score.
           if (!step.held) {
             slot.lastScore = sCand; // eslint-disable-line no-param-reassign
@@ -5667,7 +6606,10 @@ const VoiceFollow = () => {
             Date.now() - fragRef.current.since < PC_FRAGMENT_COOLDOWN_S * 1000
           )
             assisted = false;
-          return slot.wins >= (assisted ? Math.max(1, needed - 1) : needed);
+          const bar = assisted ? Math.max(1, needed - 1) : needed;
+          const commit = slot.wins >= (isNextPiece ? Math.max(1, bar - AARTI_NEXT_EASE) : bar);
+          if (spanBlocks(commit)) return false;
+          return commit;
         };
         const decaySlot = (slot) => {
           slot.wins = Math.max(0, slot.wins - 1); // eslint-disable-line no-param-reassign
@@ -5675,15 +6617,44 @@ const VoiceFollow = () => {
         };
 
         // --- Slot 1: the vote detector's loudest DIFFERENT shabad. ---
-        const contender = ranked.find(([sid, v]) => sid !== curId && v >= SWITCH_CAND_MIN_VOTES);
+        const top2 = lostDemoted
+          ? textCandidates.filter((r) => r.shabadId !== curId).slice(0, 2)
+          : [];
+        let contender = ranked.find(
+          ([sid, v]) =>
+            sid !== curId && (v >= SWITCH_CAND_MIN_VOTES || top2.some((r) => r.shabadId === sid)),
+        );
+        let demotedRow = null;
+        if (!contender && top2.length) {
+          // Demoted: the retrieval top-2 are judged without votes (the verse is fetched once).
+          const keep = switchCandRef.current && top2.find((r) => r.shabadId === switchCandRef.current.shabadId);
+          const pick = keep || top2[0];
+          contender = [pick.shabadId, 0];
+          if (!rowByShabad.has(pick.shabadId)) {
+            const prevSc = switchCandRef.current;
+            demotedRow = {
+              verseId: pick.verseId,
+              verse: prevSc && prevSc.shabadId === pick.shabadId ? prevSc.verse : null,
+            };
+            if (!demotedRow.verse) {
+              banidb
+                .getVerse(pick.shabadId, pick.verseId)
+                .then((gv) => {
+                  const scv = switchCandRef.current;
+                  if (scv && scv.shabadId === pick.shabadId && !scv.verse) scv.verse = gv;
+                })
+                .catch(() => {});
+            }
+          }
+        }
         if (!contender) {
           // Nothing else looks plausible — wind down any in-flight evaluation.
           const scNone = switchCandRef.current;
           if (scNone && decaySlot(scNone)) switchCandRef.current = null;
         } else {
           const contId = contender[0];
-          const row = rowByShabad.get(contId);
-          if (!row || !row.verse) {
+          const row = demotedRow || rowByShabad.get(contId);
+          if (!row || (!row.verse && row !== demotedRow)) {
             // Corrupt vote payload: slot 1 sits this decode out, the backstop
             // below still runs.
             const scSkip = switchCandRef.current;
@@ -5709,7 +6680,8 @@ const VoiceFollow = () => {
                 });
             } else if (sc.linesCompared) {
               const sCand = maxLineScore(hypFull, sc.linesCompared, SWITCH_CAND_MIN_LINE_CHARS);
-              sc.committed = stepSlot(sc, sCand);
+              const li = SWITCH_SPAN_S > 0 ? bestLineMatch(hypFull, sc.linesCompared, SWITCH_CAND_MIN_LINE_CHARS).index : -1;
+              sc.committed = stepSlot(sc, sCand, li);
             }
           }
         }
@@ -5811,7 +6783,7 @@ const VoiceFollow = () => {
                 bs.verseId = v.verseId;
                 bs.display = prof.displayLines[m.index] || '';
               }
-              bs.committed = stepSlot(bs, m.s);
+              bs.committed = stepSlot(bs, m.s, m.index);
               bsWinsRef.current.set(bs.shabadId, bs.wins);
             } else if (decaySlot(bs)) {
               bsWinsRef.current.delete(bs.shabadId);
@@ -5878,6 +6850,7 @@ const VoiceFollow = () => {
                   return;
                 if (verse) {
                   returnSlotRef.current = null;
+                  lockRouteRef.current = 'return'; // bench trace only
                   autopilotLock({ shabadId: prev.id, verseId: v.verseId, verse });
                   return;
                 }
@@ -6024,13 +6997,27 @@ const VoiceFollow = () => {
           }
           return false;
         };
-        const heldVote = talkHold(vote);
+        const waheguruLine = (verse) => {
+          const ws = tokenize(anvaad.unicode(verse || '')); // whole words only (no dandas / numerals)
+          if (!ws.length) return false;
+          // owner rule 2b: the pangti word is compared exactly as written (no fuzzy match on the Gurbani side)
+          return ws.filter((w) => w === 'ਵਾਹਿਗੁਰੂ').length / ws.length >= 0.5;
+        };
+        const simranHold = (slot) =>
+          !!slot &&
+          !!slot.committed &&
+          ((SWITCH_SKIP_SIMRAN > 0 && simranHeard(ngRef.current.simran, Date.now())) ||
+            (SWITCH_WAHEGURU_LINE_HOLD_S > 0 &&
+              Date.now() - (ngRef.current.simranLastAt || 0) <= SWITCH_WAHEGURU_LINE_HOLD_S * 1000 &&
+              waheguruLine(slot.verse)));
+        const heldVote = talkHold(vote) || simranHold(vote);
         if (heldVote) switchCandRef.current = null;
         else if (vote && vote.committed && !lockingRef.current) {
+          lockRouteRef.current = 'judge-vote'; // bench trace only
           autopilotLock({ shabadId: vote.shabadId, verseId: vote.verseId, verse: vote.verse });
           return;
         }
-        const heldBackstop = talkHold(bgp);
+        const heldBackstop = talkHold(bgp) || simranHold(bgp);
         if (heldBackstop) backstopRef.current = null;
         else if (bgp && bgp.committed && !lockingRef.current) {
           let { verse } = bgp;
@@ -6044,6 +7031,7 @@ const VoiceFollow = () => {
           }
           if (!verse) return; // verse still unfetchable: keep the won slot, retry next decode
           backstopRef.current = null;
+          lockRouteRef.current = 'judge-backstop'; // bench trace only
           autopilotLock({ shabadId: bgp.shabadId, verseId: bgp.verseId, verse });
           return;
         }
@@ -6067,6 +7055,30 @@ const VoiceFollow = () => {
         // Leader for display: most wins; the vote slot breaks ties (as before).
         const leadSlot = bgp && bgp.wins > (vote ? vote.wins : -1) ? bgp : vote;
         if (leadSlot.lastScore == null) return; // still loading its lines; keep prior UI
+        if (STUCK_LOCK_RELEASE_S > 0 && phaseRef.current === 'following' && !lockingRef.current) {
+          // STUCK_LOCK_RELEASE_S: no pangti followed since the lock, and another Shabad keeps winning: let go.
+          const nowR = Date.now();
+          const lockAt = lastAutoDecisionRef.current || 0;
+          const movedOn = (ngRef.current.lastProgress || 0) > lockAt;
+          if (lockAt && !movedOn && nowR - lockAt >= STUCK_LOCK_RELEASE_S * 1000 && leadSlot.wins >= 1) {
+            sessionLog.logEvent('stuck_release', {
+              session: sessionIdRef.current,
+              from: currentShabadIdRef.current,
+              heldS: Math.round((nowR - lockAt) / 1000),
+              contender: leadSlot.shabadId,
+            });
+            lastAutoDecisionRef.current = nowR;
+            seekingRef.current = false;
+            try {
+              setMiscSlideText(slideStrings.waheguru);
+              setIsMiscSlide(true);
+            } catch (_) {
+              /* Closing store. */
+            }
+            if (ngEnterSearchingRef.current) ngEnterSearchingRef.current();
+            return;
+          }
+        }
         if (
           seekingRef.current &&
           hypFull.length >= SWITCH_HYP_MIN &&
@@ -6079,6 +7091,40 @@ const VoiceFollow = () => {
             setIsMiscSlide(false);
           } catch (_) {
             /* Closing store. */
+          }
+        }
+        if (
+          SEEK_CUR_FIT_S > 0 &&
+          seekingRef.current &&
+          (fragRef.current.curFitAt || 0) > (fragRef.current.seekUpAt || 0)
+        ) {
+          seekQuietRef.current = 0;
+          seekingRef.current = false;
+          sessionLog.logEvent('seeking', { session: sessionIdRef.current, visible: false, curFit: true });
+          try {
+            setIsMiscSlide(false);
+          } catch (_) {
+            /* Closing store. */
+          }
+        }
+        if (SEEK_QUIET_S > 0 && seekingRef.current) {
+          // The contender stopped winning: after SEEK_QUIET_S seconds, show the followed Shabad again.
+          const nowQ = Date.now();
+          if (leadSlot.wins > 0) seekQuietRef.current = 0;
+          else if (!seekQuietRef.current) seekQuietRef.current = nowQ;
+          else if (nowQ - seekQuietRef.current >= SEEK_QUIET_S * 1000) {
+            seekQuietRef.current = 0;
+            seekingRef.current = false;
+            sessionLog.logEvent('seeking', {
+              session: sessionIdRef.current,
+              visible: false,
+              quiet: true,
+            });
+            try {
+              setIsMiscSlide(false);
+            } catch (_) {
+              /* Closing store. */
+            }
           }
         }
         const leadDisplay = leadSlot.display || anvaad.unicode(leadSlot.verse || '');
@@ -6125,13 +7171,33 @@ const VoiceFollow = () => {
             paathSeqRef.current.streak >= 1 &&
             !!curProfileRef.current?.window;
           if (
-            leadSlot.wins >= 2 &&
+            (leadSlot.wins >=
+              (SEEK_TRIGGER_WINS > 0 &&
+              !(SEEK_ASA >= 2 && baniIdOf(currentShabadIdRef.current) === SWITCH_SPAN_ASA_BANI) &&
+              (SEEK_TRIGGER_MOVING_S <= 0 ||
+                Date.now() - (ngRef.current.lastProgress || 0) <= SEEK_TRIGGER_MOVING_S * 1000)
+                ? SEEK_TRIGGER_WINS
+                : 2) ||
+              (SEEK_SPANHELD_TRIGGER > 0 && leadSlot.spanHeld)) &&
             !seekingRef.current &&
             !isMiscSlideRef.current &&
             !ngRef.current.ours &&
-            !seqFollowing
+            !seqFollowing &&
+            !(AARTI_NO_SEEK && inMedley) &&
+            !(
+              SEEK_BANI_EXEMPT &&
+              baniIdOf(currentShabadIdRef.current) != null &&
+              !(SEEK_ASA > 0 && baniIdOf(currentShabadIdRef.current) === SWITCH_SPAN_ASA_BANI)
+            ) &&
+            !(SEEK_SPANHELD_EXEMPT && leadSlot.spanHeld) &&
+            !(
+              SEEK_CUR_FIT_S > 0 &&
+              Date.now() - (fragRef.current.curFitAt || 0) < SEEK_CUR_FIT_S * 1000
+            )
           ) {
             seekingRef.current = true;
+            fragRef.current.seekUpAt = Date.now();
+            seekQuietRef.current = 0;
             sessionLog.logEvent('seeking', {
               session: sessionIdRef.current,
               visible: true,

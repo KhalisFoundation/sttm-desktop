@@ -115,13 +115,15 @@ const createSimran = () => ({ heard: [], onSince: null, offSince: null, on: fals
 // A recognizer transcript (its last few seconds of audio). Words the model hears imperfectly
 // and other words in between are common, so what counts is how many transcripts have a
 // Waheguru, not how many of the words are.
-function noteHeard(s, now, text) {
+function noteHeard(s, now, text, joined = false) {
   const { hits } = countSimran(
     String(text || '')
       .split(/\s+/)
       .filter(Boolean),
   );
-  s.heard.push({ t: now, has: hits > 0 });
+  // satkar-ok: heard side only (model output): Waheguru the model wrote joined to another heard word still counts as heard
+  const has = hits > 0 || (joined && String(text || '').includes(WAHEGURU));
+  s.heard.push({ t: now, has });
   if (fatehIn(text)) s.fatehAt = now;
   while (s.heard.length && now - s.heard[0].t > SIMRAN_W) s.heard.shift();
 }

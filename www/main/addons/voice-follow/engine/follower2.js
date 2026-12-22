@@ -372,6 +372,9 @@ class FollowerV2 {
     this.c = { ...DEFAULTS, ...(SUNG_BANIS[opts.baniId] || {}), ...opts };
     this.base = this.c; // the profile as configured; this.c is its tier-scaled copy
     this.sung = !!SUNG_BANIS[opts.baniId]; // sung Banis keep the full window in every tier
+    // opts.sungSkipDwell (> 0, sung Banis only; off by default): windows a move past the next line must persist.
+    // A sung line is held and repeated, so one window that matches a later line better is not yet a move.
+    if (this.sung && opts.sungSkipDwell > 0) this.c.skipDwell = opts.sungSkipDwell;
     // A read Bani: the only following the performance tiers apply to. Aarti (Bani 22) is sung like
     // kirtan, so it never gets the tiers even when it follows on this follower.
     this.readBani = !this.sung && Number(opts.baniId) !== 22;
