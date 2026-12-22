@@ -288,8 +288,8 @@ function ShabadDeck() {
     if (activeVerseId && showContinuousVerses) {
       const verseDOM = verseRefs.current[activeVerseId];
 
-      // The next pangti: one scroll, to one place (utils/verse-step.js). The whole pangti
-      // with its translations goes to the middle. This used to be two scrolls (the pangti
+      // The next pangti: one scroll, to one place (utils/verse-step.js) that keeps the
+      // pangti being read and the next one on screen, with their translations. This used to be two scrolls (the pangti
       // into view here, then the Gurbani line alone centred by the slide), so the screen
       // scrolled and then re-centred at every pangti, pushing the translations off the
       // bottom. The same 100 ms wait the slide's scroll had, so the translations are drawn.
