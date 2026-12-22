@@ -520,7 +520,8 @@ class FollowerV2 {
   // word(s) are being heard, and the pangti was really being read (a fix inside it before
   // that, unless it is a short one), the next pangti goes up. Returns that pangti, or -1.
   earlyFrom(Lc) {
-    const words = this.readBani ? earlyWords : 0;
+    // Read Banis only: never a sung Bani or Aarti, and never Akhand Paath (not measured there).
+    const words = this.readBani && !this.c.akhand ? earlyWords : 0;
     if (!words) return -1;
     const { c, cur } = this;
     if (this.prog.line !== cur) this.prog = { line: cur, mid: false };

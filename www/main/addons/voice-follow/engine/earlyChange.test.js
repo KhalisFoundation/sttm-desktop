@@ -88,3 +88,34 @@ test('the last pangti has nothing after it', () => {
   hear(f, 'ਜੂਨ ਜੁਲਾਈ');
   assert.strictEqual(hear(f, 'ਜੂਨ ਜੁਲਾਈ ਅਗਸਤ ਸਤੰਬਰ ਅਕਤੂਬਰ').lineIndex, 2);
 });
+
+test('Aarti is never changed early', () => {
+  setEarlyChange(2);
+  const f = make({ baniId: 22 });
+  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
+  assert.strictEqual(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ').lineIndex, 0);
+});
+
+test('Akhand Paath follows exactly as with the choice at Normal', () => {
+  const heard = [
+    'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ',
+    'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ',
+    'ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ',
+    'ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ',
+    'ਵੀਰਵਾਰ ਐਤਵਾਰ ਜਨ',
+    'ਐਤਵਾਰ ਜਨਵਰੀ ਫਰਵਰੀ ਮਾਰਚ',
+    'ਫਰਵਰੀ ਮਾਰਚ ਅਪ੍ਰੈਲ ਮ',
+  ];
+  const run = (level) => {
+    setEarlyChange(level);
+    const f = make({ akhand: true });
+    return heard.map((s) => {
+      const r = hear(f, s);
+      return r ? r.lineIndex : null;
+    });
+  };
+  const normal = run(0);
+  assert.deepStrictEqual(run(1), normal);
+  assert.deepStrictEqual(run(2), normal);
+  assert.strictEqual(make({ akhand: true }).ant, null);
+});
