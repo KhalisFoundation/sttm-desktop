@@ -184,6 +184,7 @@ const AutopilotSettingsMenu = () => {
             <input
               type="range"
               id="vf-opt-paath-early"
+              aria-describedby="vf-opt-paath-early-note"
               className="vf-slider"
               min="0"
               max="2"
@@ -206,6 +207,9 @@ const AutopilotSettingsMenu = () => {
                   {t(`PAATH_EARLY_${n}`)}
                 </button>
               ))}
+            </div>
+            <div className="vf-pick-note" id="vf-opt-paath-early-note">
+              {t('PAATH_EARLY_NOTE')}
             </div>
           </div>
           <div className="vf-menu-rule" />
