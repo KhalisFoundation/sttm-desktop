@@ -197,3 +197,34 @@ test('[L] on the very window of a far jump the pangti left early is forgotten', 
   assert.ok(moved);
   assert.strictEqual(f.ant, null);
 });
+
+// Round 3 proposed tests (verification #1): append to earlyChangeAhead.test.js (uses its mk, hear, D).
+// Everyday words only (days, months, colours, numbers), never Gurbani.
+test('the usual step to the next pangti needs only its first letters, at every stop (a skip needs more)', () => {
+  const texts = [
+    'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ',
+    'ਲਾਲ ਨੀਲਾ ਹਰਾ ਅਗਸਤ',
+    'ਦਸੰਬਰ ਨਵੰਬਰ ਸ਼ੁੱਕਰਵਾਰ',
+  ];
+  [0, 1, 2].forEach((level) => {
+    setEarlyChange(level);
+    const f = mk(texts);
+    hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ');
+    // the last word of pangti 0 not heard to its end, then two letters of pangti 1
+    hear(f, 'ਵੀਰਵਾਰ ਐਤਵਾ ਲਾ');
+    assert.strictEqual(f.cur, 1, `stop ${level}`);
+  });
+});
+
+test('a pangti reached by the usual step needs a fix inside it of its own before it is left early', () => {
+  setEarlyChange(1);
+  const f = mk(D);
+  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ'); // a fix inside pangti 0
+  setEarlyChange(0); // pangti 0 is left by the usual step
+  hear(f, 'ਵੀਰਵਾਰ ਐਤਵਾਰ ਲਾ');
+  assert.strictEqual(f.cur, 1);
+  setEarlyChange(1);
+  // the first thing heard inside pangti 1 after that is already its last word
+  const r = hear(f, 'ਹਰਾ ਚਿੱ');
+  assert.strictEqual(r && r.lineIndex, 1);
+});

@@ -79,8 +79,8 @@ const DEFAULTS = {
   antScore: 0.5, // the match inside the current pangti must be at least this good (per letter)
   antShort: 10, // a pangti this short (letters) needs no earlier fix inside it first
 };
-// Early pangti change, for read Paath only (recited Banis and Akhand Paath; never a sung Bani,
-// where a line is repeated). A choice in the Autopilot menu, off by default:
+// Early pangti change, for a Bani that is read only (never a sung Bani or Aarti, where a line is
+// repeated, and never Akhand Paath: see earlyFrom). A choice in the Autopilot menu, off by default:
 //   0  as always: the next pangti goes up once its own first letters are heard
 //   1  the next pangti goes up while the current one's last word is heard
 //   2  ...while its last two words are heard
@@ -493,12 +493,9 @@ class FollowerV2 {
     this.noMatch = 0;
     this.foreign = 0;
     this.lastEnd = -1;
-    // A pangti left early stays known across the hand-over, found again by its verse ID.
-    const antAt = Number.isInteger(prev.ant) && prev.verseIds ? prev.verseIds[prev.ant] : null;
-    const ant = antAt != null ? this.verseIds.indexOf(antAt) : -1;
-    // ...by a follower the choice applies to only (Akhand Paath takes nothing of it over).
-    const early = this.readBani && !this.c.akhand;
-    this.ant = early && ant >= 0 && ant < line ? ant : null;
+    // Nothing of an early change is taken over (only Akhand Paath hands over, and the choice
+    // does not apply to it).
+    this.ant = null;
     this.prog = { line, mid: false };
     return true;
   }
@@ -546,7 +543,6 @@ class FollowerV2 {
     this.ant = cur;
     this.cur = nx;
     this.prog = { line: nx, mid: false };
-    this.noMatch = 0;
     return nx;
   }
 
