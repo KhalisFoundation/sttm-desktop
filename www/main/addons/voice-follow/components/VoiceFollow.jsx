@@ -4610,6 +4610,10 @@ const VoiceFollow = () => {
           if (baniId != null) {
             // Same actions the Sundar Gutka screen uses to open a Bani, plus the
             // pane (at the recited line, so it does not restart at the top).
+            // A line position left from the Shabad or Bani followed before is not this Bani's: the screen would
+            // put the new Bani at that line (its first line after a Shabad followed at line 1) until the next
+            // pangti. Cleared here; the follower sets this Bani's own line as it moves.
+            setLineNumber(null);
             updatePaneRef.current('bani', baniId, cand.verseId);
             setIsCeremonyBani(false);
             setSingleDisplayActiveTab('shabad');
@@ -8065,6 +8069,10 @@ const VoiceFollow = () => {
         Object.assign(lengthOverrideRef.current, { to: wantLength, baniId, real: true });
         setBaniLengthRef.current(wantLength);
       }
+      // A line position left from the Shabad or Bani followed before is not this Bani's: the screen would
+      // put the new Bani at that line (its first line after a Shabad followed at line 1) until the next
+      // pangti. Cleared here; the follower sets this Bani's own line as it moves.
+      setLineNumber(null);
       updatePaneRef.current('bani', baniId, verseId);
       setIsCeremonyBani(false);
       setSingleDisplayActiveTab('shabad');
