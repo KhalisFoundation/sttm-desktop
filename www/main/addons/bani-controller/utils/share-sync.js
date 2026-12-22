@@ -22,6 +22,9 @@ const RECONNECT_GIVE_UP_MS = 2 * 60 * 1000;
 // its session is gone ('gone'). Set by BaniController with onStatusChange.
 let statusListener = () => {};
 let giveUpTimer = null;
+// Whether the server knows which socket of this session is the desktop's. It
+// then tells the desktop which device each message came from (`sender`).
+let knownAsHost = false;
 
 function stopGiveUpTimer() {
   clearTimeout(giveUpTimer);
@@ -49,10 +52,14 @@ function withTimeout(promise, ms, message) {
 // request to reach the same copy of the API. tryAllTransports (Socket.IO 4.8
 // client, which the API serves) falls back to polling where websockets are
 // blocked. A Socket.IO 2 client ignores it and uses websocket only.
-async function connectSocket(io, namespaceString) {
+// `hostKey` is what the server gave this desktop with the code, if it gives
+// one: it shows the server that this socket is the desktop's, also when it
+// reconnects.
+async function connectSocket(io, namespaceString, hostKey) {
   const socket = io(`${SYNC_API_URL}/${namespaceString}`, {
     transports: ['websocket', 'polling'],
     tryAllTransports: true,
+    ...(hostKey && { auth: { hostKey } }),
   });
   try {
     await withTimeout(
@@ -80,6 +87,7 @@ function sessionGone(socket, reason) {
   const code = window.namespaceString;
   window.socket = null;
   window.namespaceString = null;
+  knownAsHost = false;
   socket.disconnect();
   if (reason === 'unreachable') {
     // The server may still hold the session. Release it if we can.
@@ -144,17 +152,22 @@ async function getNewCode(host, quiet) {
     );
 
     const currentTimestamp = new Date().getTime();
-    const beginUrl = `${SYNC_API_URL}/sync/begin/${host}?ts=${currentTimestamp}`;
+    // hostKey=1 asks for a key for this desktop. A server that has none to
+    // give answers as before.
+    const beginUrl = `${SYNC_API_URL}/sync/begin/${host}?ts=${currentTimestamp}&hostKey=1`;
     const response = await axios.request(beginUrl);
     const { data: result } = response;
     ({ namespaceString } = result.data);
+    const hostKey = typeof result.data.hostKey === 'string' ? result.data.hostKey : null;
 
     if (window.socket) {
       window.socket.disconnect();
     }
     stopGiveUpTimer();
-    window.socket = await connectSocket(io, namespaceString);
+    knownAsHost = false;
+    window.socket = await connectSocket(io, namespaceString, hostKey);
     window.namespaceString = namespaceString;
+    knownAsHost = Boolean(hostKey);
     watchSocket(window.socket);
 
     return namespaceString;
@@ -199,6 +212,10 @@ const shareSync = {
   onStatusChange(listener) {
     statusListener = listener;
   },
+  /** Whether messages from the online session say which device sent them. */
+  namesSenders() {
+    return knownAsHost;
+  },
   addEvent(event, data) {
     if (window.socket) {
       window.socket.emit(event, data);
@@ -216,6 +233,7 @@ const shareSync = {
     stopGiveUpTimer();
     window.socket = null;
     window.namespaceString = null;
+    knownAsHost = false;
     try {
       await axios.request(`${SYNC_API_URL}/sync/end/${namespaceString}`);
     } catch (e) {
