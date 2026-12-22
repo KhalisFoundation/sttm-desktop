@@ -679,9 +679,16 @@ class FollowerV2 {
       this.cand = null;
       return this.out(line, G.score, G.end);
     }
-    const a = this.lineStart[Math.max(0, this.cur - c.back)];
+    // While a pangti left early is still the one being read (this.ant), the local search is laid
+    // out from it, exactly as it would be at Normal: the same lines behind it, and the next-line
+    // prior counted from it. Laid out from the pangti shown, the pangti being read would have one
+    // line less before it and cost as one behind, while the pangti two on would be free: the
+    // same words two pangtis on (a pangti written again, two pangtis in turn, a shared ending)
+    // would then win and move the screen once more.
+    const from = this.ant != null ? this.ant : this.cur;
+    const a = this.lineStart[Math.max(0, from - c.back)];
     const b = this.lineEnd[Math.min(this.lineEnd.length - 1, this.cur + c.ahead)];
-    const Lc = this.align(h, a, b, this.cur);
+    const Lc = this.align(h, a, b, from);
     const needGlobal =
       !Lc || Lc.score < c.minScore + c.jumpMargin || this.tick % c.globalEvery === 0 || this.cand;
     const G = needGlobal ? this.align(h, 0, last, null, this.cur) : null;
@@ -727,6 +734,7 @@ class FollowerV2 {
       line -= 1;
       while (line > this.cur && this.lineEnd[line] < this.lineStart[line]) line -= 1;
     }
+    const left = this.ant; // the pangti left early, if it is still the one being read
     if (this.ant != null) {
       const at = this.lineAt[Lc.end];
       // After an early change the pangti just left is still being heard: its second half says
@@ -760,8 +768,12 @@ class FollowerV2 {
       return this.release(h, Lc, bg);
     }
     this.foreign = 0;
-    const skipOk = line > this.cur + 1 && this.gainOver(Lc, this.cur + 1) >= c.skipGain;
-    if (line === this.cur + 1 || (skipOk && this.confirm(line, c.skipDwell, true))) {
+    // After an early change the reader is taken to be on the pangti left (`left`) until the new
+    // one is heard, so the pangti after the one shown is two on from the reader: a skip, with
+    // the gain a skip needs, exactly as it would be at Normal.
+    const next = left != null ? this.cur : this.cur + 1; // the reader's next pangti
+    const skipOk = line > next && this.gainOver(Lc, next) >= c.skipGain;
+    if (line === next || (skipOk && this.confirm(line, c.skipDwell, true))) {
       this.cur = line;
       this.noMatch = 0;
       this.cand = null;
