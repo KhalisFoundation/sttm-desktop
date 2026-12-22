@@ -473,12 +473,12 @@ const SWITCH_WIN_WINDOW = 0;
 // consecutive judge wins can all come from one quoted line. A judge commit needs its winning
 // decodes to cover SWITCH_SPAN_LINES distinct pangtis of the candidate, or to keep winning for
 // SWITCH_SPAN_S seconds on one pangti. 0 = off (today).
-const SWITCH_SPAN_S = 4;
+const SWITCH_SPAN_S = 3;
 // SWITCH_YOUNG_S (Dec 1 2026, Sravaani v2 trial): > 0 = for this many seconds after a Shabad comes on screen, the
 // switch judge uses the SWITCH_YOUNG_* thresholds and skips the span rule, so a fresh lock on the wrong Shabad is
 // left quickly, while a Shabad that has stayed on screen keeps the tighter rules. 0 = off (today's behaviour).
 const SWITCH_YOUNG_S = 60;
-const SWITCH_YOUNG_BANI = 0; // 0 = the young-Shabad rule does not apply while the screen shows a Bani
+const SWITCH_YOUNG_BANI = 1; // 0 = the young-Shabad rule does not apply while the screen shows a Bani
 const SWITCH_YOUNG_ACOUSTIC_MIN = 0.65;
 const SWITCH_YOUNG_ACOUSTIC_MARGIN = 0.15;
 const SWITCH_YOUNG_STRONG_MIN = 0.8;
@@ -545,7 +545,7 @@ const SEEK_SPANHELD_TRIGGER = 1;
 // SEEK_CUR_FIT_S (Nov 27 2026, Sravaani v2 trial, l3clip26 / l3clip03): > 0 = the seeking slide does not go up while
 // the Shabad on screen matched what was heard (PC_FRAGMENT_CUR_FIT) within this many seconds, and comes down as soon
 // as the Shabad on screen matches again. 0 = off.
-const SEEK_CUR_FIT_S = 0;
+const SEEK_CUR_FIT_S = 10;
 // AARTI_NEXT: > 0 = a contender that is one of the next AARTI_NEXT pieces in the Bani's own order switches with
 // AARTI_NEXT_EASE fewer wins and without the span rule. Any other contender keeps the full bar.
 const AARTI_NEXT = 0;
@@ -925,7 +925,7 @@ const SWITCH_SKIP_SIMRAN = 0;
 // SIMRAN_MODE (Dec 21 2026, Zipformer v1; 0 = off): 1 = one Simran check at the gate every lock passes (ngGateLock). A pangti
 // that is mostly Waheguru opens no other Shabad while Waheguru was heard in the last SIMRAN_MODE_W seconds, and while Simran
 // is heard no other Shabad opens unless its pangti clearly matches the latest transcript. The Shabad on screen stays.
-const SIMRAN_MODE = 0;
+const SIMRAN_MODE = 1;
 const SIMRAN_MODE_W = 6;
 // SWITCH_WAHEGURU_LINE_HOLD_S (Nov 5 2026, rn08): > 0 = the switch judge does not commit onto a pangti that is itself
 // mostly Waheguru (countSimran share >= 0.5) within this many seconds of Simran last being heard. rn08: the Simran slowed
