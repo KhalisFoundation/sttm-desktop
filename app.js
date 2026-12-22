@@ -3,7 +3,9 @@ const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
 const express = require('express');
 const fs = require('fs');
+const net = require('net');
 const path = require('path');
+const { fileURLToPath } = require('url');
 const { v4: uuidv4 } = require('uuid');
 const portfinder = require('portfinder');
 const i18n = require('i18next');
@@ -38,6 +40,7 @@ const maxChangeLogSeenCount = 5;
 
 /* eslint-disable import/no-unresolved, import/extensions */
 const Store = require('./www/js/store');
+const cleanAnnouncement = require('./www/js/common/utils/clean-announcement').default;
 const {
   savedSettingsCamelCase,
 } = require('./www/js/common/store/user-settings/get-saved-user-settings');
@@ -201,7 +204,7 @@ function openSecondaryWindow(windowName) {
         enableRemoteModule: true,
         contextIsolation: false,
         webviewTag: true,
-        nodeIntegrationInSubFrames: true,
+        nodeIntegrationInSubFrames: false,
         nodeIntegrationInWorker: true,
         media: true,
       },
@@ -232,8 +235,40 @@ function openSecondaryWindow(windowName) {
 autoUpdater.logger = log;
 autoUpdater.logger.transports.file.level = 'info';
 
+// The overlay server is open to the network, so OBS on another computer can show the overlay.
+// Controller commands are only for tools on this computer: the caller has to be this computer,
+// and has to have asked for it by a local name, which a web page that points its own hostname
+// here does not.
+const isLoopbackAddress = (address) => {
+  if (typeof address !== 'string') return false;
+  const ip = address.replace(/^::ffff:/i, '');
+  return ip === '::1' || (net.isIPv4(ip) && ip.startsWith('127.'));
+};
+
+const isLoopbackHost = (host) => {
+  try {
+    const { hostname } = new URL(`http://${host}`);
+    return (
+      hostname === 'localhost' ||
+      hostname === '[::1]' ||
+      (net.isIPv4(hostname) && hostname.startsWith('127.'))
+    );
+  } catch (err) {
+    return false;
+  }
+};
+
 expressApp.post('/api/bani-control', (req, res) => {
+  if (!isLoopbackAddress(req.socket.remoteAddress) || !isLoopbackHost(req.headers.host)) {
+    res.status(403).json({ success: false });
+    return;
+  }
+
   const data = req.body;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    res.status(400).json({ success: false });
+    return;
+  }
 
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('bani-controller-data', data);
@@ -602,7 +637,7 @@ function createViewer(ipcData, display) {
       enableRemoteModule: true,
       contextIsolation: false,
       webviewTag: true,
-      nodeIntegrationInSubFrames: true,
+      nodeIntegrationInSubFrames: false,
       nodeIntegrationInWorker: true,
       media: true,
     },
@@ -688,7 +723,7 @@ function createProjection(display) {
       enableRemoteModule: true,
       contextIsolation: false,
       webviewTag: true,
-      nodeIntegrationInSubFrames: true,
+      nodeIntegrationInSubFrames: false,
       nodeIntegrationInWorker: true,
       media: true,
     },
@@ -1185,6 +1220,58 @@ app.on('open-url', (event, url) => {
   handleDeeplink(url);
 });
 
+// Every window runs with Node.js, so a window only ever shows the app's own pages. A link to
+// anything else (in Help, the changelog or a slide) opens in the browser instead.
+const appPagesRoot = path.join(__dirname, 'www') + path.sep;
+
+const isAppPage = (target) => {
+  try {
+    const parsed = new URL(target);
+    if (parsed.protocol !== 'file:') return false;
+    const filePath = path.normalize(fileURLToPath(parsed));
+    return process.platform === 'win32'
+      ? filePath.toLowerCase().startsWith(appPagesRoot.toLowerCase())
+      : filePath.startsWith(appPagesRoot);
+  } catch (err) {
+    return false;
+  }
+};
+
+const openInBrowser = (target) => {
+  try {
+    const { protocol } = new URL(target);
+    if (protocol === 'http:' || protocol === 'https:' || protocol === 'mailto:') {
+      shell.openExternal(target);
+    }
+  } catch (err) {
+    // Not a link a browser can open
+  }
+};
+
+app.on('web-contents-created', (createdEvent, contents) => {
+  contents.on('will-navigate', (navigation, target) => {
+    if (isAppPage(target) || target.startsWith('devtools://')) return;
+    navigation.preventDefault();
+    openInBrowser(target);
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    openInBrowser(url);
+    return { action: 'deny' };
+  });
+  // A webview gets Node.js only for the app's own pages (the in-app preview), and frames
+  // inside it never do.
+  contents.on('will-attach-webview', (attachEvent, webPreferences, params) => {
+    /* eslint-disable no-param-reassign */
+    delete webPreferences.preload;
+    webPreferences.nodeIntegrationInSubFrames = false;
+    if (!isAppPage(params.src)) {
+      webPreferences.nodeIntegration = false;
+      webPreferences.contextIsolation = true;
+    }
+    /* eslint-enable no-param-reassign */
+  });
+});
+
 app.on('ready', () => {
   // Retrieve the userid value, and if it's not there, assign it a new uuid.
   let userId = store.get('userId');
@@ -1220,7 +1307,7 @@ app.on('ready', () => {
       enableRemoteModule: true,
       contextIsolation: false,
       webviewTag: true,
-      nodeIntegrationInSubFrames: true,
+      nodeIntegrationInSubFrames: false,
       nodeIntegrationInWorker: true,
       media: true,
     },
@@ -1449,7 +1536,8 @@ ipcMain.on('show-line', (event, arg) => {
 });
 
 ipcMain.on('show-misc-text', (event, arg) => {
-  io.emit('show-misc-text', arg);
+  // The overlay page writes this text as HTML
+  io.emit('show-misc-text', { ...arg, text: cleanAnnouncement(arg && arg.text) });
 });
 
 ipcMain.on('show-empty-slide', () => {
