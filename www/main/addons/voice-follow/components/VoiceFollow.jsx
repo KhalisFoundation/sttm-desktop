@@ -36,7 +36,12 @@ const { vfAnalytics, createRunStats } = require('./vfAnalytics');
 installDemoAudio(); // developer demos only (VF_DEMO_WAV); a no-op otherwise
 const shadowBus = require('../shadow/bus');
 const { diag } = require('../shadow/diag');
-const { SHADOW_BUILD, SHADOW_CPU_PAUSE, SHADOW_CPU_RESUME } = require('../shadow/config');
+const {
+  SHADOW_BUILD,
+  SHADOW_CPU_PAUSE,
+  SHADOW_CPU_RESUME,
+  VF_FEATURE_VERSION,
+} = require('../shadow/config');
 const os = require('os'); // eslint-disable-line import/order
 const fs = require('fs'); // eslint-disable-line import/order
 const path = require('path'); // eslint-disable-line import/order
@@ -7362,9 +7367,18 @@ const VoiceFollow = () => {
     setDetail('Starting');
     sessionIdRef.current = Date.now();
     sessionStartRef.current = Date.now();
+    let speechModelName = '';
+    try {
+      // eslint-disable-next-line global-require
+      speechModelName = require('../engine/speech-model').active().name || '';
+    } catch (_) {
+      // the log line goes out without the name
+    }
     sessionLog.logEvent('session_start', {
       session: sessionIdRef.current,
       saveAudio: saveAudioRef.current,
+      speechModel: speechModelName,
+      feature: VF_FEATURE_VERSION,
     });
 
     if (!engine.isReady()) {

@@ -31,6 +31,8 @@ extraResources:
   # Zipformer v1 model pack (tester build): model.json, chars.model, the ONNX
   - from: build-resources/voice-follow/speech-pack
     to: voice-follow/speech-pack
+  - from: build-resources/voice-follow/yamnet.onnx
+    to: voice-follow/yamnet.onnx
   - from: www/assets
     to: assets
     filter:
@@ -45,19 +47,16 @@ publish:
 mac:
   category: "public.app-category.reference"
   icon: "assets/STTM.icns"
-  hardenedRuntime: true
+  hardenedRuntime: false
+  identity: null
   extendInfo:
     NSMicrophoneUsageDescription: "STTM uses the microphone for voice search and Voice Autopilot"
     NSLocalNetworkUsageDescription: "STTM uses the local network so a phone on the same Wi-Fi can be the microphone for Voice Autopilot"
   artifactName: "SikhiToTheMax-Zipformer-Test-${version}-${os}-${arch}.${ext}"
   entitlements: "./entitlements.mac.inherit.plist"
   target:
-    - target: dmg
-      arch:
-        - arm64
     - target: zip
       arch:
         - arm64
   notarize:
     teamId:
-afterSign: "./notarize.js"
