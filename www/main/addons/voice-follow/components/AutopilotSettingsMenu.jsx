@@ -118,7 +118,9 @@ const AutopilotSettingsMenu = () => {
   }, [open]);
 
   // Dot on the gear when an option differs from its default, so its state shows while closed.
-  const paathEarly = [1, 2].includes(Number(autopilotPaathEarly)) ? Number(autopilotPaathEarly) : 0;
+  const paathEarly = [1, 2, 3, 4].includes(Number(autopilotPaathEarly))
+    ? Number(autopilotPaathEarly)
+    : 0;
   const changed =
     !!autopilotTransliteration || !!autopilotEnglish || !!networkControlApi || paathEarly > 0;
   const t = (k) => i18n.t(`VOICE_FOLLOW.MENU.${k}`);
@@ -181,21 +183,9 @@ const AutopilotSettingsMenu = () => {
                 {t(`PAATH_EARLY_${paathEarly}`)}
               </span>
             </div>
-            <input
-              type="range"
-              id="vf-opt-paath-early"
-              aria-describedby="vf-opt-paath-early-note"
-              className="vf-slider"
-              min="0"
-              max="2"
-              step="1"
-              value={paathEarly}
-              aria-valuetext={t(`PAATH_EARLY_${paathEarly}`)}
-              style={{ '--vf-fill': `${paathEarly * 50}%` }}
-              onChange={(e) => setAutopilotPaathEarly(Number(e.target.value))}
-            />
+            {/* The names sit above the track: Normal, Early in the middle, Earliest. */}
             <div className="vf-slider-stops" aria-hidden="true">
-              {[0, 1, 2].map((n) => (
+              {[0, 2, 4].map((n) => (
                 <button
                   key={n}
                   type="button"
@@ -204,10 +194,23 @@ const AutopilotSettingsMenu = () => {
                   className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
                   onClick={() => setAutopilotPaathEarly(n)}
                 >
-                  {t(`PAATH_EARLY_${n}`)}
+                  {t(`PAATH_EARLY_NAME_${n}`)}
                 </button>
               ))}
             </div>
+            <input
+              type="range"
+              id="vf-opt-paath-early"
+              aria-describedby="vf-opt-paath-early-note"
+              className="vf-slider vf-slider-ticks"
+              min="0"
+              max="4"
+              step="1"
+              value={paathEarly}
+              aria-valuetext={t(`PAATH_EARLY_${paathEarly}`)}
+              style={{ '--vf-fill': `${paathEarly * 25}%` }}
+              onChange={(e) => setAutopilotPaathEarly(Number(e.target.value))}
+            />
             <div className="vf-pick-note" id="vf-opt-paath-early-note">
               {t('PAATH_EARLY_NOTE')}
             </div>

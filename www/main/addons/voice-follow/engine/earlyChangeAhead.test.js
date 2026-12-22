@@ -2,7 +2,14 @@
 // sevadaar forget the pangti left early. Everyday words only (days, months, colours, numbers), never Gurbani.
 const test = require('node:test');
 const assert = require('node:assert');
-const { FollowerV2, heardUnits, setEarlyChange } = require('./follower2');
+const {
+  FollowerV2,
+  heardUnits,
+  setEarlyChange,
+  setEarlyStop,
+  earlyChange,
+  earlyWaiting,
+} = require('./follower2');
 
 const mk = (texts, opts = {}) =>
   new FollowerV2(
@@ -227,4 +234,14 @@ test('a pangti reached by the usual step needs a fix inside it of its own before
   // the first thing heard inside pangti 1 after that is already its last word
   const r = hear(f, 'ਹਰਾ ਚਿੱ');
   assert.strictEqual(r && r.lineIndex, 1);
+});
+
+test('the slider has five stops: Normal is off, each later stop is sooner, anything else is Normal', () => {
+  const at = (stop) => [setEarlyStop(stop), earlyChange(), earlyWaiting()];
+  assert.deepStrictEqual(at(0), [0, 0, 0]);
+  assert.deepStrictEqual(at(1), [1, 1, 4]);
+  assert.deepStrictEqual(at(2), [2, 1, 2]);
+  assert.deepStrictEqual(at(3), [3, 1, 0]);
+  assert.deepStrictEqual(at(4), [4, 2, 0]);
+  [5, -1, 'x', null, undefined].forEach((x) => assert.deepStrictEqual(at(x), [0, 0, 0]));
 });

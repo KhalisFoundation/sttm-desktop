@@ -80,20 +80,41 @@ const DEFAULTS = {
   antShort: 10, // a pangti this short (letters) needs no earlier fix inside it first
 };
 // Early pangti change, for a Bani that is read only (never a sung Bani or Aarti, where a line is
-// repeated, and never Akhand Paath: see earlyFrom). A choice in the Autopilot menu, off by default:
+// repeated, and never Akhand Paath: see earlyFrom). A choice in the Autopilot menu, off by default.
+// Words:
 //   0  as always: the next pangti goes up once its own first letters are heard
 //   1  the next pangti goes up while the current one's last word is heard
 //   2  ...while its last two words are heard
+// Wait: that many more windows of the same hearing first (0 = at once), for the stops in between.
 // The reader almost always reads on, so the change then lands at the end of the pangti instead
 // of a moment into the next one. Words are counted whole, as the database gives them. One value
 // for every follower in this process, so a change in the menu applies to the Paath being read.
 let earlyWords = 0;
-const setEarlyChange = (n) => {
+let earlyWait = 0;
+const setEarlyChange = (n, wait) => {
   const k = Math.round(Number(n));
+  const w = Math.round(Number(wait));
   earlyWords = k === 1 || k === 2 ? k : 0;
+  earlyWait = earlyWords && w > 0 && w <= 8 ? w : 0;
   return earlyWords;
 };
+// The slider in the Autopilot menu: five stops, Normal (0) to Earliest (4), Early in the middle.
+// Spaced about evenly: each stop puts the next pangti up a little sooner than the one before.
+const EARLY_STOPS = [
+  { words: 0, wait: 0 },
+  { words: 1, wait: 4 },
+  { words: 1, wait: 2 },
+  { words: 1, wait: 0 },
+  { words: 2, wait: 0 },
+];
+const setEarlyStop = (stop) => {
+  const k = Math.round(Number(stop));
+  const at = EARLY_STOPS[k] ? k : 0;
+  setEarlyChange(EARLY_STOPS[at].words, EARLY_STOPS[at].wait);
+  return at;
+};
 const earlyChange = () => earlyWords;
+const earlyWaiting = () => earlyWait;
 // Sung Banis (kirtan-style, not read): Asa di Vaar (BaniDB Bani 90). Ragis repeat a pauri
 // or a chhant stanza from its top (a jump 4-6 lines back, which the recited profile treats
 // as a far jump needing a clear margin and a long dwell), dwell on a line, and sing the
@@ -540,6 +561,11 @@ class FollowerV2 {
     }
     const nx = this.nextSaid(cur);
     if (nx < 0) return -1;
+    // A stop in between: the same hearing for a few more windows first.
+    if (earlyWait) {
+      this.prog.held = (this.prog.held || 0) + 1;
+      if (this.prog.held <= earlyWait) return -1;
+    }
     this.ant = cur;
     this.cur = nx;
     this.prog = { line: nx, mid: false };
@@ -877,4 +903,13 @@ class FollowerV2 {
   }
 }
 
-module.exports = { FollowerV2, DEFAULTS, heardUnits, setEarlyChange, earlyChange };
+module.exports = {
+  FollowerV2,
+  DEFAULTS,
+  heardUnits,
+  setEarlyChange,
+  setEarlyStop,
+  earlyChange,
+  earlyWaiting,
+  EARLY_STOPS,
+};

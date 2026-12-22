@@ -1394,7 +1394,9 @@ $vf2-yellow-bar: #f2c200;
     color: #222;
     text-align: left;
     cursor: default;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 0 0 2px $vf2-orange;
+    box-shadow:
+      0 10px 30px rgba(0, 0, 0, 0.28),
+      0 0 0 2px $vf2-orange;
     font-size: 14px;
     line-height: 1.4;
     white-space: normal;
@@ -1746,8 +1748,20 @@ $vf2-yellow-bar: #f2c200;
     box-shadow: 0 0 0 3px rgba($vf2-orange, 0.3);
   }
 }
+// A tick per stop, at the thumb's centre (8px in from each end).
+.vf-slider-ticks {
+  background: repeating-linear-gradient(
+      to right,
+      #c4c4c4 0,
+      #c4c4c4 1px,
+      transparent 1px,
+      transparent calc((100% - 1px) / 4)
+    )
+    8px 50% / calc(100% - 16px) 10px no-repeat;
+}
 .vf-slider-stops {
   display: flex;
+  margin-top: 6px;
   justify-content: space-between;
 }
 .vf-slider-stop {
