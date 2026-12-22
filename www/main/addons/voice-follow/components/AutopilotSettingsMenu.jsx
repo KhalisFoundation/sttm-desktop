@@ -174,17 +174,33 @@ const AutopilotSettingsMenu = () => {
           />
           {/* When the next pangti goes up in read Paath: the sangat's own choice. Normal is
               Autopilot as it always was. */}
-          <div className="vf-menu-row vf-menu-pick" title={t('PAATH_EARLY_TIP')}>
-            <span id="vf-opt-paath-early-label">{t('PAATH_EARLY')}</span>
-            <div className="vf-seg" role="radiogroup" aria-labelledby="vf-opt-paath-early-label">
+          <div className="vf-pick" title={t('PAATH_EARLY_TIP')}>
+            <div className="vf-pick-head">
+              <label htmlFor="vf-opt-paath-early">{t('PAATH_EARLY')}</label>
+              <span className={classNames('vf-pick-value', paathEarly > 0 && 'vf-pick-value-on')}>
+                {t(`PAATH_EARLY_${paathEarly}`)}
+              </span>
+            </div>
+            <input
+              type="range"
+              id="vf-opt-paath-early"
+              className="vf-slider"
+              min="0"
+              max="2"
+              step="1"
+              value={paathEarly}
+              aria-valuetext={t(`PAATH_EARLY_${paathEarly}`)}
+              style={{ '--vf-fill': `${paathEarly * 50}%` }}
+              onChange={(e) => setAutopilotPaathEarly(Number(e.target.value))}
+            />
+            <div className="vf-slider-stops" aria-hidden="true">
               {[0, 1, 2].map((n) => (
                 <button
                   key={n}
                   type="button"
+                  tabIndex={-1}
                   id={`vf-opt-paath-early-${n}`}
-                  role="radio"
-                  aria-checked={paathEarly === n}
-                  className={classNames('vf-seg-btn', paathEarly === n && 'vf-seg-on')}
+                  className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
                   onClick={() => setAutopilotPaathEarly(n)}
                 >
                   {t(`PAATH_EARLY_${n}`)}
