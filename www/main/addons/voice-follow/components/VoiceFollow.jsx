@@ -2547,10 +2547,10 @@ const VoiceFollow = () => {
       kind,
       from: prev,
     });
-    // Only the Ardas hold shows a card. A talk hold is Autopilot being unsure and searching
-    // (the Waheguru slide goes on screen); the panel stays as it is, with no katha card.
+    // Tester build (owner, Dec 21): a talk hold shows its card too ("Katha or an announcement is
+    // going on"), as the Ardas hold does and as it did before 10.0.7.
     try {
-      setNgHoldView(kind === 'talk' ? null : kind);
+      setNgHoldView(kind);
     } catch (_) {
       /* panel closing */
     }
