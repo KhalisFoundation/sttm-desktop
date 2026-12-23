@@ -283,28 +283,25 @@ function ShabadDeck() {
     pane3,
   ]);
 
-  useEffect(() => {
-    if (activeVerseId && showContinuousVerses) {
-      const verseDOM = verseRefs.current[activeVerseId];
-
-      if (!verseDOM) {
-        return;
-      }
-
-      const rect = verseDOM.getBoundingClientRect();
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      const isVisible = rect.top >= 0 && rect.bottom <= viewportHeight;
-
-      if (isVisible) {
-        return;
-      }
-
-      verseDOM.scrollIntoView({
+  const centreActiveVerse = () => {
+    const verseDOM = verseRefs.current[activeVerseId];
+    if (activeVerseId && showContinuousVerses && verseDOM) {
+      (verseDOM.querySelector('.slide-gurbani') || verseDOM).scrollIntoView({
         behavior: 'smooth',
-        block: 'nearest',
+        block: 'center',
       });
     }
-  }, [activeVerseId, showContinuousVerses, verseRefKeys.current]);
+  };
+
+  // The next pangti: its Gurbani line goes to the middle, at once and in one scroll.
+  useEffect(centreActiveVerse, [activeVerseId, showContinuousVerses, verseRefKeys.current]);
+
+  // Translations can fill in after the slides are first drawn and push the line off the
+  // middle, so centre once more when loading has settled. No movement if it's there already.
+  useEffect(() => {
+    const timeoutId = setTimeout(centreActiveVerse, 500);
+    return () => clearTimeout(timeoutId);
+  }, [activeVerse, activeVerseId, showContinuousVerses]);
 
   useEffect(() => {
     if (isMiscSlide) {
