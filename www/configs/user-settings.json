@@ -422,6 +422,11 @@
       "title": "AUTOPILOT_ENGLISH",
       "initialValue": false
     },
+    "autopilot-paath-early": {
+      "title": "AUTOPILOT_PAATH_EARLY",
+      "dontApplyClass": true,
+      "initialValue": 0
+    },
     "shadow-recording": {
       "title": "SHADOW_RECORDING",
       "dontApplyClass": true,

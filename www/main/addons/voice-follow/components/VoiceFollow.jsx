@@ -1747,6 +1747,12 @@ const VoiceFollow = () => {
   const saveAudio = useStoreState((state) => state.userSettings.improveVoiceFollow) !== false;
   const saveAudioRef = useRef(true);
   saveAudioRef.current = saveAudio;
+  // Gear menu > "Paath: next pangti" (Normal unless the sangat chose otherwise): the Paath
+  // follower reads it on every window, so a change applies to the Paath being read.
+  const paathEarly = useStoreState((state) => state.userSettings.autopilotPaathEarly);
+  useEffect(() => {
+    engine.setPaathEarly(paathEarly);
+  }, [paathEarly]);
   const ringRef = useRef(null); // rolling audio for corrections
   const sessionIdRef = useRef(null);
   // Akhand Paath view (AUTO_AKHAND_VIEW): while Voice Autopilot drives the screen through an
