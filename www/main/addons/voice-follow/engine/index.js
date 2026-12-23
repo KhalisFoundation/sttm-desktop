@@ -91,7 +91,7 @@ module.exports = {
   createRecognizer,
   createFollower,
   createPaathFollower,
-  // Early pangti change in read Paath (the slider in the Autopilot menu, stops 0-4; 0 = off).
+  // Early pangti change in read Paath (the slider in the Autopilot menu, stops 0-8; 0 = off).
   setPaathEarly: setEarlyStop,
   // Performance tiers (self-test, live stepping, tier for the session log).
   pace,

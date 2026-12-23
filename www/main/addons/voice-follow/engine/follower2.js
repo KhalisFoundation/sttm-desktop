@@ -98,13 +98,18 @@ const setEarlyChange = (n, wait) => {
   earlyWait = earlyWords && w > 0 && w <= 8 ? w : 0;
   return earlyWords;
 };
-// The slider in the Autopilot menu: five stops, Normal (0) to Earliest (4), Early in the middle.
+// The slider in the Autopilot menu: nine stops, Normal (0) to Earliest (8), Early in the middle.
 // Spaced about evenly: each stop puts the next pangti up a little sooner than the one before.
+// Finer than this is not possible: the follower hears in windows a quarter of a second apart.
 const EARLY_STOPS = [
   { words: 0, wait: 0 },
+  { words: 1, wait: 6 },
   { words: 1, wait: 4 },
+  { words: 1, wait: 3 },
   { words: 1, wait: 2 },
+  { words: 1, wait: 1 },
   { words: 1, wait: 0 },
+  { words: 2, wait: 1 },
   { words: 2, wait: 0 },
 ];
 const setEarlyStop = (stop) => {

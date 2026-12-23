@@ -1748,7 +1748,7 @@ $vf2-yellow-bar: #f2c200;
     box-shadow: 0 0 0 3px rgba($vf2-orange, 0.3);
   }
 }
-// A tick per stop, at the thumb's centre (8px in from each end).
+// Five ticks, one per second stop, at the thumb's centre (8px in from each end).
 .vf-slider-ticks {
   background: repeating-linear-gradient(
       to right,

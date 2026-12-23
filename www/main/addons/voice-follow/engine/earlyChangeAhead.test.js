@@ -236,12 +236,21 @@ test('a pangti reached by the usual step needs a fix inside it of its own before
   assert.strictEqual(r && r.lineIndex, 1);
 });
 
-test('the slider has five stops: Normal is off, each later stop is sooner, anything else is Normal', () => {
+test('the slider has nine stops: Normal is off, each later stop is sooner, anything else is Normal', () => {
   const at = (stop) => [setEarlyStop(stop), earlyChange(), earlyWaiting()];
-  assert.deepStrictEqual(at(0), [0, 0, 0]);
-  assert.deepStrictEqual(at(1), [1, 1, 4]);
-  assert.deepStrictEqual(at(2), [2, 1, 2]);
-  assert.deepStrictEqual(at(3), [3, 1, 0]);
-  assert.deepStrictEqual(at(4), [4, 2, 0]);
-  [5, -1, 'x', null, undefined].forEach((x) => assert.deepStrictEqual(at(x), [0, 0, 0]));
+  assert.deepStrictEqual(
+    [0, 1, 2, 3, 4, 5, 6, 7, 8].map((stop) => at(stop)),
+    [
+      [0, 0, 0],
+      [1, 1, 6],
+      [2, 1, 4],
+      [3, 1, 3],
+      [4, 1, 2],
+      [5, 1, 1],
+      [6, 1, 0],
+      [7, 2, 1],
+      [8, 2, 0],
+    ],
+  );
+  [9, -1, 'x', null, undefined].forEach((x) => assert.deepStrictEqual(at(x), [0, 0, 0]));
 });
