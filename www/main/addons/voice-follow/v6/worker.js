@@ -10,14 +10,19 @@
 // Messages in:  { type: 'start' } | { type: 'audio', pcm: Float32Array } | { type: 'stop' }
 //               | { type: 'guide', shabadId, verseId } | { type: 'reset' }
 // Messages out: { type: 'progress', value } | { type: 'ready', revision } | { type: 'error', message }
-//               | { type: 'hop', audioT, ms, lag, text, view } (view: the panel's, see viewOf)
+//               | { type: 'hop', audioT, ms, lag, text, heard, view } (view: the panel's, see viewOf)
+//                 text: greedy, what the tracker and the Ardas / talk hold judge by;
+//                 heard: beam search with the allowed-word list, what the panel shows. The hold must
+//                 not get it: the list makes ordinary speech look like bani.
 //               | { type: 'card', audioT, card } with card { shabadId, verseId } | { simran: true }
 //               | { chant: text }
+const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { ensureV6 } = require('./model');
 const { loadTracker } = require('./tracker');
 const { RIGHT_CONTEXT, P } = require('./ctc-tracker');
+const { beamText } = require('./beam');
 
 const SR = 16000;
 const SAMPLES_PER_FRAME = 1280; // 80 ms per CTC frame
@@ -35,6 +40,7 @@ let session = null;
 let tracker = null;
 let index = null;
 let pieces = null;
+let words = null;
 let ort = null;
 let loading = null;
 // audio
@@ -47,7 +53,7 @@ let run = 0; // counts stops: a window still in the model when Stop comes is dro
 
 // Greedy CTC text (the app's Tokenizer.greedyDecode): argmax per frame, repeats collapsed, blanks
 // dropped; a leading word whose mean argmax logit is below FRAGMENT_LOGIT is a fragment of a word
-// cut by the window start and is dropped.
+// cut by the window start and is dropped. Returns the text and the frame it starts on.
 function greedy(lp, frames, vocab) {
   const toks = [];
   let previous = -1;
@@ -62,7 +68,7 @@ function greedy(lp, frames, vocab) {
       }
     }
     if (best !== previous && best !== BLANK && best < pieces.length && best !== 0) {
-      toks.push([pieces[best], bestValue]);
+      toks.push([pieces[best], bestValue, t]);
     }
     previous = best;
   }
@@ -74,12 +80,13 @@ function greedy(lp, frames, vocab) {
     for (let i = 0; i < k; i += 1) sum = Math.fround(sum + toks[i][1]);
     if (Math.fround(sum / k) < FRAGMENT_LOGIT) start = k;
   }
-  return toks
-    .slice(start)
+  const kept = toks.slice(start);
+  const text = kept
     .map((x) => x[0])
     .join('')
     .replace(/▁/g, ' ')
     .trim();
+  return { text, from: kept.length ? kept[0][2] : frames };
 }
 
 function cardOf(card) {
@@ -189,7 +196,7 @@ async function tick() {
     const frames = Number(out.out_len.data[0]);
     const vocab = out.log_probs.dims[2];
     const lp = out.log_probs.data;
-    const text = greedy(lp, frames, vocab);
+    const { text, from } = greedy(lp, frames, vocab);
     const startFrame = start / SAMPLES_PER_FRAME;
     const upto = startFrame + frames - RIGHT_CONTEXT;
     const card = tracker.hop(
@@ -207,6 +214,7 @@ async function tick() {
       ms: Date.now() - t0,
       lag: (total - end) / SR,
       text,
+      heard: beamText(lp, from, frames, vocab, pieces, words),
       view: viewOf(),
     });
     if (card != null) send({ type: 'card', audioT: end / SR, card: cardOf(card) });
@@ -232,6 +240,7 @@ function load() {
         interOpNumThreads: 1,
         extra: { session: { 'session.intra_op.allow_spinning': '0' } },
       });
+      words = new Set(fs.readFileSync(files.words, 'utf8').split('\n').filter(Boolean));
       ({ tracker, index, pieces } = loadTracker(files.tracker));
       return files.revision;
     })();

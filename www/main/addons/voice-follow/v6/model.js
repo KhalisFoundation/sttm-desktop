@@ -9,6 +9,7 @@ const https = require('https');
 
 const REPO = 'jssaluja/sggs-asr-sravaani-v6-onnx';
 const MODEL_FILE = 'sggs-asr-sravaani-v6.int8.onnx';
+const WORDS_FILE = 'words.txt'; // the bani corpus's words, for the text the panel shows (beam.js)
 const TRACKER_DIR = 'tracker';
 
 function getJson(url) {
@@ -78,7 +79,7 @@ function download(url, dest, onBytes, redirects = 0) {
 }
 
 // Make <dir> hold the repo's latest model and tracker files. onProgress(0..1) while downloading.
-// Returns { model, tracker, revision }.
+// Returns { model, words, tracker, revision }.
 async function ensureV6(dir, onProgress) {
   const info = await getJson(`https://huggingface.co/api/models/${REPO}`);
   const revision = info.sha;
@@ -86,9 +87,13 @@ async function ensureV6(dir, onProgress) {
     `https://huggingface.co/api/models/${REPO}/tree/${revision}?recursive=true`,
   );
   const wanted = tree.filter(
-    (f) => f.type === 'file' && (f.path === MODEL_FILE || f.path.startsWith(`${TRACKER_DIR}/`)),
+    (f) =>
+      f.type === 'file' &&
+      (f.path === MODEL_FILE || f.path === WORDS_FILE || f.path.startsWith(`${TRACKER_DIR}/`)),
   );
-  if (!wanted.some((f) => f.path === MODEL_FILE)) throw new Error(`${REPO} has no ${MODEL_FILE}`);
+  for (const name of [MODEL_FILE, WORDS_FILE]) {
+    if (!wanted.some((f) => f.path === name)) throw new Error(`${REPO} has no ${name}`);
+  }
   const manifestFile = path.join(dir, 'manifest.json');
   let manifest = {};
   try {
@@ -123,6 +128,7 @@ async function ensureV6(dir, onProgress) {
   }
   return {
     model: path.join(dir, MODEL_FILE),
+    words: path.join(dir, WORDS_FILE),
     tracker: path.join(dir, TRACKER_DIR),
     revision,
   };

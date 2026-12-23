@@ -98,7 +98,7 @@ const useAbTest = ({ running, holdDetector }) => {
           setV6State({ status: 'listening' });
           if (driverRef.current === 'v6' && holdDetectorRef.current)
             holdDetectorRef.current.heard(msg.text);
-          setV6View({ ...msg.view, heard: msg.text });
+          setV6View({ ...msg.view, heard: msg.heard });
         } else if (msg.type === 'error') setV6State({ status: 'error', message: msg.message });
         else if (msg.type === 'card' && driverRef.current === 'v6') {
           const c = msg.card;
