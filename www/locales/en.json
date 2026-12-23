@@ -575,7 +575,7 @@
       "ENGLISH_TIP": "English translation under the pangtis, in the source chosen in Settings",
       "SCROLL_MODE": "Scroll mode",
       "SCROLL_MODE_TIP": "The sangat screen shows the whole Shabad or Bani and scrolls with the current pangti (Akhand Paatth View). Autopilot turns this on by itself during an Akhand Paath",
-      "PAATH_EARLY": "Show next pangti",
+      "PAATH_EARLY": "Next pangti speed",
       "PAATH_EARLY_TIP": "How early the next pangti goes up while Paath is read. Normal: once it is started. Each stop to the right puts it up a little sooner, while the end of the current pangti is still being read. The times are averages and change with the reader's pace. For a Bani that is read (Nitnem). Kirtan, sung Banis and Akhand Paath are not changed.",
       "PAATH_EARLY_NOTE": "Paath only",
       "PAATH_EARLY_NAME_0": "Normal",
