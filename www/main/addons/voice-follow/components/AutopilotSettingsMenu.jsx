@@ -47,6 +47,10 @@ const Row = ({ id, label, tip, on, onChange }) => (
 );
 Row.propTypes = Chip.propTypes;
 
+// How much sooner than Normal the next pangti goes up at each slider stop: the mean over the 55
+// Paath recordings of the follower bench (stops: EARLY_STOPS in engine/follower2).
+const PAATH_EARLY_SECONDS = ['0', '0.2', '0.5', '0.6', '0.8', '1.0', '1.3', '1.4', '1.6'];
+
 const AutopilotSettingsMenu = () => {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -57,6 +61,7 @@ const AutopilotSettingsMenu = () => {
     networkControlApi,
     akhandpatt,
     displayNextLine,
+    autopilotPaathEarly,
   } = useStoreState((state) => state.userSettings);
   const {
     setAutopilotTransliteration,
@@ -64,6 +69,7 @@ const AutopilotSettingsMenu = () => {
     setNetworkControlApi,
     setAkhandpatt,
     setDisplayNextLine,
+    setAutopilotPaathEarly,
   } = useStoreActions((actions) => actions.userSettings);
 
   // The same as ticking Akhand Paatth View in Settings: that view has no next line, so the
@@ -116,8 +122,15 @@ const AutopilotSettingsMenu = () => {
   }, [open]);
 
   // Dot on the gear when an option differs from its default, so its state shows while closed.
-  const changed = !!autopilotTransliteration || !!autopilotEnglish || !!networkControlApi;
-  const t = (k) => i18n.t(`VOICE_FOLLOW.MENU.${k}`);
+  const paathEarly = PAATH_EARLY_SECONDS[Number(autopilotPaathEarly)]
+    ? Number(autopilotPaathEarly)
+    : 0;
+  const changed =
+    !!autopilotTransliteration || !!autopilotEnglish || !!networkControlApi || paathEarly > 0;
+  const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
+  const paathEarlyText = paathEarly
+    ? t('PAATH_EARLY_SOONER', { seconds: PAATH_EARLY_SECONDS[paathEarly] })
+    : t('PAATH_EARLY_NAME_0');
   const showAdvanced = advancedOpen || !!networkControlApi;
 
   return (
@@ -168,6 +181,62 @@ const AutopilotSettingsMenu = () => {
             on={!!akhandpatt}
             onChange={setScrollMode}
           />
+          {/* When the next pangti goes up in read Paath: the sangat's own choice. Normal is
+              Autopilot as it always was. */}
+          <div className="vf-pick" title={t('PAATH_EARLY_TIP')}>
+            <div className="vf-pick-head">
+              <label htmlFor="vf-opt-paath-early">{t('PAATH_EARLY')}</label>
+              <span className={classNames('vf-pick-value', paathEarly > 0 && 'vf-pick-value-on')}>
+                {paathEarlyText}
+              </span>
+            </div>
+            {/* The names sit above the track: Normal, Early in the middle, Earliest. */}
+            <div className="vf-slider-stops" aria-hidden="true">
+              {[0, 4, 8].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  tabIndex={-1}
+                  id={`vf-opt-paath-early-${n}`}
+                  className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
+                  onClick={() => setAutopilotPaathEarly(n)}
+                >
+                  {t(`PAATH_EARLY_NAME_${n}`)}
+                </button>
+              ))}
+            </div>
+            <input
+              type="range"
+              id="vf-opt-paath-early"
+              aria-describedby="vf-opt-paath-early-note"
+              className="vf-slider vf-slider-ticks"
+              min="0"
+              max="8"
+              step="1"
+              value={paathEarly}
+              aria-valuetext={paathEarlyText}
+              style={{ '--vf-fill': `${paathEarly * 12.5}%` }}
+              onChange={(e) => setAutopilotPaathEarly(Number(e.target.value))}
+            />
+            {/* Under each tick (every second stop): how much sooner than Normal, on average. */}
+            <div className="vf-slider-times" aria-hidden="true">
+              {[0, 2, 4, 6, 8].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  tabIndex={-1}
+                  className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
+                  style={{ '--vf-at': n / 8 }}
+                  onClick={() => setAutopilotPaathEarly(n)}
+                >
+                  {t('PAATH_EARLY_TICK', { seconds: PAATH_EARLY_SECONDS[n] })}
+                </button>
+              ))}
+            </div>
+            <div className="vf-pick-note" id="vf-opt-paath-early-note">
+              {t('PAATH_EARLY_NOTE')}
+            </div>
+          </div>
           <div className="vf-menu-rule" />
           {/* Advanced: folded away unless opened, or already on. */}
           <button

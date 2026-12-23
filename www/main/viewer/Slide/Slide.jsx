@@ -110,7 +110,9 @@ const Slide = React.memo((props) => {
         });
       }
     }, 100);
-  }, [verseObj, akhandpatt]);
+    // Only when this slide gets a different pangti (a new Shabad or Bani). In the Akhand Paath
+    // view the same Shabad is loaded again at every step; ShabadDeck has already scrolled then.
+  }, [verseObj && verseObj.ID, akhandpatt]);
 
   useEffect(() => {
     const markup = [content1, content2, content3].map((content, index) => {

@@ -75,7 +75,51 @@ const DEFAULTS = {
   // alignment points (a matched unit is worth 2): missing / a different mark in its place.
   markMiss: 0.1,
   markWrong: 0.25,
+  // Early pangti change (the sangat's own choice, see setEarlyChange below; off unless chosen).
+  antScore: 0.5, // the match inside the current pangti must be at least this good (per letter)
+  antShort: 10, // a pangti this short (letters) needs no earlier fix inside it first
 };
+// Early pangti change, for a Bani that is read only (never a sung Bani or Aarti, where a line is
+// repeated, and never Akhand Paath: see earlyFrom). A choice in the Autopilot menu, off by default.
+// Words:
+//   0  as always: the next pangti goes up once its own first letters are heard
+//   1  the next pangti goes up while the current one's last word is heard
+//   2  ...while its last two words are heard
+// Wait: that many more windows of the same hearing first (0 = at once), for the stops in between.
+// The reader almost always reads on, so the change then lands at the end of the pangti instead
+// of a moment into the next one. Words are counted whole, as the database gives them. One value
+// for every follower in this process, so a change in the menu applies to the Paath being read.
+let earlyWords = 0;
+let earlyWait = 0;
+const setEarlyChange = (n, wait) => {
+  const k = Math.round(Number(n));
+  const w = Math.round(Number(wait));
+  earlyWords = k === 1 || k === 2 ? k : 0;
+  earlyWait = earlyWords && w > 0 && w <= 8 ? w : 0;
+  return earlyWords;
+};
+// The slider in the Autopilot menu: nine stops, Normal (0) to Earliest (8), Early in the middle.
+// Spaced about evenly: each stop puts the next pangti up a little sooner than the one before.
+// Finer than this is not possible: the follower hears in windows a quarter of a second apart.
+const EARLY_STOPS = [
+  { words: 0, wait: 0 },
+  { words: 1, wait: 6 },
+  { words: 1, wait: 4 },
+  { words: 1, wait: 3 },
+  { words: 1, wait: 2 },
+  { words: 1, wait: 1 },
+  { words: 1, wait: 0 },
+  { words: 2, wait: 1 },
+  { words: 2, wait: 0 },
+];
+const setEarlyStop = (stop) => {
+  const k = Math.round(Number(stop));
+  const at = EARLY_STOPS[k] ? k : 0;
+  setEarlyChange(EARLY_STOPS[at].words, EARLY_STOPS[at].wait);
+  return at;
+};
+const earlyChange = () => earlyWords;
+const earlyWaiting = () => earlyWait;
 // Sung Banis (kirtan-style, not read): Asa di Vaar (BaniDB Bani 90). Ragis repeat a pauri
 // or a chhant stanza from its top (a jump 4-6 lines back, which the recited profile treats
 // as a far jump needing a clear margin and a long dwell), dwell on a line, and sing the
@@ -175,7 +219,7 @@ class Stream {
   // the compared units of `text` (a pangti word as given, or a spoken reading)
   units(text, spokenToo = true) {
     let last = -1;
-    for (let i = 0; i < text.length;) {
+    for (let i = 0; i < text.length; ) {
       const cp = text.codePointAt(i);
       const ch = String.fromCodePoint(cp);
       i += ch.length;
@@ -375,6 +419,16 @@ class FollowerV2 {
       lineEnd,
       lineLen,
     });
+    // Early pangti change: for each pangti, the word its last word (and its last two words)
+    // starts at, in the numbering of wordAt. Whole words only.
+    this.endWords = lineStart.map((s0, i) => {
+      const seen = [];
+      for (let k = s0; k <= lineEnd[i]; k += 1) {
+        if (!seen.includes(text.wordAt[k])) seen.push(text.wordAt[k]);
+      }
+      seen.sort((x, y) => x - y);
+      return [seen[seen.length - 1], seen[Math.max(0, seen.length - 2)]];
+    });
     this.markCost = markCosts(this.c);
     this.lastEnd = -1;
     // Other Gurbani (lines), minus any line this Bani also has: shared text (So Dar in
@@ -422,6 +476,8 @@ class FollowerV2 {
       this.cur = Math.min(opts.startLine, lines.length - 1);
     }
     this.tick = 0;
+    this.ant = null; // the pangti left early for the next one (see setEarlyChange)
+    this.prog = { line: null, mid: false }; // a fix inside the current pangti before its end
     // Bound here: test wrappers built with Object.create(follower) must still move THIS
     // follower, not set fields on the wrapper.
     this.seek = this.seek.bind(this);
@@ -438,6 +494,8 @@ class FollowerV2 {
     this.noMatch = 0;
     this.foreign = 0;
     this.lastEnd = -1;
+    this.ant = null;
+    this.prog = { line, mid: false };
     return true;
   }
 
@@ -461,7 +519,62 @@ class FollowerV2 {
     this.noMatch = 0;
     this.foreign = 0;
     this.lastEnd = -1;
+    // Nothing of an early change is taken over (only Akhand Paath hands over, and the choice
+    // does not apply to it).
+    this.ant = null;
+    this.prog = { line, mid: false };
     return true;
+  }
+
+  // The next pangti that has something to say (a row with no letters is passed over), or -1.
+  nextSaid(line) {
+    for (let k = line + 1; k < this.lineStart.length; k += 1) {
+      if (this.lineEnd[k] >= this.lineStart[k]) return k;
+    }
+    return -1;
+  }
+
+  // Early pangti change: is position `end` inside the last `words` whole words of pangti `line`,
+  // and past its middle (a two-word pangti is not left on its first word)?
+  inEndWords(line, end, words) {
+    if (!words || this.lineAt[end] !== line) return false;
+    const from = this.endWords[line][words - 1];
+    return this.wordAt[end] >= from && this.text.depth[end] * 2 > this.lineLen[line];
+  }
+
+  // Early pangti change: the local match Lc ends inside the current pangti. Once its last
+  // word(s) are being heard, and the pangti was really being read (a fix inside it before
+  // that, unless it is a short one), the next pangti goes up. Returns that pangti, or -1.
+  earlyFrom(Lc) {
+    // Read Banis only: never a sung Bani or Aarti, and never Akhand Paath (not measured there).
+    const words = this.readBani && !this.c.akhand ? earlyWords : 0;
+    if (!words) return -1;
+    const { c, cur } = this;
+    if (this.prog.line !== cur) this.prog = { line: cur, mid: false };
+    if (this.lineAt[Lc.end] !== cur || Lc.score < c.antScore) return -1;
+    if (!this.inEndWords(cur, Lc.end, words)) {
+      if (this.text.depth[Lc.end] >= Math.min(3, this.lineLen[cur])) this.prog.mid = true;
+      return -1;
+    }
+    if (!this.prog.mid) {
+      if (this.lineLen[cur] > c.antShort) return -1;
+      // A short pangti with no fix inside it yet: what is heard must fit THIS pangti's end clearly
+      // better than the end of anything before it (the gain a new pangti needs to be entered).
+      // Words still in the window from the pangti before it, which ends in the same word, are
+      // not this pangti being read.
+      if (cur > 0 && this.gainOver(Lc, cur - 1) < c.enterGain) return -1;
+    }
+    const nx = this.nextSaid(cur);
+    if (nx < 0) return -1;
+    // A stop in between: the same hearing for a few more windows first.
+    if (earlyWait) {
+      this.prog.held = (this.prog.held || 0) + 1;
+      if (this.prog.held <= earlyWait) return -1;
+    }
+    this.ant = cur;
+    this.cur = nx;
+    this.prog = { line: nx, mid: false };
+    return nx;
   }
 
   // Best end position in text[a..b] for an alignment that ends at the end of the heard
@@ -593,9 +706,16 @@ class FollowerV2 {
       this.cand = null;
       return this.out(line, G.score, G.end);
     }
-    const a = this.lineStart[Math.max(0, this.cur - c.back)];
+    // While a pangti left early is still the one being read (this.ant), the local search is laid
+    // out from it, exactly as it would be at Normal: the same lines behind it, and the next-line
+    // prior counted from it. Laid out from the pangti shown, the pangti being read would have one
+    // line less before it and cost as one behind, while the pangti two on would be free: the
+    // same words two pangtis on (a pangti written again, two pangtis in turn, a shared ending)
+    // would then win and move the screen once more.
+    const from = this.ant != null ? this.ant : this.cur;
+    const a = this.lineStart[Math.max(0, from - c.back)];
     const b = this.lineEnd[Math.min(this.lineEnd.length - 1, this.cur + c.ahead)];
-    const Lc = this.align(h, a, b, this.cur);
+    const Lc = this.align(h, a, b, from);
     const needGlobal =
       !Lc || Lc.score < c.minScore + c.jumpMargin || this.tick % c.globalEvery === 0 || this.cand;
     const G = needGlobal ? this.align(h, 0, last, null, this.cur) : null;
@@ -609,6 +729,7 @@ class FollowerV2 {
     ) {
       const line = this.lineAt[G.end];
       if (this.confirm(line, c.jumpDwell)) {
+        this.ant = null;
         this.cur = line;
         this.noMatch = 0;
         this.cand = null;
@@ -640,9 +761,33 @@ class FollowerV2 {
       line -= 1;
       while (line > this.cur && this.lineEnd[line] < this.lineStart[line]) line -= 1;
     }
+    const left = this.ant; // the pangti left early, if it is still the one being read
+    if (this.ant != null) {
+      const at = this.lineAt[Lc.end];
+      // After an early change the pangti just left is still being heard: its second half says
+      // nothing new (the reader is finishing it, or taking a breath). Its first half heard
+      // again is the reader reading it again: back to it by the usual rule below.
+      if (
+        at === this.ant &&
+        line < this.cur &&
+        this.text.depth[Lc.end] * 2 > this.lineLen[this.ant]
+      ) {
+        line = this.cur;
+      }
+      // The new pangti is really being heard (a few letters into it, not one stray letter in
+      // the reader's breath pause): it stands.
+      if (
+        at > this.cur ||
+        (at === this.cur && this.text.depth[Lc.end] >= Math.min(3, this.lineLen[this.cur]))
+      ) {
+        this.ant = null;
+      }
+    }
     if (line === this.cur) {
       this.cand = null;
       this.foreign = 0;
+      const nx = this.earlyFrom(Lc);
+      if (nx >= 0) return this.out(nx, Lc.score);
       return this.out(line, Lc.score, Lc.end);
     }
     if (Lc.score - bg() < c.moveMargin) {
@@ -650,8 +795,12 @@ class FollowerV2 {
       return this.release(h, Lc, bg);
     }
     this.foreign = 0;
-    const skipOk = line > this.cur + 1 && this.gainOver(Lc, this.cur + 1) >= c.skipGain;
-    if (line === this.cur + 1 || (skipOk && this.confirm(line, c.skipDwell, true))) {
+    // After an early change the reader is taken to be on the pangti left (`left`) until the new
+    // one is heard, so the pangti after the one shown is two on from the reader: a skip, with
+    // the gain a skip needs, exactly as it would be at Normal.
+    const next = left != null ? this.cur : this.cur + 1; // the reader's next pangti
+    const skipOk = line > next && this.gainOver(Lc, next) >= c.skipGain;
+    if (line === next || (skipOk && this.confirm(line, c.skipDwell, true))) {
       this.cur = line;
       this.noMatch = 0;
       this.cand = null;
@@ -671,6 +820,7 @@ class FollowerV2 {
     }
     // A one-line step back (a flicker between neighbours) may need longer than a real repeat.
     if (this.confirm(line, line === this.cur - 1 && c.backDwell1 ? c.backDwell1 : c.backDwell)) {
+      this.ant = null;
       this.cur = line;
       this.noMatch = 0;
       this.cand = null;
@@ -686,6 +836,7 @@ class FollowerV2 {
       if (this.noMatch >= this.c.noMatchHops) {
         this.lastCur = this.cur;
         this.cur = null;
+        this.ant = null;
         this.cand = null;
         this.foreign = 0;
         this.noMatch = 0;
@@ -700,6 +851,7 @@ class FollowerV2 {
     if (this.foreign < this.c.releaseHops) return null;
     this.lastCur = this.cur;
     this.cur = null;
+    this.ant = null;
     this.cand = null;
     this.foreign = 0;
     this.noMatch = 0;
@@ -756,4 +908,13 @@ class FollowerV2 {
   }
 }
 
-module.exports = { FollowerV2, DEFAULTS, heardUnits };
+module.exports = {
+  FollowerV2,
+  DEFAULTS,
+  heardUnits,
+  setEarlyChange,
+  setEarlyStop,
+  earlyChange,
+  earlyWaiting,
+  EARLY_STOPS,
+};
