@@ -1786,6 +1786,18 @@ $vf2-yellow-bar: #f2c200;
     color: #333;
   }
 }
+// Each time is centred under its tick (see .vf-slider-ticks).
+.vf-slider-times {
+  position: relative;
+  height: 15px;
+  .vf-slider-stop {
+    position: absolute;
+    left: calc(8px + (100% - 16px) * var(--vf-at));
+    transform: translateX(-50%);
+    text-align: center;
+    white-space: nowrap;
+  }
+}
 .vf-pick-note {
   margin-top: 6px;
   color: #999;

@@ -211,6 +211,21 @@ const AutopilotSettingsMenu = () => {
               style={{ '--vf-fill': `${paathEarly * 25}%` }}
               onChange={(e) => setAutopilotPaathEarly(Number(e.target.value))}
             />
+            {/* Under each tick: how much sooner than Normal, on average. */}
+            <div className="vf-slider-times" aria-hidden="true">
+              {[0, 1, 2, 3, 4].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  tabIndex={-1}
+                  className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
+                  style={{ '--vf-at': n / 4 }}
+                  onClick={() => setAutopilotPaathEarly(n)}
+                >
+                  {t(`PAATH_EARLY_TICK_${n}`)}
+                </button>
+              ))}
+            </div>
             <div className="vf-pick-note" id="vf-opt-paath-early-note">
               {t('PAATH_EARLY_NOTE')}
             </div>
