@@ -1,10 +1,11 @@
-// Serves the Bani Controller and Sangat Sync pages (see desktop-pages.js) to
-// phones on this computer's Wi-Fi: http://<this computer>:<port>/control and
-// /sync. Only files listed in the pages' manifest are served.
+// Serves the Bani Controller page (see desktop-pages.js) to phones on this
+// computer's Wi-Fi: http://<this computer>:<port>/control. Only files listed
+// in the pages' manifest are served, and under /api/ what the page asks for
+// to show: search results, shabads, banis and ceremonies.
 //
-// The pages connect back over WebRTC exactly as they do from the website: the
-// address and fingerprint go after `#`. A phone that typed the address has no
-// `#` part, so the pages are sent with a line that adds it.
+// The page connects back over WebRTC: the address and fingerprint go after
+// `#`. A phone that typed the address has no `#` part, so the page is sent
+// with a line that adds it.
 
 import http from 'http';
 import fs from 'fs';
@@ -26,17 +27,19 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
 };
-// Pages that connect to this computer, so need its address after `#`.
-const CONNECTING_PAGES = ['/control', '/sync'];
+// The page that connects to this computer, so needs its address after `#`.
+const CONTROLLER_PAGE = '/control';
 
 /**
  * Starts serving. `pagesDir()` is asked on every request, so a newer copy is
  * served as soon as it's downloaded. `linkParams(localAddress)` gives the part
  * after `#` for a phone that reached this computer at `localAddress`.
+ * `data(pathname, params)` answers a request under /api/ with a promise of
+ * what to send as JSON, null when there's no such thing.
  * Resolves with { port, close } once listening: on `port`, or on any free
  * port when that one is taken.
  */
-export function startPagesServer({ port, pagesDir, linkParams }) {
+export function startPagesServer({ port, pagesDir, linkParams, data }) {
   const server = http.createServer((request, response) => {
     const send = (status, body, headers = {}) => {
       response.writeHead(status, headers);
@@ -44,6 +47,28 @@ export function startPagesServer({ port, pagesDir, linkParams }) {
     };
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       send(405, '', { Allow: 'GET, HEAD' });
+      return;
+    }
+    let pathname;
+    let params;
+    try {
+      const url = new URL(request.url, 'http://x');
+      pathname = decodeURIComponent(url.pathname).replace(/\/+$/, '');
+      params = url.searchParams;
+    } catch (error) {
+      send(400, '');
+      return;
+    }
+    if (pathname.startsWith('/api/')) {
+      const sendJson = (status, body) =>
+        send(status, JSON.stringify(body), {
+          'Content-Type': TYPES['.json'],
+          'Cache-Control': 'no-store',
+        });
+      Promise.resolve()
+        .then(() => data(pathname, params))
+        .then((body) => (body ? sendJson(200, body) : sendJson(404, {})))
+        .catch(() => sendJson(500, {}));
       return;
     }
     const dir = pagesDir();
@@ -54,15 +79,8 @@ export function startPagesServer({ port, pagesDir, linkParams }) {
       });
       return;
     }
-    let pathname;
-    try {
-      pathname = decodeURIComponent(new URL(request.url, 'http://x').pathname).replace(/\/+$/, '');
-    } catch (error) {
-      send(400, '');
-      return;
-    }
     if (pathname === '') {
-      send(302, '', { Location: '/sync' });
+      send(302, '', { Location: CONTROLLER_PAGE });
       return;
     }
     // /control → control.html; /presenter (the controller's projector preview) → presenter.html
@@ -83,7 +101,7 @@ export function startPagesServer({ port, pagesDir, linkParams }) {
       send(500, '');
       return;
     }
-    if (isPage && CONNECTING_PAGES.includes(pathname)) {
+    if (isPage && pathname === CONTROLLER_PAGE) {
       const localAddress = (request.socket.localAddress || '').replace(/^::ffff:/, '');
       const hash = JSON.stringify(`#${linkParams(localAddress)}`);
       // Before the page's own scripts, so they find the address where they look.

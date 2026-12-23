@@ -1,5 +1,5 @@
-// The Bani Controller and Sangat Sync pages, kept in the app so phones on this
-// computer's Wi-Fi can open them from here with no internet. They are built
+// The Bani Controller page, kept in the app so phones on this computer's
+// Wi-Fi can open it from here with no internet. It is built
 // from sttm-next's own code at the commit the app pins
 // (packaging/build-desktop-pages.js), with manifest.json listing every file
 // and its SHA-256.
@@ -17,7 +17,7 @@ const isManifest = (manifest) =>
   typeof manifest.version === 'string' &&
   !!manifest.files &&
   typeof manifest.files === 'object' &&
-  ['control.html', 'sync.html'].every((page) => page in manifest.files) &&
+  'control.html' in manifest.files &&
   Object.entries(manifest.files).every(
     ([file, hash]) => isSafePath(file) && /^[0-9a-f]{64}$/.test(hash),
   );

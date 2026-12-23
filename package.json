@@ -87,7 +87,6 @@
     "axios": "^1.5.1",
     "better-sqlite3": "^9.6.0",
     "copy-to-clipboard": "^3.3.3",
-    "dns-packet": "^5.6.1",
     "dotenv": "^16.3.1",
     "easy-peasy": "^6.0.3",
     "electron-chromecast": "^1.1.0",

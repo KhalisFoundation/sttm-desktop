@@ -7,8 +7,6 @@
 import { fingerprintForSdp } from './link';
 /** Prefix of every direct session's ICE ufrag: tells the desktop which protocol version is calling. */
 export const UFRAG_PREFIX = 'sttm+v1+';
-/** Phones that only know the desktop's name (no QR code) use this prefix and the shared certificate. */
-export const NAME_UFRAG_PREFIX = 'sttm+v1n+';
 /** A data channel both sides open without negotiating it. */
 export const DIRECT_CHANNEL = { label: 'sync', id: 0 };
 /** Biggest message either side accepts, in bytes. */

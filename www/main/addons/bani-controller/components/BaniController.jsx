@@ -50,12 +50,10 @@ const BaniController = ({ onScreenClose, className }) => {
   const [isFetchingCode, setFetchingCode] = useState(false);
   const [isAdminPinVisible, setAdminPinVisibility] = useState(true);
   const [socketData, setSocketData] = useState(null);
-  // Local network sync (see utils/local-sync)
+  // The Bani Controller over the local network (see utils/local-sync)
   const [localSync, setLocalSync] = useState(window.localSync || null);
   const [localError, setLocalError] = useState('');
-  const [localDevices, setLocalDevices] = useState(0);
-  const controllerQrRef = useRef(null);
-  const viewerQrRef = useRef(null);
+  const localQrRef = useRef(null);
 
   // Store State
   const { isListeners, overlayScreen } = useStoreState((state) => state.app);
@@ -167,17 +165,17 @@ const BaniController = ({ onScreenClose, className }) => {
     });
   };
 
-  const startLocal = (newCode = false) => {
+  const startLocal = () => {
     try {
       setLocalError('');
-      setLocalSync(startLocalSync({ newCode }));
+      setLocalSync(startLocalSync());
       sendScreenLocally();
     } catch (error) {
       setLocalSync(null);
       setLocalError(
         error.message === 'NO_NETWORK'
-          ? "This computer isn't connected to a local network."
-          : `Couldn't start local network sync: ${error.message}`,
+          ? i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_NO_NETWORK')
+          : i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_ERR', { error: error.message }),
       );
     }
   };
@@ -185,7 +183,6 @@ const BaniController = ({ onScreenClose, className }) => {
   const stopLocal = () => {
     stopLocalSync();
     setLocalSync(null);
-    setLocalDevices(0);
   };
 
   const remoteSyncInit = async (sessionEnded = false) => {
@@ -249,7 +246,7 @@ const BaniController = ({ onScreenClose, className }) => {
         action: 'syncStopped',
       });
     } else {
-      // Local network sync is on whenever Sync is: it doesn't need the
+      // The local controller is on whenever Sync is: it doesn't need the
       // internet, so it starts even if getting an online code fails.
       if (!window.localSync) {
         startLocal();
@@ -280,30 +277,29 @@ const BaniController = ({ onScreenClose, className }) => {
   const syncStatusRef = useRef(onSyncStatus);
   syncStatusRef.current = onSyncStatus;
 
-  // Devices that connect locally get the screen as it is now.
-  const copyLink = (link) => {
-    clipboard.writeText(link);
-    new Noty({ type: 'success', text: 'Link copied', timeout: 2000 }).show();
+  useEffect(() => onLocalMessage((data, from) => setSocketData({ ...data, localFrom: from })), []);
+  const copyLocalUrl = () => {
+    clipboard.writeText(localSync.controllerUrl);
+    new Noty({
+      type: 'success',
+      text: i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_COPIED'),
+      timeout: 2000,
+    }).show();
   };
 
-  useEffect(() => onLocalMessage((data, from) => setSocketData({ ...data, localFrom: from })), []);
-  // The links switch to this computer's own pages once it serves them.
+  // The QR code is ready once this computer is serving the controller page.
   useEffect(
     () => onLocalSyncChange((changed) => setLocalSync(changed ? { ...changed } : null)),
     [],
   );
 
+  // Drawn again after the loader, which takes the canvas off the screen.
   useEffect(() => {
-    if (!localSync) return undefined;
-    if (controllerQrRef.current) {
-      qrCode.toCanvas(controllerQrRef.current, localSync.controllerLink, { width: 150, margin: 1 });
+    if (localQrRef.current && localSync?.controllerLink) {
+      // As wide as the buttons and the PIN of the rows above, so they line up.
+      qrCode.toCanvas(localQrRef.current, localSync.controllerLink, { width: 150, margin: 1 });
     }
-    if (viewerQrRef.current) {
-      qrCode.toCanvas(viewerQrRef.current, localSync.viewerLink, { width: 150, margin: 1 });
-    }
-    const timer = setInterval(() => setLocalDevices(localSync.host.peerCount), 2000);
-    return () => clearInterval(timer);
-  }, [localSync]);
+  }, [localSync, isFetchingCode]);
 
   const toggleLockScreen = () => {
     if (overlayScreen !== 'lock-screen') {
@@ -413,72 +409,57 @@ const BaniController = ({ onScreenClose, className }) => {
                     <BaniControllerItem key={item.title} {...item} />
                   ))}
 
+                  {(localSync || localError) && (
+                    <div className="sync-item sync-item-local">
+                      <div className="sync-item-left">
+                        <div className="sync-item-head">
+                          {i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_CONTROLLER')}
+                        </div>
+                        <div className="sync-item-description">
+                          {localError ||
+                            i18n.t(
+                              localSync.noPage
+                                ? 'TOOLBAR.SYNC_CONTROLLER.LOCAL_NO_PAGE'
+                                : 'TOOLBAR.SYNC_CONTROLLER.LOCAL_DESC',
+                            )}
+                        </div>
+                        {localSync?.controllerUrl && (
+                          <div className="sync-local-url">
+                            <strong>{localSync.controllerUrl.replace('http://', '')}</strong>
+                            <button className="button" onClick={copyLocalUrl}>
+                              {i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_COPY')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      {localSync && !localSync.noPage && (
+                        <div className="sync-item-right">
+                          <canvas ref={localQrRef} className="sync-local-qr" />
+                          <div className="large-text">
+                            <span className="admin-pin">
+                              {i18n.t('TOOLBAR.SYNC_CONTROLLER.PIN')}:
+                              {isAdminPinVisible ? localSync.pin : '...'}
+                            </span>
+                            <span
+                              className="hide-btn"
+                              onClick={() => setAdminPinVisibility(!isAdminPinVisible)}
+                            >
+                              <i
+                                className={`fa ${isAdminPinVisible ? 'fa-eye' : 'fa-eye-slash'}`}
+                              />
+                            </span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <ConnectionSwitch isConnected={isConnected} syncToggle={syncToggle} />
                 </>
               )}
             </div>
 
             <QrCode canvasRef={canvasRef} />
-          </div>
-
-          <div className="sync-local">
-            <div className="sync-local-header">
-              <div>
-                <div className="sync-local-title">Local network</div>
-                <div className="sync-local-desc">
-                  Phones on the same Wi-Fi can also connect straight to this computer, without the
-                  sync server. It has its own PIN.
-                </div>
-              </div>
-            </div>
-            {localError && <div className="sync-local-error">{localError}</div>}
-            {localSync && (
-              <>
-                {localSync.pagesPort ? (
-                  <div className="sync-local-name">
-                    Or open{' '}
-                    <strong>
-                      sttm-{localSync.name}.local:{localSync.pagesPort}
-                    </strong>{' '}
-                    on a phone. No internet needed.
-                  </div>
-                ) : (
-                  <div className="sync-local-name">
-                    Or type <strong>{localSync.name}</strong> at{' '}
-                    {localSync.pagesBase.replace(/^https?:\/\/(www\.)?/, '')}/sync or /control
-                  </div>
-                )}
-                <div className="sync-local-codes">
-                  <div className="sync-local-code">
-                    <canvas ref={controllerQrRef} />
-                    <div className="sync-local-label">Bani Controller</div>
-                    <div className="sync-local-pin">
-                      PIN <strong>{localSync.pin}</strong>
-                    </div>
-                    <button type="button" onClick={() => copyLink(localSync.controllerLink)}>
-                      Copy link
-                    </button>
-                  </div>
-                  <div className="sync-local-code">
-                    <canvas ref={viewerQrRef} />
-                    <div className="sync-local-label">Sangat Sync</div>
-                    <div className="sync-local-pin">No PIN</div>
-                    <button type="button" onClick={() => copyLink(localSync.viewerLink)}>
-                      Copy link
-                    </button>
-                  </div>
-                </div>
-                <div className="sync-local-footer">
-                  <span>
-                    {localDevices} {localDevices === 1 ? 'device' : 'devices'} connected ·{' '}
-                    {localSync.address.host}:{localSync.address.port}
-                  </span>
-                  <button type="button" onClick={() => startLocal(true)}>
-                    New local code
-                  </button>
-                </div>
-              </>
-            )}
           </div>
         </div>
       </div>

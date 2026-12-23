@@ -14,11 +14,9 @@ import {
   DIRECT_CHANNEL,
   DIRECT_CLOSE,
   DIRECT_MAX_MESSAGE_BYTES,
-  NAME_UFRAG_PREFIX,
   UFRAG_PREFIX,
   browserOffer,
 } from './sdp';
-import { NAME_CERTIFICATE } from './name-certificate';
 
 // The desktop's screen messages are kept for devices that join later.
 const isScreenMessage = (m) =>
@@ -57,26 +55,14 @@ class Host extends Emitter {
     const keyFile = join(this.dir, 'key.pem');
     writeFileSync(certFile, certificate.certPem, { mode: 0o600 });
     writeFileSync(keyFile, certificate.keyPem, { mode: 0o600 });
-    // Connections by typed name use the certificate every desktop shares.
-    const nameCertFile = join(this.dir, 'name-cert.pem');
-    const nameKeyFile = join(this.dir, 'name-key.pem');
-    writeFileSync(nameCertFile, NAME_CERTIFICATE.certPem, { mode: 0o600 });
-    writeFileSync(nameKeyFile, NAME_CERTIFICATE.keyPem, { mode: 0o600 });
     // Kept on `this`: a listener nothing refers to gets garbage-collected and stops listening.
     this.listener = new nodeDataChannel.IceUdpMuxListener(port);
     this.listener.onUnhandledStunRequest(({ ufrag, localUfrag, host, port: peerPort }) => {
       // The STUN username is "ourUfrag:theirUfrag"; a direct browser sets both the same.
       const id = localUfrag || ufrag;
-      const byName = id?.startsWith(NAME_UFRAG_PREFIX);
-      if (
-        !(byName || id?.startsWith(UFRAG_PREFIX)) ||
-        this.peers.has(id) ||
-        this.status === 'ended'
-      )
-        return;
+      if (!id?.startsWith(UFRAG_PREFIX) || this.peers.has(id) || this.status === 'ended') return;
       if (this.peers.size >= maxPeers) return;
-      if (byName) this.accept(id, host, peerPort, nameCertFile, nameKeyFile);
-      else this.accept(id, host, peerPort, certFile, keyFile);
+      this.accept(id, host, peerPort, certFile, keyFile);
     });
   }
 
@@ -157,7 +143,7 @@ class Host extends Emitter {
   /**
    * To one device (`to`), or to every connected device. Unlike online, the
    * desktop's own messages don't come back to it, and devices only hear the
-   * desktop: a controller's PIN never reaches viewers.
+   * desktop: a controller's PIN never reaches another device.
    */
   send(message, to) {
     if (this.status === 'ended') return false;

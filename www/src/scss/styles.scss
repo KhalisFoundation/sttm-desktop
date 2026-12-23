@@ -543,88 +543,6 @@ button {
     max-width: 500px;
   }
 
-  // Local network sync: its own QR codes and PIN, under the online code.
-  .sync-local {
-    border-radius: 5px;
-    margin-top: 12px;
-    padding: 12px 24px;
-    width: 500px;
-
-    .sync-local-header {
-      align-items: center;
-      display: flex;
-      gap: 24px;
-      justify-content: space-between;
-    }
-
-    .sync-local-title {
-      font-size: 18px;
-      font-weight: bold;
-    }
-
-    .sync-local-desc,
-    .sync-local-footer {
-      font-size: 12px;
-      opacity: 0.75;
-    }
-
-    .sync-local-error {
-      color: #e57373;
-      margin-top: 12px;
-    }
-
-    .sync-local-name {
-      font-size: 14px;
-      margin-top: 12px;
-      text-align: center;
-
-      strong {
-        font-size: 24px;
-        letter-spacing: 2px;
-      }
-    }
-
-    .sync-local-codes {
-      display: flex;
-      gap: 24px;
-      justify-content: center;
-      margin-top: 12px;
-    }
-
-    .sync-local-code {
-      align-items: center;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-
-      canvas {
-        border-radius: 4px;
-      }
-    }
-
-    .sync-local-pin strong {
-      font-size: 24px;
-      letter-spacing: 2px;
-    }
-
-    .sync-local-footer {
-      align-items: center;
-      display: flex;
-      justify-content: space-between;
-      margin-top: 12px;
-    }
-
-    button {
-      background: transparent;
-      border: 1px solid currentColor;
-      border-radius: 4px;
-      color: inherit;
-      cursor: pointer;
-      font-size: 12px;
-      padding: 2px 12px;
-    }
-  }
-
   .sync-content-wrapper {
     border-radius: 5px;
     position: relative;
@@ -761,6 +679,43 @@ button {
       .sync-item-head {
         font-weight: bold;
         padding: 12px 0;
+      }
+    }
+
+    // The local controller: its QR code above its PIN, in the same column as
+    // the buttons and the PIN of the rows above.
+    .sync-item-local {
+      padding: 12px 0;
+
+      .sync-item-right {
+        align-items: flex-end;
+        flex-direction: column;
+        gap: 12px;
+        justify-content: center;
+        // The buttons above end this far from the edge (their own margin).
+        padding-right: 16px;
+      }
+
+      .sync-local-qr {
+        border-radius: 4px;
+      }
+
+      .sync-local-url {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding-top: 12px;
+
+        strong {
+          font-size: 14px;
+          user-select: text;
+          word-break: break-all;
+        }
+      }
+
+      .large-text {
+        padding: 0;
       }
     }
 

@@ -2,7 +2,7 @@
 // and the fingerprint of its key. Phones get it from the desktop's QR code or
 // link, after `#`, so it never leaves the phone (no server sees it).
 //
-//   https://www.sikhitothemax.org/sync#lan=192.168.1.20:4000&fp=E118F6…A5E8
+//   http://192.168.1.20:4000/control#lan=192.168.1.20:4000&fp=E118F6…A5E8
 const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 /** 64 uppercase hex digits, or null when it isn't a SHA-256 fingerprint. */
 export function normalizeFingerprint(fingerprint) {

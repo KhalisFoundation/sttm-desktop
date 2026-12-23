@@ -1,11 +1,10 @@
-// Builds the Bani Controller and Sangat Sync pages into the app
-// (www/desktop-pages), so phones can open them from this computer even if it
-// never goes online.
+// Builds the Bani Controller page into the app (www/desktop-pages), so phones
+// can open it from this computer even if it never goes online.
 //
-// They are built from sttm-next's own code, at the commit pinned in
+// It is built from sttm-next's own code, at the commit pinned in
 // packaging/desktop-pages.json: the same components the website uses, with no
-// copy kept here. Each release carries the pages it was tested with. To take
-// newer pages, move the pin to a newer sttm-next commit and test.
+// copy kept here. Each release carries the page it was tested with. To take a
+// newer one, move the pin to a newer sttm-next commit and test.
 //
 //   node packaging/build-desktop-pages.js [sttm-next checkout or git URL]
 //
