@@ -11,8 +11,9 @@
 //   - the full model is too slow for it in all three timings when it loads (pace.js, FULL_MAX_MS), or
 //   - it fell behind the room for a good part of an earlier session (pace.js, noteBehind).
 // The full model finds a Shabad sooner, so a computer must not end up on the streaming one by mistake:
-// "too slow" is remembered only once two starts of the app agree (until then every start times the full
-// model again), and anything remembered is forgotten after a week and timed anew. "Check this computer"
+// one a little too slow keeps the full model until a second start of the app agrees, only a far too slow
+// one changes at its first start (FAR_TOO_SLOW_MS). Until two starts agree every start times the full model
+// again, and anything remembered is forgotten after a week and timed anew. "Check this computer"
 // times the full model at once and can bring it back. The sevadaar can also choose:
 // "Performance mode" in the Autopilot settings (Automatic, Full, Light = stream); a choice made there wins
 // over all of the above. The model is never changed while listening.

@@ -75,6 +75,11 @@ async function loadModel(onProgress) {
       choice.forget();
       return full;
     }
+    const before = choice.saved();
+    if (passMs <= pace.FAR_TOO_SLOW_MS && !(before && before.why === 'slow')) {
+      choice.remember('slow', { passMs });
+      return full; // a little too slow, seen once: a second start must agree
+    }
     const light = await loadStream();
     choice.remember('slow', { passMs });
     await full.release();

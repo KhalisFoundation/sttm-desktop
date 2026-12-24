@@ -359,6 +359,8 @@ async function timeModel(infer, passes, warm) {
 // Up to this long per 4 s window the full speech model is the better choice; above it, the streaming one
 // (model-choice.js). From simulated slower computers, GAB Train.
 const FULL_MAX_MS = 200;
+// So slow that one start of the app is enough to tell; between the two, a second start must agree.
+const FAR_TOO_SLOW_MS = 300;
 const keepsUp = (passMs) => passMs <= FULL_MAX_MS;
 
 async function measure(infer, passes, warm) {
@@ -468,6 +470,7 @@ module.exports = {
   selfTest,
   timeModel,
   keepsUp,
+  FAR_TOO_SLOW_MS,
   observe,
   onStep,
 };
