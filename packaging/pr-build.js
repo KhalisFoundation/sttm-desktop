@@ -18,14 +18,24 @@ const https = require('https');
 
 const ROOT = path.join(__dirname, '..');
 const UPSTREAM = 'KhalisFoundation/sttm-desktop';
-// The shipped speech model (full and streaming packs) and the speech/singing classifier go inside
-// the installer, as in the release workflows (latest on the Hub). The packs are private: the
-// Hugging Face token that is baked into the build (VF_HF_TOKEN) reads them.
+// The speech model and the speech/singing classifier go inside the installer (latest on the Hub).
+// The model is Zipformer v1 as its makers publish it for streaming, so a PR build always runs what
+// the release calls "Light" mode: the release's own packs are private to Khalis. The makers' repo
+// is gated: HF_TOKEN_MODELS must belong to an account that has accepted its terms. Files already
+// in build-resources are used as they are.
 const HUB = 'https://huggingface.co';
 const RESOURCES = path.join(ROOT, 'build-resources', 'voice-follow');
-const PACKS = {
-  'speech-pack': 'khalisfoundation/sttm-zipformer-v1-ctc',
-  'speech-pack-stream': 'khalisfoundation/sttm-zipformer-v1-stream',
+const MODEL = 'Gurbani-AI-sevadaar/sttm-asr-zipformer-v1';
+const MODEL_FILES = {
+  'onnx/ctc-streaming/int8/model.int8.onnx': 'model.int8.onnx',
+  'chars.model': 'chars.model',
+};
+const PACK = {
+  name: 'zipformer-v1-stream-sevadaar',
+  onnx: 'model.int8.onnx',
+  tokenizer: 'chars.model',
+  blank: 0,
+  stream: { chunkFrames: 64, peekHoldRows: 3 },
 };
 const CLASSIFIER = 'audiomagic/yamnet-onnx';
 
@@ -90,24 +100,17 @@ const download = async (repo, name, file, headers) => {
   fs.renameSync(part, file);
 };
 
-// What Voice Autopilot needs beside the app: each pack is its model.json and the files it names.
+// What Voice Autopilot needs beside the app (see engine/speech-model.js for the pack).
 async function speechFiles() {
-  // (Here, not at the top: on a fresh clone it exists only after npm ci.)
-  // eslint-disable-next-line global-require
-  require('dotenv').config({ path: path.join(ROOT, '.env') });
-  const token = (process.env.VF_HF_TOKEN || '').trim();
+  const token = (process.env.HF_TOKEN_MODELS || '').trim();
   const auth = token ? { authorization: `Bearer ${token}` } : {};
+  const pack = path.join(RESOURCES, 'speech-pack');
   // eslint-disable-next-line no-restricted-syntax
-  for (const [dir, repo] of Object.entries(PACKS)) {
-    const at = (name) => path.join(RESOURCES, dir, name);
+  for (const [name, file] of Object.entries(MODEL_FILES)) {
     // eslint-disable-next-line no-await-in-loop
-    await download(repo, 'model.json', at('model.json'), auth);
-    const { onnx, tokenizer } = JSON.parse(fs.readFileSync(at('model.json'), 'utf8'));
-    // eslint-disable-next-line no-await-in-loop
-    await download(repo, tokenizer, at(tokenizer), auth);
-    // eslint-disable-next-line no-await-in-loop
-    await download(repo, onnx, at(onnx), auth);
+    await download(MODEL, name, path.join(pack, file), auth);
   }
+  fs.writeFileSync(path.join(pack, 'model.json'), `${JSON.stringify(PACK, null, 2)}\n`);
   await download(CLASSIFIER, 'yamnet.onnx', path.join(RESOURCES, 'yamnet.onnx'));
 }
 
