@@ -105,8 +105,7 @@ async function useModel(infer, again) {
 // Only while not listening (the panel shows the check only then); a Start meanwhile waits for the answer.
 async function recheckModel() {
   const now = await ready(); // eslint-disable-line no-use-before-define
-  const pinned = choice.pinned() || choice.known() === 'memory';
-  if (!speechModel.stream() || pinned) return now;
+  if (!speechModel.stream() || choice.pinned()) return now;
   const wasStream = !!now.model.stream;
   const work = (async () => {
     let other = null;

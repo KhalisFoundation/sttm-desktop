@@ -7,10 +7,10 @@
 // The Shabad and pangti rules are the same for both, and so are the letters they can write (speech-model.js
 // refuses a stream pack whose tokenizer differs). A computer that keeps up runs the full model. The
 // streaming one runs when
-//   - the computer has very little memory (MIN_RAM_GB),
 //   - the full model is too slow for it in all three timings when it loads (pace.js, FULL_MAX_MS), or
 //   - it fell behind the room for a good part of an earlier session (pace.js, noteBehind).
-// The full model finds a Shabad sooner, so a computer must not end up on the streaming one by mistake:
+// Little memory alone is no reason (the full model takes about 600 MB, the streaming one 225): if it slows
+// the computer down, the two rules above see it. The full model finds a Shabad sooner, so a computer must not end up on the streaming one by mistake:
 // one a little too slow keeps the full model until a second start of the app agrees, only a far too slow
 // one changes at its first start (FAR_TOO_SLOW_MS). Until two starts agree every start times the full model
 // again, and anything remembered is forgotten after a week and timed anew. "Check this computer"
@@ -24,7 +24,6 @@ const speechModel = require('./speech-model');
 const KEY = 'vfSpeechChoice';
 const PICK_KEY = 'vfSpeechPick';
 const PICKS = ['auto', 'full', 'stream'];
-const MIN_RAM_GB = 5; // a 4 GB computer; one with 8 GB can report under 6 when its graphics chip takes some
 const STARTS_AGREE = 2;
 const REMEMBER_MS = 7 * 24 * 3600 * 1000;
 
@@ -99,10 +98,9 @@ function setPick(p) {
 const pinned = () => process.env.VF_SPEECH_PICK || (picked() === 'auto' ? null : picked());
 
 // Why the streaming model runs without timing the full one first; null = time it.
-function known({ ramGb = os.totalmem() / 1024 ** 3, pick = pinned() } = {}) {
+function known({ pick = pinned() } = {}) {
   if (!speechModel.stream() || pick === 'full') return null;
   if (pick === 'stream') return 'pinned';
-  if (ramGb < MIN_RAM_GB) return 'memory';
   const s = saved();
   if (!s || !(Date.now() - Date.parse(s.at) < REMEMBER_MS)) return null;
   return s.why === 'slow' && s.starts < STARTS_AGREE ? null : s.why;
@@ -130,6 +128,5 @@ module.exports = {
   setPick,
   pinned,
   onChange,
-  MIN_RAM_GB,
   STARTS_AGREE,
 };

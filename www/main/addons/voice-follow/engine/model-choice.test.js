@@ -113,10 +113,10 @@ describe('which speech model runs', () => {
   it('after a week the full model is timed again', async () => {
     const { choice } = start({ passMs: () => 10 });
     choice.remember('slow', { starts: 2 });
-    assert.equal(choice.known({ ramGb: 16 }), 'slow');
+    assert.equal(choice.known(), 'slow');
     const at = new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString();
     choice.remember('behind', { at });
-    assert.equal(choice.known({ ramGb: 16 }), null);
+    assert.equal(choice.known(), null);
     const { engine } = start({ passMs: () => 10 });
     assert.equal((await engine.ready()).model.name, 'full');
   });
@@ -137,12 +137,10 @@ describe('which speech model runs', () => {
     assert.equal((await engine.ready()).model.name, 'full');
   });
 
-  it('too little memory: streaming at once, the full model is never loaded', async () => {
+  it('little memory alone does not decide: a 4 GB computer that keeps up runs the full model', async () => {
     const { engine, log } = start({ passMs: () => 10, ramGb: 3.9 });
-    await engine.ready();
-    assert.deepEqual(log, ['load light']);
-    assert.equal((await engine.recheckModel()).model.name, 'light');
-    assert.deepEqual(log, ['load light']);
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.deepEqual(log, ['load full']);
   });
 
   it('no streaming pack, or one that does not load: the full model, as before', async () => {
@@ -151,8 +149,10 @@ describe('which speech model runs', () => {
     const bad = start({ passMs: () => 340, lightFails: true });
     assert.equal((await bad.engine.ready()).model.name, 'full');
     assert.equal(bad.choice.saved(), null);
-    const badLow = start({ passMs: () => 10, lightFails: true, ramGb: 3.9 });
-    assert.equal((await badLow.engine.ready()).model.name, 'full');
+    const kept = start({ passMs: () => 10, lightFails: true });
+    kept.choice.remember('slow', { starts: 2 });
+    assert.equal(kept.choice.known(), 'slow');
+    assert.equal((await kept.engine.ready()).model.name, 'full');
   });
 
   it('the check on this computer goes back to the full model once it keeps up, and the other way', async () => {
@@ -173,10 +173,10 @@ describe('which speech model runs', () => {
   it('a remembered answer is only for this computer and these models', async () => {
     const { choice } = start({ passMs: () => 10 });
     choice.remember('slow', { starts: 2 });
-    assert.equal(choice.known({ ramGb: 16 }), 'slow');
-    assert.equal(choice.known({ ramGb: 16, pick: 'full' }), null);
+    assert.equal(choice.known(), 'slow');
+    assert.equal(choice.known({ pick: 'full' }), null);
     const other = start({ passMs: () => 10, light: { ...LIGHT, name: 'light-2' } });
-    assert.equal(other.choice.known({ ramGb: 16 }), null);
+    assert.equal(other.choice.known(), null);
   });
 });
 
@@ -187,7 +187,7 @@ describe('the choice in the Autopilot settings', () => {
     await fast.engine.ready();
     assert.deepEqual(fast.log, ['load light']);
     fast.choice.setPick('full');
-    const slow = start({ passMs: () => 340, ramGb: 3.9 });
+    const slow = start({ passMs: () => 340 });
     await slow.engine.ready();
     assert.deepEqual(slow.log, ['load full']);
     assert.equal((await slow.engine.recheckModel()).model.name, 'full');
