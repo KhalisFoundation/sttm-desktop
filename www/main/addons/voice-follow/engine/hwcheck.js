@@ -17,6 +17,7 @@
 //   load  > 1.2   below the minimum (it falls behind often; the screen lags) — PCs ~2x too slow
 // Less than 7 GB of memory is also below the minimum (an 8 GB PC reports ~7.3-8; the worst real PC had 6 GB).
 const os = require('os');
+const choice = require('./model-choice');
 
 const SR = 16000;
 const LIMITS = { great: 0.5, ok: 1.2, minRamGb: 7 };
@@ -36,6 +37,13 @@ function grade({ pass10Ms, pass4Ms, ramGb }) {
     // "2.4x faster than needed" (1 / load), the number people understand
     headroom: load > 0 ? Number((1 / load).toFixed(1)) : null,
   };
+}
+
+// A streaming model hears each second once, in 0.64 s pieces: finding and following cost the same.
+function gradeStream({ pieceMs, passesPerS, ramGb }) {
+  const load = (pieceMs * passesPerS) / 1000;
+  const windowed = grade({ pass10Ms: load * 500, pass4Ms: 0, ramGb });
+  return { ...windowed, followLoad: windowed.findLoad };
 }
 
 function specs() {
@@ -78,9 +86,31 @@ async function run(engine, { onStep = () => {}, passes = 4, warm = 1 } = {}) {
   try {
     const t0 = performance.now();
     onStep('loading');
-    const infer = await engine.ready();
+    // Times the full model first and changes to the one this computer can run (model-choice.js).
+    const infer = await (engine.recheckModel ? engine.recheckModel() : engine.ready());
     const loadMs = performance.now() - t0;
     onStep('timing');
+    if (infer.timePiece) {
+      const ms = [];
+      for (let k = 0; k < warm + passes * 3; k += 1) {
+        // eslint-disable-next-line no-await-in-loop
+        const t = await infer.timePiece(k);
+        if (k >= warm) ms.push(t);
+      }
+      ms.sort((a, b) => a - b);
+      const pieceMs = ms[Math.floor(ms.length / 2)];
+      return {
+        ...gradeStream({ pieceMs, passesPerS: infer.stream.passesPerS, ramGb: spec.ramGb }),
+        pieceMs: Math.round(pieceMs),
+        loadMs: Math.round(loadMs),
+        model: infer.model.name,
+        streaming: true,
+        why: choice.known(),
+        tier: engine.pace && engine.pace.current ? engine.pace.current().name : undefined,
+        specs: spec,
+        at: new Date().toISOString(),
+      };
+    }
     const pass10Ms = await timePasses(infer, 10, passes, warm);
     const pass4Ms = await timePasses(infer, 4, passes, warm);
     return {
@@ -88,6 +118,7 @@ async function run(engine, { onStep = () => {}, passes = 4, warm = 1 } = {}) {
       pass10Ms: Math.round(pass10Ms),
       pass4Ms: Math.round(pass4Ms),
       loadMs: Math.round(loadMs),
+      model: choice.current().name,
       tier: engine.pace && engine.pace.current ? engine.pace.current().name : undefined,
       specs: spec,
       at: new Date().toISOString(),
@@ -127,10 +158,17 @@ function summary(r, version) {
       }[r.verdict];
   const pace = r.error
     ? ''
-    : ` | ${speedText(r)} (finding ${r.pass10Ms} ms per 10 s window, following ${r.pass4Ms} ms per 4 s window)`;
+    : ` | ${speedText(r)} (${
+        r.pieceMs != null
+          ? `${r.pieceMs} ms per 0.64 s piece, streaming`
+          : `finding ${r.pass10Ms} ms per 10 s window, following ${r.pass4Ms} ms per 4 s window`
+      })`;
   return `${head}${pace} | ${s.cpu}, ${s.cores} cores, ${s.ramGb} GB RAM, ${s.os} ${s.arch}${
     version ? ` | Voice Autopilot ${version}` : ''
   }`;
 }
 
-module.exports = { run, grade, specs, summary, speed, LIMITS };
+// A saved result counts only for the speech model it was measured on (older ones do not name it).
+const sameModel = (r) => !!r && r.model === choice.current().name;
+
+module.exports = { run, grade, gradeStream, sameModel, specs, summary, speed, LIMITS };

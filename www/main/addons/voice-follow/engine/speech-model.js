@@ -16,6 +16,7 @@
 // the model's output classes: vocab[id] is the piece the model emits at that index, and the blank id is
 // never a token (a model whose blank shares an id with a piece, like Jaspal's id 0, never emits it).
 // The pack is read once per process.
+// A streaming model (audio heard once, state kept) also has "stream": see stream.js.
 const fs = require('fs');
 const path = require('path');
 
@@ -117,6 +118,7 @@ function loadPack(dir) {
     frontend: fe,
     io: { ...DEFAULT_IO, ...(cfg.io || {}) },
     blank: cfg.blank,
+    stream: cfg.stream || null, // a streaming model: see stream.js
     vocab: pieces.map((e) => e.p),
     pieces: pieces.map(({ p, s }) => ({ p, s })),
     modelType,
@@ -143,13 +145,18 @@ function missing(reason) {
 
 // A model pack shipped with the app (Zipformer v1, fetched by the build workflow): Resources/voice-follow/speech-pack in
 // the installed app, build-resources/voice-follow/speech-pack when run from the source folder.
-function bundledPack() {
+function bundledPack(name = 'speech-pack') {
   const tries = [];
-  if (process.resourcesPath)
-    tries.push(path.join(process.resourcesPath, 'voice-follow', 'speech-pack'));
-  tries.push(path.resolve(__dirname, '../../../../../build-resources/voice-follow/speech-pack'));
+  if (process.resourcesPath) tries.push(path.join(process.resourcesPath, 'voice-follow', name));
+  tries.push(path.resolve(__dirname, '../../../../../build-resources/voice-follow', name));
   return tries.find((d) => fs.existsSync(path.join(d, 'model.json'))) || null;
 }
+
+// The same model output means the same letters in both packs: same pieces, same order, same blank.
+const sameLetters = (a, b) =>
+  a.blank === b.blank &&
+  a.vocab.length === b.vocab.length &&
+  a.vocab.every((p, i) => p === b.vocab[i]);
 
 let current = null;
 function active() {
@@ -175,6 +182,29 @@ function active() {
   return current;
 }
 
+// The same speech model exported for streaming, shipped beside the bundled pack for computers that cannot
+// keep up with it (model-choice.js picks). null = there is none, or a developer's own pack runs. It must
+// write exactly the same letters: the engines read the tokenizer of active() whichever of the two hears.
+let streaming;
+function stream() {
+  if (streaming === undefined) {
+    streaming = null;
+    const dir = process.env.VF_SPEECH_MODEL ? null : bundledPack('speech-pack-stream');
+    if (dir && active().dir) {
+      try {
+        const m = loadPack(dir);
+        if (!m.stream) throw new Error('model.json has no "stream"');
+        if (!sameLetters(m, active())) throw new Error('its tokenizer differs from the full model');
+        streaming = m;
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error(`[voice-follow] streaming speech model pack not usable: ${e.message}`);
+      }
+    }
+  }
+  return streaming;
+}
+
 // Output classes per frame: every piece, plus the blank when it sits after the last piece.
 const classes = (m) => m.vocab.length + (m.blank >= m.vocab.length ? 1 : 0);
 
@@ -183,6 +213,8 @@ module.exports = {
   loadPack,
   missing,
   bundledPack,
+  stream,
+  sameLetters,
   parseSentencePiece,
   classes,
   DEFAULT_IO,

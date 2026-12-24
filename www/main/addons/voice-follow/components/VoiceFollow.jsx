@@ -23,6 +23,7 @@ const aiTranslationDB = require('../../../banidb/pss-db');
 const { slideStrings } = require('../../../common/constants/slidedb');
 // In-process native engine (onnxruntime-node): no Python sidecar, no websocket.
 const engine = require('../engine');
+const speechChoice = require('../engine/model-choice');
 const { Follower: AcousticFollower } = require('../engine/follower');
 const { SP: AcousticSP } = require('../engine/sentencepiece');
 const { createRendererRetrieval } = require('../engine/retrieval/renderer-client');
@@ -3679,6 +3680,7 @@ const VoiceFollow = () => {
       backlog.seconds = backlog.samples / ctx.sampleRate;
       if (!draining) chainRef.current = drain();
     };
+    if (engine.newAudio) engine.newAudio();
     const src = ctx.createMediaStreamSource(stream);
     nodeRef.current = node;
     srcRef.current = src;
@@ -7378,7 +7380,7 @@ const VoiceFollow = () => {
     let speechModelName = '';
     try {
       // eslint-disable-next-line global-require
-      speechModelName = require('../engine/speech-model').active().name || '';
+      speechModelName = require('../engine/model-choice').current().name || '';
     } catch (_) {
       // the log line goes out without the name
     }
@@ -8050,6 +8052,16 @@ const VoiceFollow = () => {
       saveMicPref(phoneLink.PHONE_ID);
     }
   }, [phoneUp]);
+  // The speech model chosen in the settings: changed at once while idle, else when listening stops.
+  const [speechPick, setSpeechPick] = useState(speechChoice.picked);
+  useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
+  useEffect(() => {
+    if (active) return;
+    engine.applyPick({ idle: () => !activeRef.current }).then((changed) => {
+      // A hidden run still hears through the model before: stop it, and the check above starts it again.
+      if (changed && autopilotRef.current && !visibleRef.current) stop();
+    });
+  }, [active, speechPick, stop]);
   // The picker shows the saved microphone, else the system default, else the first one.
   const shownMic =
     (phoneChosen && { deviceId: phoneLink.PHONE_ID, label: '' }) ||
