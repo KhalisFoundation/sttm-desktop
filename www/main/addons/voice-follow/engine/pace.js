@@ -360,7 +360,7 @@ async function timeModel(infer, passes, warm) {
 // (model-choice.js). From simulated slower computers, GAB Train.
 const FULL_MAX_MS = 250;
 // So slow that one start of the app is enough to tell; between the two, a second start must agree.
-const FAR_TOO_SLOW_MS = 300;
+const FAR_TOO_SLOW_MS = 270;
 const keepsUp = (passMs) => passMs <= FULL_MAX_MS;
 
 async function measure(infer, passes, warm) {

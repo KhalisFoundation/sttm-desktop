@@ -98,13 +98,13 @@ describe('which speech model runs', () => {
   });
 
   it('a little too slow: the full model stays until a second start agrees', async () => {
-    const first = start({ passMs: () => 280 });
+    const first = start({ passMs: () => 258 });
     assert.equal((await first.engine.ready()).model.name, 'full');
     assert.deepEqual(first.log, ['load full']);
-    const second = start({ passMs: () => 280 });
+    const second = start({ passMs: () => 258 });
     assert.equal((await second.engine.ready()).model.name, 'light');
     store.clear();
-    await start({ passMs: () => 280 }).engine.ready(); // a good computer, busy at one start
+    await start({ passMs: () => 258 }).engine.ready(); // a good computer, busy at one start
     const good = start({ passMs: () => 10 });
     assert.equal((await good.engine.ready()).model.name, 'full');
     assert.equal(good.choice.saved(), null);
