@@ -28,7 +28,7 @@ const ort = () => {
   return ortModule;
 };
 
-// A build that carries the classifier beside the app (tester builds) needs no download.
+// A build that carries the classifier beside the app needs no download.
 const bundledFile = () => {
   const dirs = [
     process.resourcesPath && path.join(process.resourcesPath, 'voice-follow'),

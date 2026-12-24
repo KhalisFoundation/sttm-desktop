@@ -66,12 +66,12 @@ test('the reader reads the pangti again: back to it', () => {
   const f = make();
   hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
   assert.strictEqual(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ').lineIndex, 1);
-  // its first half is heard again, window after window (the usual back rule: 4 windows)
+  // its first half is heard again, window after window (a step back of one pangti: backDwell1, 8 windows)
   hear(f, 'ਵੀਰਵਾਰ ਐਤਵਾਰ ਸੋਮਵਾਰ');
   hear(f, 'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰ');
   hear(f, 'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰਗਲ');
-  hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
-  const r = hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱ');
+  let r = null;
+  for (let i = 0; i < 10 && !r; i += 1) r = hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
   assert.strictEqual(r && r.lineIndex, 0);
 });
 
@@ -374,7 +374,7 @@ test('[K/L/M] a back move, a far jump and letting go all forget the pangti left 
   let f = mk(D);
   early01(f);
   let last = 1;
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 10; i += 1) {
     const r = hear(f, 'ਸੋਮਵਾਰ ਮੰਗ');
     if (r) last = r.lineIndex;
   }
@@ -424,12 +424,14 @@ test('[O] after an early change the old pangti read again from its start brings 
   // its second half goes on being heard: the new pangti stands, however long
   for (let i = 0; i < 8; i += 1) assert.strictEqual(li(hear(f, 'ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ')), 1);
   assert.strictEqual(f.ant, 0);
-  // its first half heard again (the pangti itself still left early): back after the usual 4 windows
+  // its first half heard again (the pangti itself still left early): back after the 8 windows a step
+  // back of one pangti needs (backDwell1), not sooner
   f = mk(D);
   early01(f);
   const got = [];
-  for (let i = 0; i < 4; i += 1) got.push(li(hear(f, 'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰ')));
-  assert.strictEqual(got[3], 0);
+  for (let i = 0; i < 8; i += 1) got.push(li(hear(f, 'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰ')));
+  assert.strictEqual(got[6], null);
+  assert.strictEqual(got[7], 0);
 });
 
 test('[P] Akhand Paath takes nothing over from a read follower that had left a pangti early', () => {

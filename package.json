@@ -1,6 +1,5 @@
 {
-  "productName": "SikhiToTheMax Zipformer Test",
-  "sttmTesterBuild": "zh2c",
+  "productName": "SikhiToTheMax",
   "name": "sttm-desktop",
   "version": "9.3.3",
   "description": "The SikhiToTheMax desktop app",
@@ -144,7 +143,7 @@
     "uuid": "^9.0.1"
   },
   "build": {
-    "appId": "org.khalisfoundation.sttm.zh1test",
+    "appId": "org.khalisfoundation.sttm",
     "protocols": {
       "name": "SikhiToTheMax",
       "schemes": [
@@ -175,15 +174,7 @@
     ],
     "npmRebuild": false,
     "extraResources": [
-      "data.db",
-      {
-        "from": "build-resources/voice-follow/speech-pack",
-        "to": "voice-follow/speech-pack"
-      },
-      {
-        "from": "build-resources/voice-follow/yamnet.onnx",
-        "to": "voice-follow/yamnet.onnx"
-      }
+      "data.db"
     ],
     "directories": {
       "buildResources": "assets",
@@ -228,7 +219,7 @@
     "afterSign": "./notarize.js",
     "afterPack": "./packaging/after-pack-vc-runtime.js",
     "nsis": {
-      "artifactName": "SikhiToTheMax-Zipformer-Test-Setup-${version}.${ext}",
+      "artifactName": "SikhiToTheMaxSetup-${version}.${ext}",
       "deleteAppDataOnUninstall": true,
       "perMachine": true
     },
@@ -243,13 +234,24 @@
       ],
       "verifyUpdateCodeSignature": false,
       "rfc3161TimeStampServer": "http://timestamp.digicert.com",
-      "artifactName": "SikhiToTheMax-Zipformer-Test-${version}-${os}-${arch}.${ext}"
+      "artifactName": "SikhiToTheMax-${version}-${os}-${arch}.${ext}"
     },
     "linux": {
       "category": "Network",
       "target": "deb",
       "icon": "assets"
     },
+    "extraResources": [
+      "data.db",
+      {
+        "from": "build-resources/voice-follow/speech-pack",
+        "to": "voice-follow/speech-pack"
+      },
+      {
+        "from": "build-resources/voice-follow/yamnet.onnx",
+        "to": "voice-follow/yamnet.onnx"
+      }
+    ],
     "publish": {
       "provider": "s3",
       "bucket": "sttm-releases",

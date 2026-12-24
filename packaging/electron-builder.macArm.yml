@@ -1,5 +1,3 @@
-appId: org.khalisfoundation.sttm.zh1test
-productName: "SikhiToTheMax Zipformer Test"
 files:
   - "**/*"
   - "!assets${/*}"
@@ -25,10 +23,8 @@ npmRebuild: false
 
 extraResources:
   - data.db
-  # Voice-Follow speech model (fetched into build-resources by the workflow before packaging)
-  - from: build-resources/voice-follow/model.int8.onnx
-    to: voice-follow/model.int8.onnx
-  # Zipformer v1 model pack (tester build): model.json, chars.model, the ONNX
+  # Voice Autopilot speech model pack (Zipformer v1: model.json, chars.model, the ONNX) and the
+  # speech/singing classifier, fetched into build-resources by the workflow before packaging
   - from: build-resources/voice-follow/speech-pack
     to: voice-follow/speech-pack
   - from: build-resources/voice-follow/yamnet.onnx
@@ -47,16 +43,16 @@ publish:
 mac:
   category: "public.app-category.reference"
   icon: "assets/STTM.icns"
-  hardenedRuntime: false
-  identity: null
-  extendInfo:
-    NSMicrophoneUsageDescription: "STTM uses the microphone for voice search and Voice Autopilot"
-    NSLocalNetworkUsageDescription: "STTM uses the local network so a phone on the same Wi-Fi can be the microphone for Voice Autopilot"
-  artifactName: "SikhiToTheMax-Zipformer-Test-${version}-${os}-${arch}.${ext}"
+  hardenedRuntime: true
+  artifactName: "SikhiToTheMax-${version}-${os}-${arch}.${ext}"
   entitlements: "./entitlements.mac.inherit.plist"
   target:
+    - target: dmg
+      arch:
+        - arm64
     - target: zip
       arch:
         - arm64
   notarize:
     teamId:
+afterSign: "./notarize.js"

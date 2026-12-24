@@ -2547,7 +2547,7 @@ const VoiceFollow = () => {
       kind,
       from: prev,
     });
-    // Tester build (owner, Dec 21): a talk hold shows its card too ("Katha or an announcement is
+    // A talk hold shows its card too ("Katha or an announcement is
     // going on"), as the Ardas hold does and as it did before 10.0.7.
     try {
       setNgHoldView(kind);
