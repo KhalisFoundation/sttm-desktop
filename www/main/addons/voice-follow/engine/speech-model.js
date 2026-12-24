@@ -152,8 +152,21 @@ function bundledPack() {
 let current = null;
 function active() {
   if (!current) {
-    const dir = process.env.VF_SPEECH_MODEL || bundledPack();
-    current = dir ? loadPack(dir) : builtin();
+    if (process.env.VF_SPEECH_MODEL) {
+      // A developer's or a benchmark's own pack: a mistake in it must be seen, so it may throw.
+      current = loadPack(process.env.VF_SPEECH_MODEL);
+    } else {
+      const dir = bundledPack();
+      try {
+        current = dir ? loadPack(dir) : builtin();
+      } catch (e) {
+        // An installed pack that cannot be read (a file missing or damaged) must not stop the app
+        // from opening: the built-in model runs, and the session log names the model in use.
+        // eslint-disable-next-line no-console
+        console.error(`[voice-follow] bundled speech model pack not usable: ${e.message}`);
+        current = builtin();
+      }
+    }
   }
   return current;
 }

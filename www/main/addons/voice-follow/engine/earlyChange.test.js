@@ -66,12 +66,23 @@ test('the reader reads the pangti again: back to it', () => {
   const f = make();
   hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
   assert.strictEqual(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤ').lineIndex, 1);
-  // its first half is heard again, window after window (a step back of one pangti: backDwell1, 8 windows)
-  hear(f, 'ਵੀਰਵਾਰ ਐਤਵਾਰ ਸੋਮਵਾਰ');
-  hear(f, 'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰ');
-  hear(f, 'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰਗਲ');
+  // the reader goes on reading it again, window after window: back to it while it is still being read
+  // (a step back of one pangti must persist backDwell1 = 8 windows)
+  const again = [
+    'ਵੀਰਵਾਰ ਐਤਵਾਰ ਸੋਮਵਾਰ',
+    'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰ',
+    'ਐਤਵਾਰ ਸੋਮਵਾਰ ਮੰਗਲ',
+    'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ',
+    'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱ',
+    'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧ',
+    'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ',
+    'ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ',
+    'ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀ',
+  ];
   let r = null;
-  for (let i = 0; i < 10 && !r; i += 1) r = hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
+  again.forEach((s) => {
+    r = hear(f, s) || r;
+  });
   assert.strictEqual(r && r.lineIndex, 0);
 });
 

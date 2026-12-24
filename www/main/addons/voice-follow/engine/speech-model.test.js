@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 
 delete process.env.VF_SPEECH_MODEL;
-const { active, loadPack, parseSentencePiece, classes } = require('./speech-model');
+const { builtin, loadPack, parseSentencePiece, classes } = require('./speech-model');
 const { SP } = require('./sentencepiece');
 
 // A tiny sentencepiece .model, written with the same protobuf layout the real files use.
@@ -35,8 +35,8 @@ function spModel(pieces, modelType = 2) {
   return Buffer.concat([...pieces.map(([p, s, t]) => pieceMsg(p, s, t)), trainer]);
 }
 
-test('unset VF_SPEECH_MODEL = the built-in Karanbir model, unchanged', () => {
-  const m = active();
+test('the built-in Karanbir model (no pack found) is unchanged', () => {
+  const m = builtin();
   assert.strictEqual(m.name, 'karanbir');
   assert.strictEqual(m.blank, 256);
   assert.strictEqual(m.vocab.length, 256);
