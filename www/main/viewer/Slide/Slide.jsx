@@ -57,6 +57,9 @@ const Slide = React.memo((props) => {
 
   const { activeVerseId } = useStoreState((state) => state.navigator);
   const showContinuousVerses = akhandpatt || continuousView;
+  // Next Line stays the sevadaar's own setting; Akhand Paath view already shows the lines that follow,
+  // so it is simply not drawn there instead of being switched off.
+  const showNextLine = displayNextLine && !showContinuousVerses;
   const [showVerse, setShowVerse] = useState(true);
 
   const activeVerseRef = useRef(null);
@@ -173,7 +176,7 @@ const Slide = React.memo((props) => {
   const isOnlyGurbaniVisible = () => {
     const hasOrderMarkup = orderMarkup && orderMarkup.some((item) => item !== null);
     const hasEnglishTranslation = verseObj && verseObj.English;
-    const hasNextLine = displayNextLine && nextLineObj;
+    const hasNextLine = showNextLine && nextLineObj;
 
     return !hasOrderMarkup && !hasEnglishTranslation && !hasNextLine;
   };
@@ -231,7 +234,7 @@ const Slide = React.memo((props) => {
                   <SlideTranslation getFontSize={getFontSize} translationHTML={verseObj.English} />
                 )}
 
-                {displayNextLine && nextLineObj && (
+                {showNextLine && nextLineObj && (
                   <div
                     className={`slide-next-line slide-gurbani ${getLarivaarAssistClass()} ${getVishraamType()}`}
                   >
