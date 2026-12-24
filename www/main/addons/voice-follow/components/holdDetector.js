@@ -9,7 +9,7 @@
 //   - the words the driving model heard: how well they fit the Shabad on screen, and whether
 //     they match any pangti at all (katha is Punjabi prose; kirtan and paath keep matching).
 // The rules and thresholds are the ones tuned on real diwan recordings (moved here from the
-// Karan follower, where they first lived). Pure logic: the host (VoiceFollow.jsx) feeds it and
+// Zipformer follower, where they first lived). Pure logic: the host (VoiceFollow.jsx) feeds it and
 // acts on onHold / onSearch.
 const { Compared, heardForComparing } = require('../engine/compared');
 const { maxLineScore } = require('./switchPolicy');

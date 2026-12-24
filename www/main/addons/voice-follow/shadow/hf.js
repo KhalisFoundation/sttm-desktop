@@ -351,7 +351,7 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
       'session.json',
       'score.json',
       'human.jsonl',
-      'karan.jsonl',
+      'zipformer.jsonl',
       'v6.jsonl',
       'events.jsonl',
       'activity.jsonl',

@@ -1,8 +1,8 @@
 // Shadow bus: the timelines of a shadow session, written as they happen.
-//   human  - the sevadaar's own screen changes (the label), with the engine driving the screen
+//   human     - the sevadaar's own screen changes (the label), with the engine driving the screen
 //            then, if any; an engine's changes are never in it (see source.js)
-//   karan  - what the Karan engine shows or would show (VoiceFollow)
-//   v6     - what the v6 engine shows or would show (v6/)
+//   zipformer - what the Zipformer engine shows or would show (VoiceFollow)
+//   v6        - what the v6 engine shows or would show (v6/)
 //   activity / events - loudness and words heard each second; pauses, sleep gaps, who drives
 // The live score is score.js run on these same files every SAVE_S, the exact code the
 // offline benchmark runs. Nothing here touches the screen.
@@ -13,7 +13,7 @@ const { scoreDir, C } = require('./score');
 const SAVE_S = 30;
 
 let S = null; // current session
-// The engine driving the screen ('karan', 'v6', or null: the sevadaar), kept across sessions:
+// The engine driving the screen ('zipformer', 'v6', or null: the sevadaar), kept across sessions:
 // Start often fires before the session it starts exists, so a session starts from this.
 let driverNow = null;
 
@@ -119,7 +119,7 @@ function engine(name, update) {
   writeLine(`${name}.jsonl`, { t: now(), ...update });
 }
 const lastOf = (name) => lastLabels[name] || {};
-const karan = (update) => engine('karan', update);
+const zipformer = (update) => engine('zipformer', update);
 const v6 = (update) => engine('v6', update);
 
 // Microphone loudness (RMS 0-1), sampled several times a second by the collector.
@@ -143,7 +143,7 @@ function note(obj) {
   writeLine('events.jsonl', { t: now(), ...obj });
 }
 
-// Who drives the screen from now on: 'karan', 'v6', or null (the sevadaar).
+// Who drives the screen from now on: 'zipformer', 'v6', or null (the sevadaar).
 function setDriver(d) {
   if (d === driverNow) return;
   driverNow = d;
@@ -168,7 +168,7 @@ module.exports = {
   audioOn,
   end,
   human,
-  karan,
+  zipformer,
   v6,
   lastOf,
   level,

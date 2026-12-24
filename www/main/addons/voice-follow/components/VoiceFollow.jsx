@@ -61,12 +61,12 @@ const path = require('path'); // eslint-disable-line import/order
 // Shadow mode (tester builds): Voice-Follow runs with no panel and never touches the
 // screen; each thing it would show goes to the shadow bus, which scores it live against
 // what the sevadaar shows by hand. These stand in for the screen actions.
-const shadowSetVerse = (verseId) => shadowBus.karan({ verseId });
+const shadowSetVerse = (verseId) => shadowBus.zipformer({ verseId });
 const shadowNoop = () => {};
-const shadowOpen = (shabadId, verseId) => shadowBus.karan({ shabadId, verseId });
+const shadowOpen = (shabadId, verseId) => shadowBus.zipformer({ shabadId, verseId });
 // Stands in for updatePane('bani', id, verseId): the Bani Voice-Follow would open.
 const shadowOpenBani = (kind, baniId, verseId) =>
-  shadowBus.karan({ bani: baniId, shabadId: null, verseId: verseId ?? null, slide: null });
+  shadowBus.zipformer({ bani: baniId, shabadId: null, verseId: verseId ?? null, slide: null });
 // Busy fraction of all cores between two os.cpus() samples (works on Windows too,
 // where os.loadavg() is always 0).
 const cpuSample = () =>
@@ -1713,10 +1713,10 @@ const VoiceFollow = () => {
   const navActions = useStoreActions((actions) => actions.navigator);
   // Visible mode: the sevadaar pressed Start in the panel, so Voice-Follow drives the real
   // screen. Until then a tester build follows in the shadow (nothing on screen). In visible
-  // mode each screen change is also sent to the shadow bus, so the session's Karan timeline
+  // mode each screen change is also sent to the shadow bus, so the session's Zipformer timeline
   // continues; the sevadaar's own changes are told apart by their source (shadow/source.js).
   // While v6 drives (A/B, useAbTest.jsx) the visible run follows as if hidden: its changes go to
-  // karan.jsonl only, and the screen is v6's.
+  // zipformer.jsonl only, and the screen is v6's.
   const visibleRef = useRef(false);
   // The Ardas / talk hold (holdDetector.js, made further down): while it is on, this follower
   // keeps following off screen as well.
@@ -1788,7 +1788,7 @@ const VoiceFollow = () => {
     } catch (_) {
       /* usage counts never get in the way of the screen */
     }
-    if (SHADOW_BUILD) shadowBus.karan(update);
+    if (SHADOW_BUILD) shadowBus.zipformer(update);
   };
   // Stable identities (useCallback): these feed other hooks' dependency lists, and a new
   // function each render would re-run those effects (cleanup included) every render.
@@ -1797,7 +1797,7 @@ const VoiceFollow = () => {
       if (shadowing()) return shadowSetVerse(verseId);
       if (!screenOn('verse')) return undefined;
       mirror({ verseId });
-      return asEngine('karan', () => navActions.setActiveVerseId(verseId));
+      return asEngine('zipformer', () => navActions.setActiveVerseId(verseId));
     },
     [navActions],
   );
@@ -1805,13 +1805,13 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('line')) return undefined;
-      return asEngine('karan', () => navActions.setLineNumber(...a));
+      return asEngine('zipformer', () => navActions.setLineNumber(...a));
     },
     [navActions],
   );
   const setMiscSlideText = useCallback(
     (...a) =>
-      shadowing() ? shadowNoop() : asEngine('karan', () => navActions.setMiscSlideText(...a)),
+      shadowing() ? shadowNoop() : asEngine('zipformer', () => navActions.setMiscSlideText(...a)),
     [navActions],
   );
   // Rehras is followed at the long length: the user's Sundar Gutka length is raised while
@@ -1821,7 +1821,7 @@ const VoiceFollow = () => {
   const setBaniLength = useStoreActions((actions) => actions.userSettings.setBaniLength);
   const setBaniLengthRef = useRef(null);
   setBaniLengthRef.current = (...a) =>
-    shadowing() ? shadowNoop() : asEngine('karan', () => setBaniLength(...a));
+    shadowing() ? shadowNoop() : asEngine('zipformer', () => setBaniLength(...a));
   // { prev, to, baniId, real }: the user's own Bani length while Voice-Follow has raised it
   // for Rehras (real: raised on the real screen, not only in the hidden shadow run).
   const lengthOverrideRef = useRef(null);
@@ -1851,7 +1851,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setIsSundarGutkaBani')) return undefined;
-      return asEngine('karan', () => navActions.setIsSundarGutkaBani(...a));
+      return asEngine('zipformer', () => navActions.setIsSundarGutkaBani(...a));
     },
     [navActions],
   );
@@ -1859,7 +1859,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setSundarGutkaBaniId')) return undefined;
-      return asEngine('karan', () => navActions.setSundarGutkaBaniId(...a));
+      return asEngine('zipformer', () => navActions.setSundarGutkaBaniId(...a));
     },
     [navActions],
   );
@@ -1867,7 +1867,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setIsCeremonyBani')) return undefined;
-      return asEngine('karan', () => navActions.setIsCeremonyBani(...a));
+      return asEngine('zipformer', () => navActions.setIsCeremonyBani(...a));
     },
     [navActions],
   );
@@ -1875,7 +1875,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setSingleDisplayActiveTab')) return undefined;
-      return asEngine('karan', () => navActions.setSingleDisplayActiveTab(...a));
+      return asEngine('zipformer', () => navActions.setSingleDisplayActiveTab(...a));
     },
     [navActions],
   );
@@ -1885,14 +1885,14 @@ const VoiceFollow = () => {
     shadowSlideRef.current = (visible) => {
       // eslint-disable-next-line no-use-before-define
       isMiscSlideRef.current = !!visible;
-      shadowBus.karan({ slide: visible ? true : null });
+      shadowBus.zipformer({ slide: visible ? true : null });
     };
   }
   const setIsMiscSlide = useCallback(
     (visible) => {
       if (shadowing()) return shadowSlideRef.current(visible);
       mirror({ slide: visible ? true : null });
-      return asEngine('karan', () => navActions.setIsMiscSlide(visible));
+      return asEngine('zipformer', () => navActions.setIsMiscSlide(visible));
     },
     [navActions],
   );
@@ -1905,7 +1905,7 @@ const VoiceFollow = () => {
     if (shadowing()) return shadowOpen(a[0], a[1]);
     if (!screenOn('shabad')) return undefined;
     mirror({ shabadId: a[0], verseId: a[1] });
-    return asEngine('karan', () => changeActiveShabad(...a));
+    return asEngine('zipformer', () => changeActiveShabad(...a));
   };
   // The navigator pane (bottom-left in Presentation) shows whatever its pane
   // attributes name; opening a Bani must update them too, exactly as the Sundar
@@ -1917,7 +1917,7 @@ const VoiceFollow = () => {
     if (shadowing()) return shadowOpenBani(...a);
     if (!screenOn('bani')) return undefined;
     mirror({ bani: a[1], shabadId: null, verseId: a[2] ?? null, slide: null });
-    return asEngine('karan', () => updatePane(...a));
+    return asEngine('zipformer', () => updatePane(...a));
   };
 
   const [status, setStatus] = useState('idle'); // idle|connecting|listening|detecting|error|stopped
@@ -1976,7 +1976,7 @@ const VoiceFollow = () => {
     setPendingLength(null);
     if (action === 'restore') {
       try {
-        asEngine('karan', () => setBaniLength(prev));
+        asEngine('zipformer', () => setBaniLength(prev));
       } catch (_) {
         /* Closing store. */
       }
@@ -2626,7 +2626,7 @@ const VoiceFollow = () => {
     try {
       // A plain Waheguru slide, not in announcement style (as the Waheguru button does).
       if (!shadowing() && navActions.setIsAnnouncement)
-        asEngine('karan', () => navActions.setIsAnnouncement(false));
+        asEngine('zipformer', () => navActions.setIsAnnouncement(false));
       setMiscSlideText(slideStrings.waheguru);
       setIsMiscSlide(true);
       isMiscSlideRef.current = true;
@@ -4059,7 +4059,7 @@ const VoiceFollow = () => {
     slideUp: () => {
       if (isMiscSlide) return; // a slide is up already (the sevadaar's own): leave it
       holdSlideRef.current = true;
-      asEngine(shadowBus.driver() || 'karan', () => {
+      asEngine(shadowBus.driver() || 'zipformer', () => {
         if (navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
         navActions.setMiscSlideText(slideStrings.waheguru);
         navActions.setIsMiscSlide(true);
@@ -4068,7 +4068,7 @@ const VoiceFollow = () => {
     // Start: the screen begins at Waheguru, never at the line left from the last run. It is the
     // hold's kind of slide: it comes down when a model's Shabad goes up, or on Stop.
     startSlide: () => {
-      asEngine(shadowBus.driver() || 'karan', () => {
+      asEngine(shadowBus.driver() || 'zipformer', () => {
         if (navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
         navActions.setMiscSlideText(slideStrings.waheguru);
         navActions.setIsMiscSlide(true);
@@ -4080,7 +4080,7 @@ const VoiceFollow = () => {
       if (!holdSlideRef.current) return;
       holdSlideRef.current = false;
       if (!isMiscSlide || miscSlideText !== slideStrings.waheguru) return;
-      asEngine(shadowBus.driver() || 'karan', () => navActions.setIsMiscSlide(false));
+      asEngine(shadowBus.driver() || 'zipformer', () => navActions.setIsMiscSlide(false));
     },
     onHold: (kind, prev) => {
       holdState.set(kind);
@@ -7669,7 +7669,7 @@ const VoiceFollow = () => {
         st.paused = true;
         st.since = nowMs;
         shadowBus.setPaused(true);
-        shadowBus.karan({ bani: null, shabadId: null, verseId: null, slide: null });
+        shadowBus.zipformer({ bani: null, shabadId: null, verseId: null, slide: null });
         stop();
         st.running = false;
         return;
@@ -7937,7 +7937,7 @@ const VoiceFollow = () => {
   const [askedRec, setAskedRec] = useState(recordingAsk.state());
   useEffect(() => recordingAsk.subscribe(setAskedRec), []);
   const searchRecording = SHADOW_BUILD && askedRec.search;
-  // Tester builds: which engine Start hands the screen to (Karan or v6); the other listens.
+  // Tester builds: which engine Start hands the screen to (Zipformer or v6); the other listens.
   const {
     engine: abEngine,
     strip: abStrip,
@@ -7968,7 +7968,7 @@ const VoiceFollow = () => {
       vfRunBegin('adopted');
       // The hidden run's Waheguru slide was never on the real screen: a slide there now is the
       // sevadaar's, never Autopilot's to take down.
-      if (ngRef.current.ours && SHADOW_BUILD) shadowBus.karan({ slide: null });
+      if (ngRef.current.ours && SHADOW_BUILD) shadowBus.zipformer({ slide: null });
       ngRef.current = { ...ngFresh(), lastFit: Date.now() };
       isMiscSlideRef.current = isMiscSlide;
       shadowBus.setDriver(abEngine); // before the run turns visible: v6 driving keeps it off screen
@@ -7977,8 +7977,8 @@ const VoiceFollow = () => {
       if (recognizerRef.current) vfRunReady(); // the hidden run is already listening
       if (following) vfRunLock(currentShabadIdRef.current, 'adopt');
       recordingAsk.set('autopilot', true);
-      // (Karan already following in the hidden run shows its line; else the screen starts afresh.)
-      if (following && abEngine === 'karan') projectCurrent();
+      // (Zipformer already following in the hidden run shows its line; else the screen starts afresh.)
+      if (following && abEngine === 'zipformer') projectCurrent();
       else holdHostRef.current.startSlide();
       setVisTick((n) => n + 1);
       return;

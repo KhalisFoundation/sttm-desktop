@@ -16,7 +16,7 @@ const uploader = require('./uploader');
 const hf = require('./hf');
 const { HF_TOKEN, VF_FEATURE_VERSION, VF_BUILD_COMMIT } = require('./config');
 const recordingAsk = require('./recording');
-// Which speech model heard this session ('karanbir' unless a developer set VF_SPEECH_MODEL).
+// Which speech model heard this session (Zipformer v1 unless a developer set VF_SPEECH_MODEL).
 function speechModelName() {
   try {
     // eslint-disable-next-line global-require
@@ -37,7 +37,7 @@ const { vfAnalytics } = require('../components/vfAnalytics');
 //   audio-000.wav ...  - what the microphone heard (16 kHz mono WAV), one per SHADOW_SEGMENT_MS
 //   human.jsonl        - the sevadaar's own screen changes (the human label; source.js)
 //   activity.jsonl     - per second: microphone loudness and letters heard
-//   karan.jsonl        - what the Karan engine showed or would have shown
+//   zipformer.jsonl    - what the Zipformer engine showed or would have shown
 //   v6.jsonl           - what the v6 engine showed or would have shown (it listens to this
 //                        session's microphone stream)
 //   events.jsonl       - matches, pauses, audio segment boundaries, who drives the screen
@@ -330,7 +330,7 @@ const ShadowCollector = () => {
               slots: slots(),
               // The v6 revision is filled in when its engine is up (the latest on the Hub).
               models: {
-                karan: speechModelName(),
+                zipformer: speechModelName(),
                 v6: { repo: V6_REPO, revision: null },
               },
             },

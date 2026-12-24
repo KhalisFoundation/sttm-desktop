@@ -18,25 +18,45 @@ const https = require('https');
 
 const ROOT = path.join(__dirname, '..');
 const UPSTREAM = 'KhalisFoundation/sttm-desktop';
-// The speech model and the speech/singing classifier go inside the installer (latest on the Hub).
-// The model is Zipformer v1 as its makers publish it for streaming, so a PR build always runs what
-// the release calls "Light" mode: the release's own packs are private to Khalis. The makers' repo
-// is gated: HF_TOKEN_MODELS must belong to an account that has accepted its terms. Files already
-// in build-resources are used as they are.
+// The speech models and the speech/singing classifier go inside the installer (latest on the Hub).
+// Both packs are Zipformer v1, as in the release (engine/speech-model.js): `speech-pack` is the
+// full model, exported from its makers' weights by research/model-bench/export_zipformer_v1.py, and
+// `speech-pack-stream` is the makers' own streaming export, for computers too slow for the full one.
+// The full export is in a private repo and the makers' repo is gated: HF_TOKEN_MODELS must belong
+// to an account that can read both. Files already in build-resources are used as they are.
 const HUB = 'https://huggingface.co';
 const RESOURCES = path.join(ROOT, 'build-resources', 'voice-follow');
-const MODEL = 'Gurbani-AI-sevadaar/sttm-asr-zipformer-v1';
-const MODEL_FILES = {
-  'onnx/ctc-streaming/int8/model.int8.onnx': 'model.int8.onnx',
-  'chars.model': 'chars.model',
-};
-const PACK = {
-  name: 'zipformer-v1-stream-sevadaar',
-  onnx: 'model.int8.onnx',
-  tokenizer: 'chars.model',
-  blank: 0,
-  stream: { chunkFrames: 64, peekHoldRows: 3 },
-};
+const PACKS = [
+  {
+    dir: 'speech-pack',
+    repo: 'jssaluja/sttm-zipformer-v1-ctc',
+    files: {
+      'zipformer-v1-ctc.fp32.onnx': 'zipformer-v1-ctc.fp32.onnx',
+      'chars.model': 'chars.model',
+    },
+    model: {
+      name: 'zipformer-v1',
+      onnx: 'zipformer-v1-ctc.fp32.onnx',
+      tokenizer: 'chars.model',
+      blank: 0,
+    },
+  },
+  {
+    dir: 'speech-pack-stream',
+    repo: 'Gurbani-AI-sevadaar/sttm-asr-zipformer-v1',
+    files: {
+      'onnx/ctc-streaming/int8/model.int8.onnx': 'model.int8.onnx',
+      'chars.model': 'chars.model',
+    },
+    model: {
+      name: 'zipformer-v1-stream',
+      onnx: 'model.int8.onnx',
+      tokenizer: 'chars.model',
+      blank: 0,
+      stream: { chunkFrames: 64, peekHoldRows: 3 },
+    },
+  },
+];
 const CLASSIFIER = 'audiomagic/yamnet-onnx';
 
 const run = (cmd) => execSync(cmd, { cwd: ROOT, stdio: 'inherit' });
@@ -104,13 +124,15 @@ const download = async (repo, name, file, headers) => {
 async function speechFiles() {
   const token = (process.env.HF_TOKEN_MODELS || '').trim();
   const auth = token ? { authorization: `Bearer ${token}` } : {};
-  const pack = path.join(RESOURCES, 'speech-pack');
-  // eslint-disable-next-line no-restricted-syntax
-  for (const [name, file] of Object.entries(MODEL_FILES)) {
-    // eslint-disable-next-line no-await-in-loop
-    await download(MODEL, name, path.join(pack, file), auth);
+  /* eslint-disable no-restricted-syntax, no-await-in-loop */
+  for (const { dir, repo, files, model } of PACKS) {
+    const pack = path.join(RESOURCES, dir);
+    for (const [name, file] of Object.entries(files)) {
+      await download(repo, name, path.join(pack, file), auth);
+    }
+    fs.writeFileSync(path.join(pack, 'model.json'), `${JSON.stringify(model, null, 2)}\n`);
   }
-  fs.writeFileSync(path.join(pack, 'model.json'), `${JSON.stringify(PACK, null, 2)}\n`);
+  /* eslint-enable no-restricted-syntax, no-await-in-loop */
   await download(CLASSIFIER, 'yamnet.onnx', path.join(RESOURCES, 'yamnet.onnx'));
 }
 

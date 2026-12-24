@@ -1,7 +1,7 @@
 /* global BigInt, BigInt64Array */
 /* eslint-disable no-restricted-syntax, no-continue */
 // v6 Voice Autopilot engine, in its own Electron utility process: the model pass (onnxruntime-node
-// runs on the calling thread) never holds up the STTM window or the Karan engine.
+// runs on the calling thread) never holds up the STTM window or the Zipformer engine.
 //
 // The loop is the iPhone app's AsrEngine: every 0.48 s the model hears the last 8 s of 16 kHz
 // audio; the window's greedy text and its log-probs go to the tracker (SettlingTracker over
@@ -96,10 +96,10 @@ function cardOf(card) {
   return { verseId: Number(card), shabadId: Number(index.shabadIds[index.lines[li].shabad]) };
 }
 
-// What the panel shows while v6 drives, the same things the Karan panel shows: the line on screen
+// What the panel shows while v6 drives, the same things the Zipformer panel shows: the line on screen
 // and the next one, the shabad's percentage, a rival about to take over ("Changing to"), and the
 // other shabads it hears with theirs (best first). Lines are Gurmukhi Unicode.
-// As many other Shabads as the Karan panel lists.
+// As many other Shabads as the Zipformer panel lists.
 const MAX_CANDS = 6;
 const MIN_PCT = 0.01; // a row would read 0.0%
 const SHARE_TEMP = P.MS0 / Math.log(19);
@@ -233,7 +233,7 @@ function load() {
       );
       // eslint-disable-next-line global-require
       ort = require('onnxruntime-node');
-      // The same thread rule as the Karan engine (engine/infer.js).
+      // The same thread rule as the Zipformer engine (engine/infer.js).
       const cores = os.cpus().length;
       session = await ort.InferenceSession.create(files.model, {
         intraOpNumThreads: cores >= 4 ? 4 : Math.max(1, Math.min(2, cores)),

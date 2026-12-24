@@ -2,8 +2,8 @@
 // every SAVE_S) and the offline benchmark runs the same file (`node score.js <dir>`), so
 // the number a tester's laptop shows and the official benchmark can never disagree.
 //
-// Inputs (one session folder): human.jsonl, karan.jsonl, v6.jsonl, activity.jsonl, events.jsonl.
-// Each engine (karan, v6) is scored against the sevadaar the same way.
+// Inputs (one session folder): human.jsonl, zipformer.jsonl, v6.jsonl, activity.jsonl, events.jsonl.
+// Each engine (zipformer, v6) is scored against the sevadaar the same way.
 //
 // Every second gets exactly one state:
 //   paused - Voice-Follow paused (busy computer), mic down, or the computer asleep: not scored
@@ -168,11 +168,11 @@ function drivenUse(engine, engineEv, humanEv, events) {
     lineCorrected: count('lineCorrected'),
     acceptedPct:
       accepted + corrected ? Math.round((100 * accepted) / (accepted + corrected)) : null,
-    picked: engine === 'karan' ? picked : 0,
+    picked: engine === 'zipformer' ? picked : 0,
     abandoned,
     timeToLockS,
     corrections,
-    rating: engine === 'karan' ? rating : null,
+    rating: engine === 'zipformer' ? rating : null,
   };
 }
 
@@ -201,7 +201,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 // fixes: human-checked corrections [{ from, to, truth }] (seconds; truth is a content key,
 // 'unknown' when the sevadaar was wrong but the right shabad is not known, or null for no
 // Gurbani). They replace the sevadaar's label for those seconds; lines there are not scored.
-// engine: 'karan' or 'v6'; system: that engine's timeline.
+// engine: 'zipformer' or 'v6'; system: that engine's timeline.
 function scoreTimelines({
   engine,
   human: humanEv,
@@ -644,11 +644,11 @@ function scoreEngine(dir, engine, fixes) {
   };
 }
 
-// The Karan engine's score, as before, with the v6 engine's score under `v6`.
+// The Zipformer engine's score, as before, with the v6 engine's score under `v6`.
 function scoreDir(dir, fixes = []) {
   const v6 = scoreEngine(dir, 'v6', fixes);
   delete v6.segments;
-  return { ...scoreEngine(dir, 'karan', fixes), v6 };
+  return { ...scoreEngine(dir, 'zipformer', fixes), v6 };
 }
 
 module.exports = { C, contentKey, scoreTimelines, scoreDir, summarize, drivenUse };

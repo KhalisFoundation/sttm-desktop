@@ -4,7 +4,7 @@
 // recording has one driver. (A/B/C, where the sevadaar drives and both listen, is the Search
 // tab's Record button: shadow/recording.js.)
 // Every session records the sevadaar's own changes (human.jsonl) and each bundle's timeline
-// (karan.jsonl, v6.jsonl); events.jsonl records every change of driver. Karan driving is the
+// (zipformer.jsonl, v6.jsonl); events.jsonl records every change of driver. Zipformer driving is the
 // panel's own run; v6 driving writes v6's cards to the screen here, and its view (the panel's
 // line, next line, candidates and heard words) is returned for the panel. The Ardas / talk hold
 // is the app's (holdDetector.js), the same whichever bundle drives.

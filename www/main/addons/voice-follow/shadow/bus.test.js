@@ -69,8 +69,8 @@ describe('shadow bus: who changed the screen', () => {
   });
 
   it('an engine opening a Shabad, in several dispatches, is never the sevadaar', async () => {
-    bus.setDriver('karan');
-    source.asEngine('karan', () => {
+    bus.setDriver('zipformer');
+    source.asEngine('zipformer', () => {
       store.set({ isMiscSlide: false });
       store.set({ activeShabadId: 2 });
       store.set({ activeVerseId: 20 });
@@ -109,11 +109,11 @@ describe('shadow bus: who changed the screen', () => {
   });
 
   it('each engine has its own timeline', () => {
-    bus.karan({ shabadId: 1, verseId: 10 });
+    bus.zipformer({ shabadId: 1, verseId: 10 });
     bus.v6({ shabadId: 1, verseId: 11 });
     bus.v6({ slide: true });
     assert.deepEqual(
-      rowsOf(dir, 'karan.jsonl').map((r) => r.verseId),
+      rowsOf(dir, 'zipformer.jsonl').map((r) => r.verseId),
       [10],
     );
     assert.deepEqual(
@@ -137,10 +137,12 @@ describe('shadow bus: who drives the screen', () => {
 
   it('a session begun while an engine drives records it from its first second', () => {
     bus.end();
-    bus.setDriver('karan'); // Start: no session yet (it begins a moment later)
+    bus.setDriver('zipformer'); // Start: no session yet (it begins a moment later)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-bus-'));
     bus.begin(dir, Date.now());
-    assert.ok(events(dir).some((e) => e.type === 'driver' && e.driver === 'karan' && e.t === 0));
+    assert.ok(
+      events(dir).some((e) => e.type === 'driver' && e.driver === 'zipformer' && e.t === 0),
+    );
     bus.end();
     fs.rmSync(dir, { recursive: true, force: true });
   });

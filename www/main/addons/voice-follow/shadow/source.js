@@ -1,4 +1,4 @@
-// Who changed the screen: Voice Autopilot (an engine: 'karan' or 'v6') or the sevadaar.
+// Who changed the screen: Voice Autopilot (an engine: 'zipformer' or 'v6') or the sevadaar.
 //
 // Each change is credited to its origin, not guessed from what it looks like:
 //   - an engine's screen calls run inside asEngine(), so every store write they make is that

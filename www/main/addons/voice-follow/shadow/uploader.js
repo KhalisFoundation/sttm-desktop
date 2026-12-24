@@ -19,7 +19,7 @@ const LIVE_FILES = [
   'session.json',
   'score.json',
   'human.jsonl',
-  'karan.jsonl',
+  'zipformer.jsonl',
   'v6.jsonl',
   'activity.jsonl',
   'events.jsonl',

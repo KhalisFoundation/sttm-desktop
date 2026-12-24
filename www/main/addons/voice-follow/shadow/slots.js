@@ -2,7 +2,7 @@
 // bundle is A is drawn once per computer and kept, so a tester's feedback on "A" is always about
 // the same bundle; nothing on screen names a bundle. Each session records the mapping
 // (session.json `slots`), so results are read back per bundle.
-const BUNDLES = ['karan', 'v6'];
+const BUNDLES = ['zipformer', 'v6'];
 const KEY = 'vf-ab-slots';
 
 let cached = null;
