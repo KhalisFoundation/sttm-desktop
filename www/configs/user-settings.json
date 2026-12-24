@@ -47,6 +47,7 @@
         "content2-font-size",
         "content3-font-size",
         "announcements-font-size",
+        "instructions-font-size",
         "teleprompter-font-size",
         "reset-font-sizes"
       ]
@@ -116,6 +117,9 @@
       "title": "ANNOUNCEMENTS",
       "initialValue": 7
     },
+    "instructions-font-size": {
+      "title": "CEREMONY_INSTRUCTIONS",
+      "initialValue": 5},
     "teleprompter-font-size": {
       "title": "TELEPROMPTER",
       "initialValue": 10
@@ -129,6 +133,7 @@
         "content2-font-size",
         "content3-font-size",
         "announcements-font-size",
+        "instructions-font-size",
         "teleprompter-font-size"
       ]
     },

@@ -75,6 +75,10 @@ function ShabadDeck() {
   const [nextVerse, setNextVerse] = useState({});
   const verseRefKeys = useRef([]);
 
+  const hasInstructions = useMemo(() => activeVerse.some(v => v.English), [activeVerse]);
+  const hasTranslation = useMemo(() => activeVerse.some(v => v.Translations), [activeVerse]);
+  const hasGurmukhi = useMemo(() => activeVerse.some(v => v.Gurmukhi), [activeVerse]);
+
   const baniLengthCols = {
     short: 'existsSGPC',
     medium: 'existsMedium',
@@ -400,6 +404,9 @@ function ShabadDeck() {
           <QuickTools
             isMiscSlide={isMiscSlide}
             baniOptions={filteredBaniOptions.length ? filteredBaniOptions : BASE_BANI_OPTIONS}
+            hasInstructions={hasInstructions}
+            hasTranslation={hasTranslation}
+            hasGurmukhi={hasGurmukhi}
           />
         )}
         {!minimizedBySingleDisplay && !akhandpatt && <PaddingTools isMiscSlide={isMiscSlide} />}
