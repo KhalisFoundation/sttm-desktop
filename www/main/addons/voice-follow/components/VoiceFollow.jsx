@@ -3679,6 +3679,7 @@ const VoiceFollow = () => {
       backlog.seconds = backlog.samples / ctx.sampleRate;
       if (!draining) chainRef.current = drain();
     };
+    if (engine.newAudio) engine.newAudio();
     const src = ctx.createMediaStreamSource(stream);
     nodeRef.current = node;
     srcRef.current = src;
@@ -7378,7 +7379,7 @@ const VoiceFollow = () => {
     let speechModelName = '';
     try {
       // eslint-disable-next-line global-require
-      speechModelName = require('../engine/speech-model').active().name || '';
+      speechModelName = require('../engine/model-choice').current().name || '';
     } catch (_) {
       // the log line goes out without the name
     }

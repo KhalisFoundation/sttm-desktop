@@ -27,6 +27,9 @@ extraResources:
   # speech/singing classifier, fetched into build-resources by the workflow before packaging
   - from: build-resources/voice-follow/speech-pack
     to: voice-follow/speech-pack
+  # The same speech model exported for streaming, for computers that cannot keep up with the full one
+  - from: build-resources/voice-follow/speech-pack-stream
+    to: voice-follow/speech-pack-stream
   - from: build-resources/voice-follow/yamnet.onnx
     to: voice-follow/yamnet.onnx
   - from: www/assets

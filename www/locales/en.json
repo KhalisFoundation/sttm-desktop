@@ -606,6 +606,7 @@
     "HW_SLOW": "about {{x}}x too slow",
     "HW_RAM": "only {{gb}} GB of memory (minimum 7 GB)",
     "HW_CATCHUP": "model busy {{p}}% of the time: keeps up with brief catch-ups",
+    "HW_STREAM": "using the lighter speech model",
     "HW_COPY": "Copy details",
     "HW_COPIED": "Copied",
     "HW_AGAIN": "Check again",

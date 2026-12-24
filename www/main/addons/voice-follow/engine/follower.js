@@ -217,6 +217,7 @@ class Follower {
   async push(pcm) {
     const c = this.c;
     const res = resampleTo16k(pcm, this.inputSr);
+    this.infer.hear(pcm, res);
     this.win = Math.floor(pace.windowS('follower', c.windowS) * SR); // performance tier
     if (res.length) {
       let merged = new Float32Array(this.buf.length + res.length);
