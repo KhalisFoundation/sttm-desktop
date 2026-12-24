@@ -29,6 +29,7 @@ const UPLOAD_SAS = '__VF_UPLOAD_SAS__';
 // A second copy of every session goes to Hugging Face in the team's recording layout
 // (hf.js). The write token is entered on the first-launch card (kept in the app's settings)
 // or, if Khalis chooses, injected at build time like the SAS (VF_HF_TOKEN).
+// A build made with VF_HF_NAMESPACE uploads to that account instead.
 const HF_NAMESPACE = 'khalisfoundation';
 const HF_DATASET_TYPE = 'kirtan';
 const HF_TOKEN = '__VF_HF_TOKEN__';

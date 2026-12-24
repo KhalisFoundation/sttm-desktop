@@ -57,6 +57,18 @@ if (hf && !/['\\\n\r]/.test(hf) && src.includes('__VF_HF_TOKEN__')) {
   fs.writeFileSync(file, src);
   console.log('inject-upload-sas: Hugging Face token injected');
 }
+// The account the recordings go to, when it is not Khalis's. The token must be able to write there.
+const namespace = (process.env.VF_HF_NAMESPACE || '').trim();
+if (namespace) {
+  const theirs = "HF_NAMESPACE = 'khalisfoundation'";
+  if (!hf || !/^[\w.-]+$/.test(namespace) || !src.includes(theirs)) {
+    console.error('inject-upload-sas: VF_HF_NAMESPACE needs VF_HF_TOKEN and a valid account name');
+    process.exit(4);
+  }
+  src = src.replace(theirs, `HF_NAMESPACE = '${namespace}'`);
+  fs.writeFileSync(file, src);
+  console.log(`inject-upload-sas: recordings go to ${namespace} on Hugging Face`);
+}
 if (!sas) {
   if (process.env.VF_REQUIRE_UPLOAD_SAS === '1') {
     console.error('inject-upload-sas: VF_UPLOAD_SAS is not set and VF_REQUIRE_UPLOAD_SAS=1');
