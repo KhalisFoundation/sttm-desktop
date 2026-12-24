@@ -9,21 +9,22 @@ Write-Host "== Node version (must be 18.x)"; node -v
 # The install folder and %APPDATA% folder are both named after productName.
 $appName = (Get-Content package.json -Raw | ConvertFrom-Json).productName
 Write-Host "== App name: $appName"
-if (-not (Test-Path "build-resources\voice-follow\model.int8.onnx")) {
-  # The speech model (184 MB) is bundled into the installer. Copy it from an installed tester app
-  # (per-user install under LocalAppData, or an all-users install under Program Files):
-  $candidates = @(
-    "$env:LOCALAPPDATA\Programs\$appName\resources\voice-follow\model.int8.onnx",
-    "$env:ProgramFiles\$appName\resources\voice-follow\model.int8.onnx"
-  )
-  $installed = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-  if ($installed) {
-    New-Item -ItemType Directory -Force -Path "build-resources\voice-follow" | Out-Null
-    Copy-Item $installed "build-resources\voice-follow\model.int8.onnx"
-    Write-Host "== model copied from $installed"
-  } else {
-    throw "Put the speech model at build-resources\voice-follow\model.int8.onnx first (from an installed tester app, or ask Arashdeep for the file)."
-  }
+# The speech model pack (Zipformer v1: model.json, chars.model, zipformer-v1-ctc.fp32.onnx, 266 MB) and the
+# speech/singing classifier (yamnet.onnx) are bundled into the installer. The build workflows fetch them
+# (.github/workflows/build-windows.yml, "Speech model pack and classifier"); for a build by hand put the same
+# files here first. Without them the installer would carry no model pack, so stop.
+$need = @(
+  "build-resources\voice-follow\speech-pack\model.json",
+  "build-resources\voice-follow\speech-pack\chars.model",
+  "build-resources\voice-follow\speech-pack\zipformer-v1-ctc.fp32.onnx",
+  "build-resources\voice-follow\speech-pack-stream\model.json",
+  "build-resources\voice-follow\speech-pack-stream\chars.model",
+  "build-resources\voice-follow\speech-pack-stream\zipformer-v1-stream.int8.onnx",
+  "build-resources\voice-follow\yamnet.onnx"
+)
+$missing = $need | Where-Object { -not (Test-Path $_) }
+if ($missing) {
+  throw "Missing speech model files: $($missing -join ', '). See the 'Speech model pack and classifier' step in .github/workflows/build-windows.yml."
 }
 
 # node-gyp (needed for the mdns module) ships a gyp that imports distutils, which Python 3.12
@@ -91,6 +92,6 @@ npx electron-builder --win --x64 --publish never
 git checkout package.json
 $exe = Get-ChildItem builds\*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
 Write-Host "== DONE: $($exe.FullName) ($([math]::Round($exe.Length/1MB)) MB)"
-Write-Host "   Checks: the installer must contain resources\voice-follow\model.int8.onnx and run on a PC"
+Write-Host "   Checks: the installer must contain resources\voice-follow\speech-pack and speech-pack-stream (3 files each) and run on a PC"
 Write-Host "   that never had the app: search works, and %APPDATA%\$appName\voice-follow\shadow\errors.log"
 Write-Host "   shows 'startup ... db query: ok'."

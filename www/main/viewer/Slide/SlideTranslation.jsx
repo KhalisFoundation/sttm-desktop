@@ -1,33 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
 
 const SlideTranslation = ({ getFontSize, translationObj, translationHTML, lang, position }) => {
   const { content1FontSize, content2FontSize, content3FontSize, translationEnglishSource } =
     useStoreState((state) => state.userSettings);
-  const [translationString, setTranslationString] = useState(null);
   const fontSizes = [content1FontSize, content2FontSize, content3FontSize];
 
-  const getTranslation = (translations) => {
+  // Read while drawing (not one step later), so the translation is on screen with its pangti.
+  const translationString = useMemo(() => {
+    if (!translationObj) return null;
     switch (lang) {
       case 'translation-english':
-        setTranslationString(translations.en[translationEnglishSource]);
-        break;
+        return (translationObj.en && translationObj.en[translationEnglishSource]) || null;
       case 'translation-spanish':
-        setTranslationString(translations.es.sn);
-        break;
+        return (translationObj.es && translationObj.es.sn) || null;
       case 'translation-hindi':
-        setTranslationString((translations.hi && translations.hi.ss) || null);
-        break;
+        return (translationObj.hi && translationObj.hi.ss) || null;
       default:
-        setTranslationString(null);
-        break;
-    }
-  };
-
-  useEffect(() => {
-    if (translationObj) {
-      getTranslation(translationObj);
+        return null;
     }
   }, [translationObj, lang, translationEnglishSource]);
 

@@ -21,6 +21,7 @@
 // Engines ask hopS(kind, ownHopS) at every push, so a step takes effect at the next window;
 // the paath follower scales its window-counted dwells so they keep their wall-clock meaning.
 const os = require('os');
+const choice = require('./model-choice');
 
 const TIERS = [
   {
@@ -137,6 +138,8 @@ function describe() {
     active: akhandFast() ? 'akhand' : current().name, // what runs now (fast outside a read Bani)
     passMs: livePassMs() == null ? null : Math.round(livePassMs()),
     selfTestMs: state.passMs == null ? null : Math.round(state.passMs),
+    model: choice.current().name,
+    modelPick: choice.pinned() || 'auto', // chosen in the settings, or automatic
     steps: state.steps,
     pinned: state.pinned != null,
     cpu: (os.cpus()[0] || {}).model || '',
@@ -326,7 +329,8 @@ function onBeat(pcm) {
   return current().aligned && pcm === beat;
 }
 
-async function measure(infer, passes, warm) {
+// Median time of one 4 s window (a streaming model: of one piece), warm-up passes left out.
+async function timeModel(infer, passes, warm) {
   const SR = 16000;
   let seed = 12345;
   const rnd = () => {
@@ -334,7 +338,13 @@ async function measure(infer, passes, warm) {
     return seed / 2147483648 - 0.5;
   };
   const ms = [];
-  for (let k = 0; k < warm + passes; k += 1) {
+  for (let k = 0; k < warm + passes && infer.timePiece; k += 1) {
+    // A streaming model: about as many of its pieces run a second as 4 s windows do.
+    // eslint-disable-next-line no-await-in-loop
+    const pieceMs = await infer.timePiece(k);
+    if (k >= warm) ms.push(pieceMs);
+  }
+  for (let k = 0; k < warm + passes && !infer.timePiece; k += 1) {
     const buf = new Float32Array(4 * SR);
     for (let i = 0; i < buf.length; i += 1) buf[i] = rnd() * 0.1;
     const t = performance.now();
@@ -342,7 +352,19 @@ async function measure(infer, passes, warm) {
     await infer.emissions(buf);
     if (k >= warm) ms.push(performance.now() - t);
   }
-  state.passMs = median(ms);
+  return median(ms);
+}
+
+// Can this computer run the model on the full schedule? (Kirtan always runs it.)
+// Up to this long per 4 s window the full speech model is the better choice; above it, the streaming one
+// (model-choice.js). From simulated slower computers, GAB Train.
+const FULL_MAX_MS = 250;
+// So slow that one start of the app is enough to tell; between the two, a second start must agree.
+const FAR_TOO_SLOW_MS = 270;
+const keepsUp = (passMs) => passMs <= FULL_MAX_MS;
+
+async function measure(infer, passes, warm) {
+  state.passMs = await timeModel(infer, passes, warm);
   state.recent = [];
   let pick = TIERS.length - 1;
   for (let i = 0; i < TIERS.length; i += 1) {
@@ -360,8 +382,9 @@ async function measure(infer, passes, warm) {
 // ~1-2 s when the model loads: median pass time on 4 s windows of noise (the model's cost
 // does not depend on the audio), the first passes discarded as warm-up. Picks the fastest
 // tier that fits. Goes through infer.emissions so a benchmark's slowed engine is seen too.
-async function selfTest(infer, { passes = 5, warm = 2 } = {}) {
-  if (state.selfTest) return state.selfTest;
+// again: the model was changed, so the old timing says nothing.
+async function selfTest(infer, { passes = 5, warm = 2, again = false } = {}) {
+  if (state.selfTest && !again) return state.selfTest;
   try {
     return await measure(infer, passes, warm);
   } catch (e) {
@@ -371,8 +394,33 @@ async function selfTest(infer, { passes = 5, warm = 2 } = {}) {
   }
 }
 
+// A computer can pass the timing at the start and still fall behind the room for good (other programs, heat,
+// a laptop on battery). Late = audio is waiting and the full model's own passes now take longer than
+// LATE_PASS_MS (well above the start-up limits: in the app, a computer timed at 240 ms at the start read up to
+// about 300 while listening). Late for ten minutes on end without recovering: the next start of the app uses the
+// streaming speech model. Keeping up for half a minute is a recovery and the count starts again. (The wait
+// alone says little: the audio loop hands everything over at 1 s, and a slightly slow computer, on which
+// the full model still finds Shabads as soon, often waits half a second.) Never changed while listening.
+const LATE_PASS_MS = 350;
+const LATE_MS = 600000;
+const RECOVERED_MS = 30000;
+const heard = { atMs: null, lateMs: 0, okMs: 0, noted: false };
+function noteBehind(backlogSec, nowMs) {
+  const dt = heard.atMs == null ? 0 : Math.min(2000, Math.max(0, nowMs - heard.atMs));
+  heard.atMs = nowMs;
+  if (backlogSec > BEHIND_S && livePassMs() > LATE_PASS_MS) heard.okMs = 0;
+  else heard.okMs += dt;
+  heard.lateMs = heard.okMs >= RECOVERED_MS ? 0 : heard.lateMs + dt;
+  if (heard.noted || heard.lateMs < LATE_MS) return;
+  heard.noted = true;
+  if (!choice.current().stream && !choice.pinned() && !choice.known()) {
+    choice.remember('behind', { passMs: Math.round(livePassMs()) });
+  }
+}
+
 // Called by the audio loop with the seconds of audio waiting for the engines.
 function observe(backlogSec, nowMs = Date.now()) {
+  noteBehind(backlogSec, nowMs);
   if (!state.scoped && kirtanPaced()) observeKirtan(backlogSec, nowMs);
   if (state.pinned != null || !state.scoped) return null;
   const i = state.tier;
@@ -423,6 +471,9 @@ module.exports = {
   markBeat,
   onBeat,
   selfTest,
+  timeModel,
+  keepsUp,
+  FAR_TOO_SLOW_MS,
   observe,
   onStep,
 };

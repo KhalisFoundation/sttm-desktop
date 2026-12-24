@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
 import { CSSTransition } from 'react-transition-group';
@@ -58,19 +58,10 @@ const Slide = React.memo((props) => {
   const { activeVerseId } = useStoreState((state) => state.navigator);
   const showContinuousVerses = akhandpatt || continuousView;
   const [showVerse, setShowVerse] = useState(true);
-  const [orderMarkup, setOrderMarkup] = useState(null);
 
   const activeVerseRef = useRef(null);
 
   const visibilityStates = [content1Visibility, content2Visibility, content3Visibility];
-
-  const isOnlyGurbaniVisible = () => {
-    const hasOrderMarkup = orderMarkup && orderMarkup.some((item) => item !== null);
-    const hasEnglishTranslation = verseObj && verseObj.English;
-    const hasNextLine = displayNextLine && nextLineObj;
-
-    return !hasOrderMarkup && !hasEnglishTranslation && !hasNextLine;
-  };
 
   const getLarivaarAssistClass = () => {
     if (larivaarAssist) {
@@ -102,6 +93,8 @@ const Slide = React.memo((props) => {
   }, [verseObj, isMiscSlide, showContinuousVerses]);
 
   useEffect(() => {
+    // The Akhand Paath view scrolls its list in one place (ShabadDeck, verse-scroll.js).
+    if (showContinuousVerses) return;
     setTimeout(() => {
       if (activeVerseRef && activeVerseRef.current?.className.includes('active-viewer-verse')) {
         activeVerseRef.current.scrollIntoView({
@@ -110,70 +103,80 @@ const Slide = React.memo((props) => {
         });
       }
     }, 100);
-    // Only when this slide gets a different pangti (a new Shabad or Bani). In the Akhand Paath
-    // view the same Shabad is loaded again at every step; ShabadDeck has already scrolled then.
-  }, [verseObj && verseObj.ID, akhandpatt]);
+  }, [verseObj && verseObj.ID, akhandpatt, showContinuousVerses]);
 
-  useEffect(() => {
-    const markup = [content1, content2, content3].map((content, index) => {
-      if (visibilityStates[index]) {
-        if (content.includes('teeka')) {
-          return (
-            verseObj &&
-            verseObj.Translations && (
-              <SlideTeeka
-                getFontSize={getFontSize}
-                teekaObj={JSON.parse(verseObj.Translations)}
-                key={`line-${index}`}
-                position={index}
-              />
-            )
-          );
+  // Worked out while drawing, so a pangti is never on screen without its translations:
+  // built one step later, a newly shown Shabad or Bani stood as Gurbani alone for up to a
+  // second in the Akhand Paath view.
+  const orderMarkup = useMemo(
+    () =>
+      [content1, content2, content3].map((content, index) => {
+        if (visibilityStates[index]) {
+          if (content.includes('teeka')) {
+            return (
+              verseObj &&
+              verseObj.Translations && (
+                <SlideTeeka
+                  getFontSize={getFontSize}
+                  teekaObj={JSON.parse(verseObj.Translations)}
+                  key={`line-${index}`}
+                  position={index}
+                />
+              )
+            );
+          }
+          if (content.includes('translation')) {
+            return (
+              verseObj &&
+              verseObj.Translations && (
+                <SlideTranslation
+                  getFontSize={getFontSize}
+                  translationObj={getTranslationsWithPSS(verseObj, translationEnglishSource)}
+                  key={`line-${index}`}
+                  lang={content}
+                  position={index}
+                />
+              )
+            );
+          }
+          if (content.includes('transliteration')) {
+            return (
+              verseObj &&
+              verseObj.Gurmukhi && (
+                <SlideTransliteration
+                  getFontSize={getFontSize}
+                  gurmukhiString={verseObj.Gurmukhi}
+                  key={`line-${index}`}
+                  lang={content}
+                  position={index}
+                />
+              )
+            );
+          }
         }
-        if (content.includes('translation')) {
-          return (
-            verseObj &&
-            verseObj.Translations && (
-              <SlideTranslation
-                getFontSize={getFontSize}
-                translationObj={getTranslationsWithPSS(verseObj, translationEnglishSource)}
-                key={`line-${index}`}
-                lang={content}
-                position={index}
-              />
-            )
-          );
-        }
-        if (content.includes('transliteration')) {
-          return (
-            verseObj &&
-            verseObj.Gurmukhi && (
-              <SlideTransliteration
-                getFontSize={getFontSize}
-                gurmukhiString={verseObj.Gurmukhi}
-                key={`line-${index}`}
-                lang={content}
-                position={index}
-              />
-            )
-          );
-        }
-      }
-      return null;
-    });
-    setOrderMarkup(markup);
-  }, [
-    content1,
-    content2,
-    content3,
-    content1Visibility,
-    content2Visibility,
-    content3Visibility,
-    verseObj,
-    // the AI sources are injected per source, so the markup has to be rebuilt
-    // when the selection changes and not only when the verse does
-    translationEnglishSource,
-  ]);
+        return null;
+      }),
+    [
+      content1,
+      content2,
+      content3,
+      content1Visibility,
+      content2Visibility,
+      content3Visibility,
+      verseObj,
+      // the AI sources are injected per source, so the markup has to be rebuilt
+      // when the selection changes and not only when the verse does
+      translationEnglishSource,
+    ],
+  );
+
+  const isOnlyGurbaniVisible = () => {
+    const hasOrderMarkup = orderMarkup && orderMarkup.some((item) => item !== null);
+    const hasEnglishTranslation = verseObj && verseObj.English;
+    const hasNextLine = displayNextLine && nextLineObj;
+
+    return !hasOrderMarkup && !hasEnglishTranslation && !hasNextLine;
+  };
 
   return isMiscSlide ? (
     <div className="verse-slide-wrapper">

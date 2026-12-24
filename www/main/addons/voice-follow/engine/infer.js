@@ -1,3 +1,4 @@
+/* eslint-disable max-classes-per-file */
 // Shared karansea CTC inference core (JS port of the numpy bits).
 // onnxruntime-node is a native addon. Load it on first use, not when the app opens: on a PC that
 // cannot load it (old CPU, missing Microsoft C++ runtime) only Voice Autopilot fails, with a message,
@@ -7,12 +8,16 @@ const ort = () => {
   if (!ortModule) ortModule = require('onnxruntime-node'); // eslint-disable-line global-require
   return ortModule;
 };
-const VOCAB = require('./assets/vocab'); // id -> piece
 const pace = require('./pace');
+// The speech model's vocabulary (id -> piece), blank id and ONNX names: Karanbir's built-in model,
+// or the model pack VF_SPEECH_MODEL points at (see speech-model.js).
+const MODEL = require('./speech-model').active();
+
+const VOCAB = MODEL.vocab;
 
 const TEST_PASS_MS = process.env.VF_TEST_WAV ? Number(process.env.VF_TEST_PASS_MS || 0) : 0;
 const SR = 16000;
-const BLANK = 256;
+const BLANK = MODEL.blank;
 
 // Heard text only (never a pangti), made ready for comparing: see compared.js.
 const { heardForComparing } = require('./compared');
@@ -40,10 +45,15 @@ function resampleTo16k(pcm, inSr) {
   return out;
 }
 
+const { StreamHearing, sessionRunner, passesPerS } = require('./stream');
+
 class Infer {
-  constructor(sess, vocab) {
+  constructor(sess, vocab, frontend = null, model = MODEL) {
     this.sess = sess;
+    this.model = model;
     this.vocab = vocab;
+    // audio -> features session, for a model pack whose ONNX takes features (null: audio in).
+    this.frontend = frontend;
     // Wall ms of each model pass since perfStats() last read them (session health).
     this.perf = { ms: [], since: Date.now(), repeats: 0 };
     // The last window and its output. The recognizer and the follower each keep their own
@@ -77,7 +87,7 @@ class Infer {
     };
   }
 
-  static async create(modelPath, vocab = VOCAB) {
+  static async create(modelPath, vocab = VOCAB, model = MODEL) {
     // ONNX Runtime defaults to one spinning thread per core (9.9 cores busy on a 20-core PC
     // for work 4 threads finish in 239 ms of the 500 ms hop). 4 threads give bit-identical
     // output to the default (58/58 kirtan windows, zero confidence difference) and use 2.3
@@ -93,13 +103,37 @@ class Infer {
     const env = parseInt(process.env.VF_ORT_THREADS || '', 10);
     let threads = cores >= 4 ? 4 : Math.max(1, Math.min(2, cores));
     if (env > 0) threads = env;
-    const sess = await ort().InferenceSession.create(modelPath, {
+    const opts = {
       intraOpNumThreads: threads,
       interOpNumThreads: 1,
       extra: { session: { 'session.intra_op.allow_spinning': '0' } },
-    });
-    return new Infer(sess, vocab);
+    };
+    const sess = await ort().InferenceSession.create(modelPath, opts);
+    // eslint-disable-next-line no-use-before-define
+    if (model.stream) return new StreamInfer(sess, vocab, model);
+    const frontend = model.frontend
+      ? await ort().InferenceSession.create(model.frontend.onnx, opts)
+      : null;
+    return new Infer(sess, vocab, frontend, model);
   }
+
+  // Gives the model's memory back. Only for a model no engine was handed.
+  async release() {
+    try {
+      await this.sess.release();
+      if (this.frontend) await this.frontend.release();
+    } catch (_) {
+      /* it goes with the process */
+    }
+  }
+
+  // Audio as it arrives (engines call this on every chunk). Only a streaming model needs it.
+  // eslint-disable-next-line class-methods-use-this
+  hear() {}
+
+  // A new listening session.
+  // eslint-disable-next-line class-methods-use-this
+  newAudio() {}
 
   // buf: Float32Array @16k -> {data:Float32Array flat, frames, C}
   async emissions(buf) {
@@ -128,14 +162,31 @@ class Infer {
 
   // One model pass, untimed (emissions() times it: a benchmark that slows the model wraps run).
   async run(buf) {
-    const feeds = {
-      audio: new (ort().Tensor)('float32', buf, [1, buf.length]),
-      audio_len: new (ort().Tensor)('int64', BigInt64Array.from([BigInt(buf.length)]), [1]),
-    };
+    const { io } = this.model;
+    const audio = new (ort().Tensor)('float32', buf, [1, buf.length]);
+    const audioLen = new (ort().Tensor)('int64', BigInt64Array.from([BigInt(buf.length)]), [1]);
+    let feeds;
+    if (this.frontend) {
+      const fe = this.model.frontend;
+      const f = await this.frontend.run({ audio, audio_len: audioLen });
+      const len = f[fe.featuresLen];
+      feeds = {
+        [io.audio]: f[fe.features],
+        /* eslint-disable no-undef */
+        [io.audioLen]: new (ort().Tensor)(
+          'int64',
+          BigInt64Array.from(
+            Array.from(len.data, (v) => BigInt(typeof v === 'bigint' ? v : Math.round(v))),
+          ),
+          len.dims,
+        ),
+        /* eslint-enable no-undef */
+      };
+    } else feeds = { [io.audio]: audio, [io.audioLen]: audioLen };
     const out = await this.sess.run(feeds);
-    const lp = out.log_probs;
+    const lp = out[io.logProbs];
     const [, , C] = lp.dims;
-    const frames = Number(out.out_len.data[0]);
+    const frames = Number(out[io.outLen].data[0]);
     return { data: lp.data, frames, C };
   }
 
@@ -178,12 +229,60 @@ class Infer {
   }
 }
 
+// A streaming model behind the same face: engines ask for a window and get those rows of the one
+// running output. The cost no longer depends on the window, only on the 0.64 s pieces.
+class StreamInfer extends Infer {
+  constructor(sess, vocab, model) {
+    super(sess, vocab, null, model);
+    const { chunkFrames, peekHoldRows } = model.stream;
+    this.memo = null;
+    const { run, inputFrames } = sessionRunner(sess, ort());
+    this.stream = { chunkFrames, inputFrames, run, passesPerS: passesPerS(chunkFrames) };
+    this.hearing = new StreamHearing({
+      run,
+      chunkFrames,
+      inputFrames,
+      holdRows: peekHoldRows,
+      onPass: (ms) => {
+        if (this.perf.ms.length < 100000) this.perf.ms.push(ms);
+        // About as many passes a second as the windowed engine makes of its 4 s window.
+        pace.notePass(ms, 4 * SR);
+      },
+    });
+  }
+
+  hear(pcm, samples16k) {
+    this.hearing.hear(pcm, samples16k);
+  }
+
+  newAudio() {
+    this.hearing.reset();
+  }
+
+  emissions(buf) {
+    return this.hearing.window(buf);
+  }
+
+  // One piece from the zero state, for timing (self-test, PC check): the session is not touched.
+  async timePiece(k = 0) {
+    const x = Float32Array.from(
+      { length: this.stream.inputFrames * 80 },
+      (_, i) => Math.sin(i + k) - 8,
+    );
+    const t = performance.now();
+    await this.stream.run(x, null);
+    return performance.now() - t;
+  }
+}
+
 module.exports = {
   Infer,
+  StreamInfer,
   resampleTo16k,
   heardForComparing,
   // compatibility: the research tools (search-sim.js, analyze-switches.js) still require it as `norm`
   norm: heardForComparing,
   SR,
   BLANK,
+  MODEL,
 };

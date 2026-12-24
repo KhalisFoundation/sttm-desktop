@@ -17,6 +17,7 @@ class Recognizer {
 
   async push(pcm) {
     const res = resampleTo16k(pcm, this.inputSr);
+    this.infer.hear(pcm, res);
     this.win = Math.floor(pace.windowS('recognizer', this.windowS) * SR);
     if (res.length) {
       let merged = new Float32Array(this.buf.length + res.length);

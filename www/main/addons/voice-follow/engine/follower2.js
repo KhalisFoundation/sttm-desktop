@@ -36,7 +36,9 @@ const DEFAULTS = {
   skipDwell: 1, // windows a move past the next line must persist
   skipGain: 6, // ...and how much better it must match than staying within the next line
   backDwell: 4, // windows a backward move (repeat) must persist
-  backDwell1: 0, // ...a step back of exactly one line (0 = same as backDwell)
+  // ZH2 candidate (Dec 21 2026, Zipformer v1): 8 windows (about 2 s). At 0 a sung Bani went between two
+  // neighbouring pangtis every 0.5-1.5 s (rn76: 52 pangti moves in 300 s; 28 with 8, key pangtis all shown).
+  backDwell1: 8, // ...a step back of exactly one line (0 = same as backDwell)
   jumpDwell: 4, // windows a far jump must persist
   jumpMargin: 0.15, // a far jump must beat the local match by this (per letter)
   jumpScore: 0.35, // ...and match at least this well
@@ -372,6 +374,9 @@ class FollowerV2 {
     this.c = { ...DEFAULTS, ...(SUNG_BANIS[opts.baniId] || {}), ...opts };
     this.base = this.c; // the profile as configured; this.c is its tier-scaled copy
     this.sung = !!SUNG_BANIS[opts.baniId]; // sung Banis keep the full window in every tier
+    // opts.sungSkipDwell (> 0, sung Banis only; off by default): windows a move past the next line must persist.
+    // A sung line is held and repeated, so one window that matches a later line better is not yet a move.
+    if (this.sung && opts.sungSkipDwell > 0) this.c.skipDwell = opts.sungSkipDwell;
     // A read Bani: the only following the performance tiers apply to. Aarti (Bani 22) is sung like
     // kirtan, so it never gets the tiers even when it follows on this follower.
     this.readBani = !this.sung && Number(opts.baniId) !== 22;
@@ -881,6 +886,7 @@ class FollowerV2 {
 
   async push(pcm) {
     const res = resampleTo16k(pcm, this.inputSr);
+    this.infer.hear(pcm, res);
     const kind = this.c.akhand ? 'akhand' : 'paath';
     this.win = Math.floor(pace.windowS(this.sung ? 'follower' : kind, this.base.windowS) * SR);
     if (res.length) {

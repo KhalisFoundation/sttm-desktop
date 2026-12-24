@@ -18,10 +18,16 @@ const https = require('https');
 
 const ROOT = path.join(__dirname, '..');
 const UPSTREAM = 'KhalisFoundation/sttm-desktop';
-// Karan's model ships inside the installer, as in the release workflows (latest on the Hub).
-const KARAN_MODEL =
-  'https://huggingface.co/karansea/indicconformer-stt-pa-ctc-shabad-preview/resolve/main/model.int8.onnx?download=true';
-const KARAN_MODEL_FILE = path.join(ROOT, 'build-resources', 'voice-follow', 'model.int8.onnx');
+// The shipped speech model (full and streaming packs) and the speech/singing classifier go inside
+// the installer, as in the release workflows (latest on the Hub). The packs are private: the
+// Hugging Face token that is baked into the build (VF_HF_TOKEN) reads them.
+const HUB = 'https://huggingface.co';
+const RESOURCES = path.join(ROOT, 'build-resources', 'voice-follow');
+const PACKS = {
+  'speech-pack': 'khalisfoundation/sttm-zipformer-v1-ctc',
+  'speech-pack-stream': 'khalisfoundation/sttm-zipformer-v1-stream',
+};
+const CLASSIFIER = 'audiomagic/yamnet-onnx';
 
 const run = (cmd) => execSync(cmd, { cwd: ROOT, stdio: 'inherit' });
 const out = (cmd) => execSync(cmd, { cwd: ROOT }).toString().trim();
@@ -32,12 +38,20 @@ const get = (url, headers = {}) =>
       .get(url, { headers: { 'user-agent': 'sttm-pr-build', ...headers } }, (res) => {
         if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
           res.resume();
-          resolve(get(new URL(res.headers.location, url).toString(), headers));
+          const next = new URL(res.headers.location, url);
+          // The token goes to the Hub only, not to the file store it redirects to.
+          const { authorization, ...rest } = headers;
+          resolve(get(next.toString(), next.host === new URL(url).host ? headers : rest));
           return;
         }
         if (res.statusCode !== 200) {
-          res.resume();
-          reject(new Error(`GET ${url}: HTTP ${res.statusCode}`));
+          let why = '';
+          res.on('data', (chunk) => {
+            why += chunk;
+          });
+          res.on('end', () =>
+            reject(new Error(`GET ${url}: HTTP ${res.statusCode} ${why.slice(0, 200)}`)),
+          );
           return;
         }
         resolve(res);
@@ -61,10 +75,12 @@ const json = async (url) => {
   });
 };
 
-const download = async (url, file) => {
+const download = async (repo, name, file, headers) => {
+  if (fs.existsSync(file)) return;
+  console.log(`Downloading ${repo}/${name}...`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const part = `${file}.part`;
-  const res = await get(url);
+  const res = await get(`${HUB}/${repo}/resolve/main/${name}`, headers);
   await new Promise((resolve, reject) => {
     const w = fs.createWriteStream(part);
     res.pipe(w);
@@ -73,6 +89,27 @@ const download = async (url, file) => {
   });
   fs.renameSync(part, file);
 };
+
+// What Voice Autopilot needs beside the app: each pack is its model.json and the files it names.
+async function speechFiles() {
+  // (Here, not at the top: on a fresh clone it exists only after npm ci.)
+  // eslint-disable-next-line global-require
+  require('dotenv').config({ path: path.join(ROOT, '.env') });
+  const token = (process.env.VF_HF_TOKEN || '').trim();
+  const auth = token ? { authorization: `Bearer ${token}` } : {};
+  // eslint-disable-next-line no-restricted-syntax
+  for (const [dir, repo] of Object.entries(PACKS)) {
+    const at = (name) => path.join(RESOURCES, dir, name);
+    // eslint-disable-next-line no-await-in-loop
+    await download(repo, 'model.json', at('model.json'), auth);
+    const { onnx, tokenizer } = JSON.parse(fs.readFileSync(at('model.json'), 'utf8'));
+    // eslint-disable-next-line no-await-in-loop
+    await download(repo, tokenizer, at(tokenizer), auth);
+    // eslint-disable-next-line no-await-in-loop
+    await download(repo, onnx, at(onnx), auth);
+  }
+  await download(CLASSIFIER, 'yamnet.onnx', path.join(RESOURCES, 'yamnet.onnx'));
+}
 
 // The pull request this branch is open as, on KhalisFoundation/sttm-desktop.
 async function pullRequest() {
@@ -105,10 +142,7 @@ async function main() {
   console.log(`\nPR build: ${name}, version ${version}\n`);
 
   if (!fs.existsSync(path.join(ROOT, 'node_modules'))) run('npm ci');
-  if (!fs.existsSync(KARAN_MODEL_FILE)) {
-    console.log('Downloading the speech model bundled into the installer (about 190 MB)...');
-    await download(KARAN_MODEL, KARAN_MODEL_FILE);
-  }
+  await speechFiles();
   run('npm run build');
 
   const platform = { win32: '--win --x64', darwin: '--mac --dir' }[process.platform];

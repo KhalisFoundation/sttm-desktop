@@ -1,15 +1,13 @@
-// Downloads + caches the karansea CTC model so voice-follow needs zero user
-// setup. On first use we fetch the 184 MB int8 model from Hugging Face (public,
-// MIT) into the app's userData dir; subsequent runs use the cached copy.
+// Where the speech model is and whether it can run. The model is the pack shipped inside the
+// installer (speech-model.js); nothing is downloaded for it. The download helper below is kept for
+// the small speech/singing classifier (speech-music.js).
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const os = require('os');
+const SPEECH_MODEL = require('./speech-model').active();
 
-const MODEL_FILE = 'model.int8.onnx';
-const MODEL_BYTES = 184311219; // known size; used to detect a truncated download
-const MODEL_URL =
-  'https://huggingface.co/karansea/indicconformer-stt-pa-ctc-shabad-preview/resolve/main/model.int8.onnx?download=true';
+const MISSING_MESSAGE = 'Please install SikhiToTheMax again.';
 
 function modelDir() {
   // Lazy require so this module is usable outside Electron (tests).
@@ -22,34 +20,12 @@ function modelDir() {
   return path.join(base, 'voice-follow');
 }
 
-// A copy shipped inside the installer (tester builds bundle it so a Gurdwara never has
-// to download 184 MB). Used when present and complete; otherwise the per-user download.
-function bundledModelPath() {
-  try {
-    const res = process.resourcesPath;
-    return res ? path.join(res, 'voice-follow', MODEL_FILE) : null;
-  } catch (_) {
-    return null;
-  }
-}
-
 function modelPath() {
-  const bundled = bundledModelPath();
-  // eslint-disable-next-line no-use-before-define
-  if (bundled && isComplete(bundled)) return bundled;
-  return path.join(modelDir(), MODEL_FILE);
-}
-
-function isComplete(file) {
-  try {
-    return fs.statSync(file).size === MODEL_BYTES;
-  } catch (_) {
-    return false;
-  }
+  return SPEECH_MODEL.onnx;
 }
 
 function isReady() {
-  return isComplete(modelPath());
+  return !!SPEECH_MODEL.onnx && fs.existsSync(SPEECH_MODEL.onnx);
 }
 
 function download(url, dest, onProgress, redirects = 0) {
@@ -101,35 +77,11 @@ function download(url, dest, onProgress, redirects = 0) {
   });
 }
 
-// Ensure the model exists locally; download it if missing. onProgress(0..1).
-async function ensureModel(onProgress) {
+// The model's path when it can run; otherwise a clear reason (shown by Voice Autopilot).
+async function ensureModel() {
   if (isReady()) return modelPath();
-  fs.mkdirSync(modelDir(), { recursive: true });
-  // Earlier renderer versions accidentally used the plain-Node temporary path.
-  // Preserve that cache while copying it atomically into the persistent profile.
-  const legacy = path.join(os.tmpdir(), 'sttm', 'voice-follow', MODEL_FILE);
-  const dest = modelPath();
-  if (legacy !== dest && isComplete(legacy)) {
-    const temporary = `${dest}.${process.pid}.migrate.part`;
-    try {
-      fs.copyFileSync(legacy, temporary);
-      if (!isComplete(temporary)) throw new Error('cached model migration is incomplete');
-      fs.renameSync(temporary, dest);
-    } catch (e) {
-      try {
-        fs.unlinkSync(temporary);
-      } catch (_) {
-        /* No partial copy to remove. */
-      }
-      throw e;
-    }
-    return dest;
-  }
-  await download(MODEL_URL, modelPath(), (r, t) => {
-    if (onProgress) onProgress(r / t);
-  });
-  if (!isReady()) throw new Error('downloaded model is incomplete');
-  return modelPath();
+  const reason = SPEECH_MODEL.missing || `the speech model file is missing: ${SPEECH_MODEL.onnx}`;
+  throw new Error(`${reason}. ${MISSING_MESSAGE}`);
 }
 
-module.exports = { ensureModel, isReady, modelPath, modelDir, download, MODEL_URL };
+module.exports = { ensureModel, isReady, modelPath, modelDir, download };

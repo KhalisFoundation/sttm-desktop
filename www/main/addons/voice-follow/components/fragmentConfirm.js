@@ -88,7 +88,8 @@ function step(store, { hyp, cur, cands }, ratio, cfg = DEFAULTS) {
     .filter(({ m }) => m.index >= 0 && m.s >= fitMin && m.s - sCur >= cfg.minMargin);
   fits.forEach(({ c, m }) => {
     const shared = fits.some((o) => o.c.id !== c.id);
-    const w = shared ? cfg.sharedW : 1;
+    // commonW (PC_FR_COMMON_W): a pangti made mostly of very common words counts for less
+    const w = shared ? cfg.sharedW : cfg.commonW > 0 && c.common && c.common[m.index] ? cfg.commonW : 1;
     let lines = store.get(c.id);
     if (!lines) {
       lines = new Map();

@@ -6,6 +6,7 @@ import PropTypes from 'prop-types';
 import { useRecordingState } from '../../common/hooks';
 
 import { loadShabad, loadBani, loadCeremony } from '../utils';
+import { resumeVerse } from './utils/resume-verse';
 import { ShabadVerse } from '../../common/sttm-ui';
 import {
   changeHomeVerse,
@@ -188,15 +189,10 @@ export const ShabadText = ({
       loadedShabadIdRef.current = shabadId;
       setFilteredItems(filtered);
       if (isProjection) return;
-      const resumeVerseId = paneAttributes?.activeVerse || filtered[0].verseId;
-      if (filtered.length > 0) {
-        const resumeVerseIndex = filtered.findIndex((v) => v.verseId === resumeVerseId);
-        if (resumeVerseIndex >= 0) {
-          updateTraversedVerse(resumeVerseId, resumeVerseIndex);
-        } else {
-          updateTraversedVerse(filtered[0].verseId, 0);
-        }
-      }
+      // The first line, the verse the pane was opened at, or (a Bani opened at a pangti this list
+      // does not hold) nothing: see utils/resume-verse.js.
+      const resume = resumeVerse(filtered, paneAttributes?.activeVerse, baniType);
+      if (resume) updateTraversedVerse(resume.verseId, resume.index);
     }
   };
 

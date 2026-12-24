@@ -1,0 +1,303 @@
+// node --test www/main/addons/voice-follow/engine/model-choice.test.js
+// Which speech model a computer runs, with stand-in models that only take time.
+const { describe, it, beforeEach, after } = require('node:test');
+const assert = require('node:assert');
+const os = require('os');
+
+delete process.env.VF_SPEECH_MODEL;
+delete process.env.VF_SPEECH_PICK;
+delete process.env.VF_TIER;
+const path = (f) => require.resolve(f);
+const GB = 1024 ** 3;
+const realMem = os.totalmem;
+const store = new Map();
+global.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+
+const FULL = { name: 'full', dir: 'x', onnx: 'full.onnx', blank: 0, vocab: ['a'], stream: null };
+const LIGHT = { ...FULL, name: 'light', onnx: 'light.onnx', stream: { chunkFrames: 64 } };
+
+// A fresh app start: new modules, stand-in models. passMs() = time of one 4 s window now.
+function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
+  const log = [];
+  ['./model-choice', './pace', './index', './speech-model', './infer', './model-manager'].forEach(
+    (f) => delete require.cache[path(f)],
+  );
+  os.totalmem = () => ramGb * GB;
+  const put = (f, exports) => {
+    require.cache[path(f)] = { id: path(f), filename: path(f), loaded: true, exports };
+  };
+  put('./speech-model', { active: () => FULL, stream: () => light });
+  put('./model-manager', { ensureModel: async () => FULL.onnx, isReady: () => true });
+  class Infer {
+    constructor(model) {
+      this.model = model;
+      if (model.stream) this.timePiece = async () => 5;
+    }
+
+    static async create(file, vocab, model = FULL) {
+      if (model.stream && lightFails) throw new Error('no');
+      log.push(`load ${model.name}`);
+      return new Infer(model);
+    }
+
+    // eslint-disable-next-line class-methods-use-this
+    async emissions() {
+      const until = performance.now() + passMs();
+      while (performance.now() < until);
+    }
+
+    async release() {
+      log.push(`release ${this.model.name}`);
+    }
+  }
+  put('./infer', { Infer, heardForComparing: () => '', resampleTo16k: () => null });
+  put('./sentencepiece', { SP: { load: () => ({}) } });
+  /* eslint-disable global-require */
+  return { engine: require('./index'), choice: require('./model-choice'), log };
+  /* eslint-enable global-require */
+}
+
+beforeEach(() => store.clear());
+after(() => {
+  os.totalmem = realMem;
+});
+
+describe('which speech model runs', () => {
+  it('a computer that keeps up runs the full model, and the streaming one is never loaded', async () => {
+    const { engine, choice, log } = start({ passMs: () => 10 });
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.deepEqual(log, ['load full']);
+    assert.equal(choice.saved(), null);
+    assert.equal(engine.pace.describe().model, 'full');
+  });
+
+  it('a slow computer changes to streaming, frees the full model, and starts there next time', async () => {
+    const first = start({ passMs: () => 340 });
+    assert.equal((await first.engine.ready()).model.name, 'light');
+    assert.deepEqual(first.log, ['load full', 'load light', 'release full']);
+    assert.equal(first.engine.pace.describe().model, 'light');
+    const second = start({ passMs: () => 340 });
+    await second.engine.ready();
+    assert.deepEqual(second.log, ['load full', 'load light', 'release full']); // one start is not enough
+    const next = start({ passMs: () => 340 });
+    assert.equal(next.choice.current().name, 'light'); // named right before anything is loaded
+    await next.engine.ready();
+    assert.deepEqual(next.log, ['load light']);
+  });
+
+  it('one slow start of a good computer: the next start is back on the full model, with nothing kept', async () => {
+    const bad = start({ passMs: () => 340 });
+    assert.equal((await bad.engine.ready()).model.name, 'light');
+    const good = start({ passMs: () => 10 });
+    assert.equal((await good.engine.ready()).model.name, 'full');
+    assert.equal(good.choice.saved(), null);
+  });
+
+  it('a little too slow: the full model stays until a second start agrees', async () => {
+    const first = start({ passMs: () => 258 });
+    assert.equal((await first.engine.ready()).model.name, 'full');
+    assert.deepEqual(first.log, ['load full']);
+    const second = start({ passMs: () => 258 });
+    assert.equal((await second.engine.ready()).model.name, 'light');
+    store.clear();
+    await start({ passMs: () => 258 }).engine.ready(); // a good computer, busy at one start
+    const good = start({ passMs: () => 10 });
+    assert.equal((await good.engine.ready()).model.name, 'full');
+    assert.equal(good.choice.saved(), null);
+  });
+
+  it('after a day the full model is timed again', async () => {
+    const { choice } = start({ passMs: () => 10 });
+    choice.remember('slow', { starts: 2 });
+    assert.equal(choice.known(), 'slow');
+    const at = new Date(Date.now() - 25 * 3600 * 1000).toISOString();
+    choice.remember('slow', { at, starts: 2 });
+    assert.equal(choice.known(), null);
+    const { engine } = start({ passMs: () => 10 });
+    assert.equal((await engine.ready()).model.name, 'full');
+  });
+
+  it('a computer that is only a little slow keeps the full model', async () => {
+    const { engine } = start({ passMs: () => 235 });
+    assert.equal((await engine.ready()).model.name, 'full');
+  });
+
+  it('one busy moment does not decide', async () => {
+    let n = 0;
+    const { engine } = start({
+      passMs: () => {
+        n += 1;
+        return n <= 12 ? 340 : 10; // two bad timings, then a good one
+      },
+    });
+    assert.equal((await engine.ready()).model.name, 'full');
+  });
+
+  it('little memory alone does not decide: a 4 GB computer that keeps up runs the full model', async () => {
+    const { engine, log } = start({ passMs: () => 10, ramGb: 3.9 });
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.deepEqual(log, ['load full']);
+  });
+
+  it('no streaming pack, or one that does not load: the full model, as before', async () => {
+    const none = start({ passMs: () => 340, light: null });
+    assert.equal((await none.engine.ready()).model.name, 'full');
+    const bad = start({ passMs: () => 340, lightFails: true });
+    assert.equal((await bad.engine.ready()).model.name, 'full');
+    assert.equal(bad.choice.saved(), null);
+    const kept = start({ passMs: () => 10, lightFails: true });
+    kept.choice.remember('slow', { starts: 2 });
+    assert.equal(kept.choice.known(), 'slow');
+    assert.equal((await kept.engine.ready()).model.name, 'full');
+  });
+
+  it('the check on this computer goes back to the full model once it keeps up, and the other way', async () => {
+    let ms = 340;
+    const { engine, choice, log } = start({ passMs: () => ms });
+    await engine.ready();
+    assert.equal((await engine.recheckModel()).model.name, 'light');
+    assert.deepEqual(log.slice(3), ['load full', 'release full']);
+    ms = 10;
+    assert.equal((await engine.recheckModel()).model.name, 'full');
+    assert.equal(choice.saved(), null);
+    assert.equal((await engine.ready()).model.name, 'full');
+    ms = 340;
+    assert.equal((await engine.recheckModel()).model.name, 'light');
+    assert.equal(choice.saved().why, 'slow');
+  });
+
+  it('a remembered answer is only for this computer and these models', async () => {
+    const { choice } = start({ passMs: () => 10 });
+    choice.remember('slow', { starts: 2 });
+    assert.equal(choice.known(), 'slow');
+    assert.equal(choice.known({ pick: 'full' }), null);
+    const other = start({ passMs: () => 10, light: { ...LIGHT, name: 'light-2' } });
+    assert.equal(other.choice.known(), null);
+  });
+});
+
+describe('the choice in the Autopilot settings', () => {
+  it('Streaming on a fast computer, Regular on a slow one: the choice wins, also at the next start', async () => {
+    const fast = start({ passMs: () => 10 });
+    fast.choice.setPick('stream');
+    await fast.engine.ready();
+    assert.deepEqual(fast.log, ['load light']);
+    fast.choice.setPick('full');
+    const slow = start({ passMs: () => 340 });
+    await slow.engine.ready();
+    assert.deepEqual(slow.log, ['load full']);
+    assert.equal((await slow.engine.recheckModel()).model.name, 'full');
+    assert.equal(slow.engine.pace.describe().modelPick, 'full');
+  });
+
+  it('changed while idle: the other model is loaded once, and back to automatic', async () => {
+    const { engine, choice, log } = start({ passMs: () => 10 });
+    choice.setPick('stream');
+    assert.equal(await engine.applyPick(), false); // nothing loaded yet
+    assert.deepEqual(log, []);
+    choice.setPick('auto');
+    await engine.ready();
+    choice.setPick('stream');
+    const both = await Promise.all([engine.applyPick(), engine.applyPick()]);
+    assert.deepEqual(both, [true, false]);
+    assert.equal((await engine.ready()).model.name, 'light');
+    assert.equal(choice.loaded().name, 'light');
+    choice.setPick('auto');
+    assert.equal(await engine.applyPick(), true);
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.deepEqual(log, ['load full', 'load light', 'load full']);
+    assert.equal(await engine.applyPick(), false); // every later stop: nothing to do
+  });
+
+  it('while listening nothing changes; once it stops, it does', async () => {
+    const { engine, choice } = start({ passMs: () => 10 });
+    await engine.ready();
+    choice.setPick('stream');
+    assert.equal(await engine.applyPick({ idle: () => false }), false);
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.equal(await engine.applyPick(), true);
+    assert.equal((await engine.ready()).model.name, 'light');
+  });
+
+  it('automatic again on a slow computer streams; a model that does not load changes nothing', async () => {
+    const { engine, choice } = start({ passMs: () => 340 });
+    choice.setPick('full');
+    await engine.ready();
+    choice.setPick('auto');
+    assert.equal(await engine.applyPick(), true);
+    assert.equal((await engine.ready()).model.name, 'light');
+    const bad = start({ passMs: () => 10, lightFails: true });
+    await bad.engine.ready();
+    bad.choice.setPick('stream');
+    assert.equal(await bad.engine.applyPick(), false);
+    assert.equal((await bad.engine.ready()).model.name, 'full');
+  });
+});
+
+describe('falling behind while listening', () => {
+  // secs seconds of listening; late(s) = is the computer late in second s. Late: 0.7 s of audio waits (the
+  // audio loop never lets much more than 1 s wait) and a 4 s window takes passMs.
+  let clock = 1e9;
+  const listen = (pace, secs, late, passMs = 400) => {
+    for (let s = 0; s < secs; s += 1) {
+      clock += 1000;
+      const now = late(s);
+      for (let k = 0; k < 8; k += 1) pace.notePass(now ? passMs : 100, 64000);
+      pace.observe(now ? 0.7 : 0, clock);
+    }
+  };
+  const always = () => true;
+  const app = async () => {
+    const a = start({ passMs: () => 10 });
+    await a.engine.ready();
+    return a;
+  };
+  const age = (days) => {
+    const s = JSON.parse(store.get('vfSpeechChoice'));
+    s.at = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+    store.set('vfSpeechChoice', JSON.stringify(s));
+  };
+  it('late for over ten minutes on end: the next start streams; the running model stays', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 620, always);
+    assert.equal(choice.saved().why, 'behind');
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.equal((await (await app()).engine.ready()).model.name, 'light');
+  });
+  it('a short breath is no recovery', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 700, (s) => s % 60 >= 5);
+    assert.equal(choice.saved().why, 'behind');
+  });
+  it('late again and again but recovering every time: nothing changes', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 3 * 3600, (s) => s % 600 < 540); // nine minutes late, one minute fine
+    assert.equal(choice.saved(), null);
+  });
+  it('a slightly slow computer that always waits a little: nothing changes', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 3600, always, 310);
+    assert.equal(choice.saved(), null);
+  });
+  it('Full chosen by hand: nothing is kept', async () => {
+    const { engine, choice } = await app();
+    choice.setPick('full');
+    listen(engine.pace, 1200, always);
+    assert.equal(choice.saved(), null);
+  });
+  it('back to the full model after a day; behind a second time, after a week', async () => {
+    listen((await app()).engine.pace, 620, always);
+    age(1.1);
+    const back = await app();
+    assert.equal((await back.engine.ready()).model.name, 'full');
+    listen(back.engine.pace, 620, always);
+    age(1.1);
+    assert.equal((await (await app()).engine.ready()).model.name, 'light');
+    age(7.1);
+    assert.equal((await (await app()).engine.ready()).model.name, 'full');
+  });
+});

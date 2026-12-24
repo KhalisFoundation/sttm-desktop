@@ -174,7 +174,7 @@ test('[K] on the very window of a back move the pangti left early is forgotten',
   const f = mk(D);
   early01(f);
   let moved = false;
-  for (let i = 0; i < 6 && !moved; i += 1) {
+  for (let i = 0; i < 10 && !moved; i += 1) {
     hear(f, 'ਸੋਮਵਾਰ ਮੰਗ');
     moved = f.cur === 0;
   }
