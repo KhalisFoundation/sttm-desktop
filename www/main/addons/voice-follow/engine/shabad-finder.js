@@ -20,10 +20,8 @@ const LEAD = 6; // ...than the second best
 const LOOKS = 2; // ...so many looks in a row
 const SETTLED_S = 30; // on screen for this long, a Shabad has proved itself: more looks needed
 const SETTLED_LOOKS = 4;
-const BACK_S = 180; // the Shabad shown before is asked about for this long, also if not named
 const CLEAR = 0.85; // how sure the model must be of the new Shabad's letters (mean probability)
 const KEEP_SONGS = 64;
-const isBani = (id) => typeof id === 'string' && id.startsWith('bani:');
 
 class ShabadFinder {
   // search(text, n) -> [{ shabadId }], load(id) -> { verses: [{ verseId, words }] }, same(a, b) ->
@@ -37,32 +35,22 @@ class ShabadFinder {
     this.beat = -1;
     this.onScreen = null;
     this.since = 0; // the frame the Shabad on screen came up
-    this.before = null; // the Shabad shown before it: { id, until }
     this.streak = { id: null, looks: 0 };
   }
 
-  // What the projector shows now: a Shabad's id, 'bani:<id>', null for none, or anything else,
-  // which is left alone.
+  // What the projector shows now: a Shabad's id, null for none, or anything else, which is left
+  // alone.
   see(onScreen) {
     if (onScreen === this.onScreen) return;
-    const now = Math.round(this.sound.n / FRAME);
-    if (typeof this.onScreen === 'number') this.before = { id: this.onScreen, until: now };
     this.onScreen = onScreen;
-    this.since = now;
+    this.since = Math.round(this.sound.n / FRAME);
     this.streak = { id: null, looks: 0 };
   }
 
-  // After each piece of sound. Returns null, or the Shabad to show: { shabadId, verseId }. `lost`:
-  // the Bani on screen ({ verses, shabadIds }), when its follower hears nothing of it. Only then is
-  // there a reason to look for a Shabad outside it; the Bani's follower has a model pass of its
-  // own, so every look here is extra work.
-  async look(onScreen, lost = null) {
+  // After each piece of sound. Returns null, or the Shabad to show: { shabadId, verseId }.
+  async look(onScreen) {
     this.see(onScreen);
-    if (onScreen !== null && typeof onScreen !== 'number' && !isBani(onScreen)) return null;
-    if (isBani(onScreen) && !lost) {
-      this.streak = { id: null, looks: 0 };
-      return null;
-    }
+    if (onScreen !== null && typeof onScreen !== 'number') return null;
     if (this.sound.beat <= this.beat) return null;
     const scores = await this.sound.pass();
     if (!scores || scores.beat <= this.beat) return null;
@@ -71,10 +59,9 @@ class ShabadFinder {
     if (scores.frames - from < MIN_S * FPS) return null;
 
     const heard = this.judge.hear(scores);
-    let found;
-    if (onScreen === null) found = await this.first(scores, heard, from);
-    else if (isBani(onScreen)) found = await this.leaveBani(lost, scores, heard, from);
-    else found = await this.change(scores, heard, from);
+    const found = await (onScreen === null
+      ? this.first(scores, heard, from)
+      : this.change(scores, heard, from));
     const id = found ? found.id : null;
     this.streak = { id, looks: id === this.streak.id ? this.streak.looks + 1 : 1 };
     const end = scores.frame0 + scores.frames;
@@ -91,34 +78,16 @@ class ShabadFinder {
     return best && best.score - none.score >= FIRST_OVER_NONE && best.lead >= LEAD ? best : null;
   }
 
+  // Another Shabad, if it explains the sound clearly better than the one on screen.
   async change(scores, heard, from) {
-    const { onScreen, before } = this;
+    const { onScreen } = this;
     const now = this.judge.explain(await this.song(onScreen), heard, from);
     if (now.score > -OVER) return null; // the Shabad on screen is what is sung
-    const back = before && scores.frame0 + scores.frames - before.until < BACK_S * FPS;
-    const named = await this.named(scores, from);
-    const ids = [...new Set(back ? [...named, before.id] : named)].filter((id) => id !== onScreen);
+    const ids = (await this.named(scores, from)).filter((id) => id !== onScreen);
     const copies = await Promise.all(ids.map((id) => this.ask.same(id, onScreen)));
     const others = ids.filter((_, i) => !copies[i]);
-    return this.better(others, heard, from, now);
-  }
-
-  // A Bani on screen, and a Shabad outside it is sung (as between the pauris of Asa di Vaar). The
-  // Bani is long, so its whole text is compared only when that Shabad already stands out.
-  async leaveBani(bani, scores, heard, from) {
-    const none = this.judge.none(heard, from);
-    if (none.score > -OVER) return null;
-    const ids = (await this.named(scores, from)).filter((id) => !bani.shabadIds.has(id));
-    const best = await this.best(ids, heard, from, none.peaks);
-    if (!best || best.score - none.score < OVER_NONE || best.lead < LEAD) return null;
-    const now = this.judge.explain(await this.song(bani, bani), heard, from);
-    return this.better(ids, heard, from, now);
-  }
-
-  // The best of `ids` if it explains the sound clearly better than what is on screen (`now`).
-  async better(ids, heard, from, now) {
     const none = this.judge.none(heard, from, now.peaks);
-    const best = await this.best(ids, heard, from, now.peaks);
+    const best = await this.best(others, heard, from, now.peaks);
     return best &&
       best.score - now.score >= OVER &&
       best.score - none.score >= OVER_NONE &&
@@ -153,10 +122,9 @@ class ShabadFinder {
     return { ...first, lead: next ? first.score - next.score : Infinity };
   }
 
-  // A Shabad by its id; a Bani by its own text, which depends on the length chosen.
-  async song(id, bani = null) {
+  async song(id) {
     if (!this.songs.has(id)) {
-      const { verses } = bani || (await this.ask.load(id));
+      const { verses } = await this.ask.load(id);
       const song = this.judge.song(verses.map((v) => v.words));
       song.verseIds = verses.map((v) => v.verseId);
       this.songs.set(id, song);

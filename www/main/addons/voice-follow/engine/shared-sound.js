@@ -89,4 +89,4 @@ function newest({ data, frames, C }, n) {
   return { data: data.subarray(from * C, frames * C), frames: frames - from, C };
 }
 
-module.exports = { SharedSound, soundOf, newest, FRAME, WINDOW_S };
+module.exports = { SharedSound, soundOf, newest, FRAME, BEAT, WINDOW_S };

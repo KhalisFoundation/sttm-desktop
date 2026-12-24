@@ -4839,8 +4839,8 @@ const VoiceFollow = () => {
   autopilotLockRef.current = autopilotLock;
 
   // The Shabad the sound itself is sure of (engine/shabad-finder), next to the rules below, which
-  // read the recognised text. Left to those rules alone: Akhand Paath, and katha or Ardas (our
-  // Waheguru slide is up).
+  // read the recognised text. Left to those rules alone: Banis, Akhand Paath, and katha or Ardas
+  // (our Waheguru slide is up).
   const findBySound = useCallback(async () => {
     const finder = finderRef.current;
     if (!finder || !autopilotRef.current || lockingRef.current) return;
@@ -4849,12 +4849,8 @@ const VoiceFollow = () => {
     if (ngRef.current.hold) onScreen = 'other';
     else if (phaseRef.current === 'searching') onScreen = null;
     else if (paathSeqRef.current.on) onScreen = 'other';
-    // The Bani's own follower hears nothing of the Bani: another Shabad may have begun.
-    const follower = followerRef.current;
-    const lost =
-      follower && (follower.cur === null || follower.noMatch > 0) ? curProfileRef.current : null;
     try {
-      const found = await finder.look(onScreen, lost);
+      const found = await finder.look(onScreen);
       // Never back to the Shabad the sevadaar just left by hand.
       if (!found || (vetoRef.current && vetoRef.current.id === found.shabadId)) return;
       const profile = await loadShabadProfile(found.shabadId);
@@ -7252,13 +7248,6 @@ const VoiceFollow = () => {
               !(SEEK_ASA > 0 && baniIdOf(currentShabadIdRef.current) === SWITCH_SPAN_ASA_BANI)
             ) &&
             !(SEEK_SPANHELD_EXEMPT && leadSlot.spanHeld) &&
-            // A pangti that is mostly Waheguru, during Simran: no switch (simranHold), no slide either.
-            !(
-              SWITCH_WAHEGURU_LINE_HOLD_S > 0 &&
-              Date.now() - (ngRef.current.simranLastAt || 0) <=
-                SWITCH_WAHEGURU_LINE_HOLD_S * 1000 &&
-              waheguruLine(leadSlot.verse)
-            ) &&
             !(
               SEEK_CUR_FIT_S > 0 &&
               Date.now() - (fragRef.current.curFitAt || 0) < SEEK_CUR_FIT_S * 1000

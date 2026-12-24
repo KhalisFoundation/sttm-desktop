@@ -1,7 +1,7 @@
 // JS port of karansea_recognize.py KaranseaRecognizer.
 const { resampleTo16k, heardForComparing, SR } = require('./infer');
 const pace = require('./pace');
-const { soundOf, newest, FRAME, WINDOW_S } = require('./shared-sound');
+const { soundOf, newest, FRAME, BEAT, WINDOW_S } = require('./shared-sound');
 const { ShabadFinder } = require('./shabad-finder');
 
 class Recognizer {
@@ -54,7 +54,9 @@ class Recognizer {
     if (sharing) {
       due = sound.beat > this.beat;
       this.beat = sound.beat;
-      this.acc = 0;
+      // Afterwards its own clock goes on. For a streaming model it stays on the beat, where a Bani's
+      // follower starts: the model answers both at once when they ask at the same moment.
+      this.acc = this.infer.stream ? sound.n % BEAT : 0;
     }
     if (!due || this.buf.length < SR) return null;
     const paceScale = pace.searchScale ? pace.searchScale(this.hopS, this.buf.length / SR) : 1;

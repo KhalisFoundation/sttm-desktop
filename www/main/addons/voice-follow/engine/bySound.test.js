@@ -17,7 +17,6 @@ const DAYS = 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ';
 const MONTHS = 'ਜਨਵਰੀ ਫਰਵਰੀ ਅਪ੍ਰੈਲ ਅਗਸਤ';
 const COLOURS = 'ਲਾਲ ਪੀਲਾ ਨੀਲਾ ਚਿੱਟਾ';
 const FRUIT = 'ਅੰਬ ਕੇਲਾ ਸੇਬ ਅਨਾਰ';
-const NUMBERS = 'ਤਿੰਨ ਚਾਰ ਪੰਜ ਸੱਤ ਅੱਠ';
 const OTHER = 'ਕੁਰਸੀ ਮੇਜ਼ ਕਿਤਾਬ ਘੜੀ'; // in no Shabad
 const SIMRAN = 'ਵਾਹਿਗੁਰੂ';
 const HEADING = 'ਮਹਲਾ';
@@ -27,9 +26,7 @@ const CHUNK = 4096;
 const vocab = [
   '<blank>',
   '▁',
-  ...new Set(
-    [DAYS, MONTHS, COLOURS, FRUIT, NUMBERS, OTHER, SIMRAN, HEADING].join('').replace(/ /g, ''),
-  ),
+  ...new Set([DAYS, MONTHS, COLOURS, FRUIT, OTHER, SIMRAN, HEADING].join('').replace(/ /g, '')),
 ];
 const blank = 0;
 Object.assign(MODEL, { vocab, blank });
@@ -382,6 +379,27 @@ describe('the follower and the recognizer on one model', () => {
     assert.strictEqual(infer.chunks.length, chunks);
   });
 
+  it('when a Bani takes over from a Shabad, a streaming model still reads the text on the beat', async () => {
+    const infer = pretendStream();
+    const f = new Follower(infer, null, lines, opts);
+    const r = new Recognizer(infer, { ...opts, windowS: 4, hopS: 0.5 });
+    const { emissions } = infer;
+    const asked = [];
+    infer.emissions = (buf) => {
+      asked.push(infer.chunks.length);
+      return emissions(buf);
+    };
+    const hear = async (pcm, at) => {
+      await r.push(pcm);
+      if (at < 3) await f.push(pcm); // then the Bani's own follower takes over
+    };
+    await play(new Float32Array(8 * RATE), hear, 2048); // a quarter of a beat
+    assert.deepStrictEqual(
+      asked.filter((n) => n > 47),
+      [48, 52, 56, 60],
+    );
+  });
+
   it('it keeps the letter scores its text was read from, for the check before a Bani opens', async () => {
     const infer = pretendModel();
     const r = new Recognizer(infer, { ...opts, windowS: 10, hopS: 0.5 });
@@ -453,15 +471,12 @@ describe('the Shabad being sung', () => {
   const ONE = 1;
   const TWO = 2;
   const COPY = 3; // the second one, stored again
-  const BANI = 'bani:9'; // the first one, then the numbers
   const BOOK = {
     [ONE]: [DAYS, MONTHS],
     [TWO]: [COLOURS, FRUIT],
     [COPY]: [COLOURS, FRUIT],
-    [BANI]: [DAYS, MONTHS, NUMBERS],
   };
   const versesOf = (id) => BOOK[id].map((l, i) => ({ verseId: id * 10 + i, words: words(l) }));
-  const theBani = { verses: versesOf(BANI), shabadIds: new Set([ONE]) };
   // `named`: the Shabads the text search comes up with.
   const make = ({ sure, named = [ONE, TWO] } = {}) => {
     const infer = pretendModel(sure);
@@ -473,11 +488,11 @@ describe('the Shabad being sung', () => {
     return { infer, finder, sound: soundOf(infer) };
   };
   // What is found first: { shabadId, verseId, at: seconds }, or null. `screen`: what the projector
-  // shows (or a function of the seconds played).
-  const find = ({ finder, sound }, texts, screen, lost = theBani) =>
+  // shows.
+  const find = ({ finder, sound }, texts, screen) =>
     play(soundOfTexts(...texts), async (pcm, at) => {
       sound.push(pcm, RATE);
-      const found = await finder.look(typeof screen === 'function' ? screen(at) : screen, lost);
+      const found = await finder.look(screen);
       return found && { ...found, at };
     });
   const secondsOf = (texts) => soundOfTexts(...texts).length / RATE;
@@ -507,12 +522,6 @@ describe('the Shabad being sung', () => {
     assert.ok((await wait(long)) > (await wait(BOOK[ONE])));
   });
 
-  it('back to the Shabad shown before, also when the search does not name it', async () => {
-    const texts = [...BOOK[TWO], ...BOOK[ONE], ...BOOK[TWO]];
-    const screen = (at) => (at < secondsOf(BOOK[TWO]) ? TWO : ONE);
-    assert.strictEqual((await find(make({ named: [] }), texts, screen)).shabadId, TWO);
-  });
-
   it('unclear sound is left to the other rules', async () => {
     assert.strictEqual(await find(make({ sure: 0.7 }), BOOK[TWO], null), null);
   });
@@ -523,30 +532,9 @@ describe('the Shabad being sung', () => {
     assert.strictEqual(await find(make({ named }), BOOK[TWO], COPY), null);
   });
 
-  it('a Bani on screen and a Shabad outside it begins: it says so', async () => {
-    const texts = [...BOOK[ONE], ...BOOK[TWO], ...BOOK[TWO]];
-    assert.strictEqual((await find(make(), texts, BANI)).shabadId, TWO);
-  });
-
-  it('the Bani on screen is sung: it stays, also when the search names a Shabad of its own', async () => {
-    assert.strictEqual(await find(make(), [...BOOK[BANI], ...BOOK[BANI]], BANI), null);
-    assert.strictEqual(await find(make({ named: [ONE] }), BOOK[ONE], BANI), null);
-  });
-
-  it('a Bani opened again at another length is compared by its new text', async () => {
-    const again = make();
-    const short = { verses: versesOf(BANI).slice(0, 1), shabadIds: new Set([ONE]) };
-    await find(again, [NUMBERS, NUMBERS], BANI, short);
-    assert.strictEqual(await find(again, [NUMBERS, NUMBERS], BANI, theBani), null);
-    assert.notStrictEqual(
-      await again.finder.song(short, short),
-      await again.finder.song(theBani, theBani),
-    );
-  });
-
-  it('a Bani its own follower still hears, a reading, the simran slide: left alone, at no cost', async () => {
+  it('a Bani, a reading, the simran slide: left alone, at no cost', async () => {
     const finder = make();
-    assert.strictEqual(await find(finder, BOOK[TWO], BANI, null), null);
+    assert.strictEqual(await find(finder, BOOK[TWO], 'bani:9'), null);
     assert.strictEqual(await find(finder, BOOK[TWO], 'other'), null);
     assert.strictEqual(finder.infer.passes, 0);
   });
