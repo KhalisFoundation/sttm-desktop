@@ -1,9 +1,8 @@
 // Public entry point for the in-process voice-follow engine.
 //
 // Everything runs natively in the Electron renderer via onnxruntime-node — no
-// Python sidecar, no websocket. On first use the ~184 MB int8 CTC model is
-// downloaded from Hugging Face into userData (see model-manager); the tiny
-// vocab/tokenizer ship in-repo. After that it is fully offline.
+// Python sidecar, no websocket. The speech model pack ships inside the installer
+// (see speech-model and model-manager), so it is fully offline.
 //
 //   const engine = require('./engine');
 //   await engine.ready(onProgress);              // ensures model, warms session

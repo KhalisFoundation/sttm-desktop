@@ -28,7 +28,26 @@ const ort = () => {
   return ortModule;
 };
 
-const filePath = () => process.env.VF_SPEECH_MODEL || path.join(modelManager.modelDir(), FILE);
+// A build that carries the classifier beside the app needs no download.
+const bundledFile = () => {
+  const dirs = [
+    process.resourcesPath && path.join(process.resourcesPath, 'voice-follow'),
+    path.join(__dirname, '..', '..', '..', '..', '..', 'build-resources', 'voice-follow'),
+  ];
+  for (let i = 0; i < dirs.length; i += 1) {
+    if (dirs[i]) {
+      const file = path.join(dirs[i], FILE);
+      try {
+        if (fs.statSync(file).size === BYTES) return file;
+      } catch (_) {
+        // not there
+      }
+    }
+  }
+  return null;
+};
+const filePath = () =>
+  process.env.VF_SPEECH_MODEL || bundledFile() || path.join(modelManager.modelDir(), FILE);
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const isComplete = (file) => {
   try {
@@ -68,7 +87,7 @@ function ensure() {
         // A verified file that will not load: this computer's runtime cannot run it (keep a
         // dev override's file).
         unusable = true;
-        if (!process.env.VF_SPEECH_MODEL) fs.unlinkSync(file);
+        if (!process.env.VF_SPEECH_MODEL && file !== bundledFile()) fs.unlinkSync(file);
         throw e;
       }
       return session;

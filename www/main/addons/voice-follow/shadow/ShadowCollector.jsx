@@ -11,6 +11,16 @@ const bus = require('./bus');
 const uploader = require('./uploader');
 const hf = require('./hf');
 const { HF_TOKEN, VF_FEATURE_VERSION, VF_BUILD_COMMIT } = require('./config');
+
+// Which speech model heard this session ('karanbir' unless a developer set VF_SPEECH_MODEL).
+function speechModelName() {
+  try {
+    // eslint-disable-next-line global-require
+    return require('../engine/speech-model').active().name;
+  } catch (_) {
+    return 'unknown';
+  }
+}
 const service = require('./service');
 const listener = require('./listener');
 const pcm = require('./pcm');
@@ -63,9 +73,8 @@ if (SHADOW_BUILD && typeof window !== 'undefined' && !window.shadowDiagOn) {
       const ud = remote.app.getPath('userData');
       const db = path.join(ud, 'sttmdesktop-evergreen-v2.realm');
       const size = fs.existsSync(db) ? fs.statSync(db).size : 0;
-      const model = fs.existsSync(
-        path.join(process.resourcesPath || '', 'voice-follow', 'model.int8.onnx'),
-      );
+      // eslint-disable-next-line global-require
+      const model = require('../engine/model-manager').isReady();
       diag(
         `${tag}: ${process.platform} ${os.arch()} app ${remote.app.getVersion()} electron ${process.versions.electron} ` +
           `cpus ${os.cpus().length} (${(os.cpus()[0] || {}).model || '?'} ${(os.cpus()[0] || {}).speed || 0}MHz) ` +
@@ -385,6 +394,7 @@ const ShadowCollector = () => {
               feature: {
                 version: VF_FEATURE_VERSION,
                 commit: VF_BUILD_COMMIT.startsWith('__') ? 'dev' : VF_BUILD_COMMIT,
+                speechModel: speechModelName(),
               },
               platform: process.platform,
               microphone: micName,

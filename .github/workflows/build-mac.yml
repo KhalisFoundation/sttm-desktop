@@ -121,14 +121,29 @@ jobs:
           security import "${CERTIFICATE_P12}" -k "${KEY_CHAIN}" -P "${{ secrets.CSC_KEY_PASSWORD }}" -T /usr/bin/codesign > /dev/null 2>&1
           security set-key-partition-list -S apple-tool:,apple: -s -k "${{ secrets.CSC_KEY_PASSWORD }}" "${KEY_CHAIN}"
 
-      - name: Speech model (Voice-Follow, bundled into the installer)
+      - name: Speech model pack and classifier (Voice Autopilot, bundled into the installer)
         shell: bash
         run: |
-          mkdir -p build-resources/voice-follow
-          curl -L --retry 3 -o build-resources/voice-follow/model.int8.onnx \
-            "https://huggingface.co/karansea/indicconformer-stt-pa-ctc-shabad-preview/resolve/main/model.int8.onnx?download=true"
-          SIZE=$(wc -c < build-resources/voice-follow/model.int8.onnx | tr -d ' ')
-          echo "model bytes: $SIZE"; test "$SIZE" -gt 180000000
+          # Zipformer v1 (Gurbani-AI-sevadaar/sttm-asr-zipformer-v1, Apache-2.0), CTC head as ONNX, with
+          # its model.json and tokenizer, and the speech/singing classifier. Every file is checked by
+          # SHA-256, so a build can never ship another model than the one the harness was measured with.
+          PACK=build-resources/voice-follow/speech-pack
+          BASE=https://huggingface.co/khalisfoundation/sttm-zipformer-v1-ctc/resolve/6944c14213d7773c48f0b96a2ff61693a9f6d188
+          mkdir -p "$PACK"
+          fetch() { # url, file, sha256
+            if [ -n "$VF_HF_TOKEN" ]; then
+              curl -fL --retry 3 -H "Authorization: Bearer $VF_HF_TOKEN" -o "$2" "$1"
+            else
+              curl -fL --retry 3 -o "$2" "$1"
+            fi
+            if command -v sha256sum >/dev/null 2>&1; then SUM=$(sha256sum "$2" | cut -d' ' -f1); else SUM=$(shasum -a 256 "$2" | cut -d' ' -f1); fi
+            echo "$2 $SUM"; test "$SUM" = "$3"
+          }
+          fetch "$BASE/model.json" "$PACK/model.json" 329a061b7fff961880d9626341fb7a9720a8fd15e74e95388d8d4057f76d30d4
+          fetch "$BASE/chars.model" "$PACK/chars.model" c8ffdf215c19c1c2c1d11e8bc3a7b69604198da93bfb0c466acc36bed2be4950
+          fetch "$BASE/zipformer-v1-ctc.fp32.onnx" "$PACK/zipformer-v1-ctc.fp32.onnx" 5d323bb044b885fceaee8e9255d033c02f2dcfc96f2ad7c21980a62ddf222a3b
+          VF_HF_TOKEN= fetch "https://huggingface.co/audiomagic/yamnet-onnx/resolve/f25b741c2f0bdc6d7e6db24b5fddda23347dbafd/yamnet.onnx" \
+            build-resources/voice-follow/yamnet.onnx d3835ffbbd4a1bb3e777f0ca217b5007907f5171dd5d17c4236b95b2af8f908e
 
       - name: Build for ${{ matrix.arch }}
         run: |
