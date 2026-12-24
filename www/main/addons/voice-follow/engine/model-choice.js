@@ -8,12 +8,13 @@
 // refuses a stream pack whose tokenizer differs). A computer that keeps up runs the full model. The
 // streaming one runs when
 //   - the full model is too slow for it in all three timings when it loads (pace.js, FULL_MAX_MS), or
-//   - it fell behind the room for a good part of an earlier session (pace.js, noteBehind).
+//   - it fell behind the room in an earlier session and never recovered (pace.js, noteBehind).
 // Little memory alone is no reason (the full model takes about 600 MB, the streaming one 225): if it slows
 // the computer down, the two rules above see it. The full model finds a Shabad sooner, so a computer must not end up on the streaming one by mistake:
 // one a little too slow keeps the full model until a second start of the app agrees, only a far too slow
 // one changes at its first start (FAR_TOO_SLOW_MS). Until two starts agree every start times the full model
-// again, and anything remembered is forgotten after a week and timed anew. "Check this computer"
+// again. The streaming model is never for good: after a day the next start times the full model anew and
+// goes back to it if it keeps up; only a computer that then falls behind again waits a week. "Check this computer"
 // times the full model at once and can bring it back. The sevadaar can also choose:
 // "Performance mode" in the Autopilot settings (Automatic, Full, Light = stream); a choice made there wins
 // over all of the above. The model is never changed while listening.
@@ -25,7 +26,11 @@ const KEY = 'vfSpeechChoice';
 const PICK_KEY = 'vfSpeechPick';
 const PICKS = ['auto', 'full', 'stream'];
 const STARTS_AGREE = 2;
-const REMEMBER_MS = 7 * 24 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+// How long an answer holds before the full model is tried again. Falling behind shows only while listening,
+// so a computer that did it twice waits longer.
+const holdsMs = (s) => (s.why === 'behind' && s.starts > 1 ? 7 : 1) * DAY_MS;
+const SAME_TROUBLE_MS = 30 * DAY_MS; // older than this, it counts as the first time again
 
 // One id for this computer and these two models: a remembered answer counts for nothing else.
 const about = () => {
@@ -51,7 +56,9 @@ function saved() {
 function remember(why, extra = {}) {
   try {
     const before = saved();
-    const starts = before && before.why === why ? (before.starts || 1) + 1 : 1;
+    const again =
+      before && before.why === why && Date.now() - Date.parse(before.at) < SAME_TROUBLE_MS;
+    const starts = again ? (before.starts || 1) + 1 : 1;
     const at = new Date().toISOString();
     localStorage.setItem(KEY, JSON.stringify({ why, about: about(), at, starts, ...extra }));
   } catch (_) {
@@ -102,7 +109,7 @@ function known({ pick = pinned() } = {}) {
   if (!speechModel.stream() || pick === 'full') return null;
   if (pick === 'stream') return 'pinned';
   const s = saved();
-  if (!s || !(Date.now() - Date.parse(s.at) < REMEMBER_MS)) return null;
+  if (!s || !(Date.now() - Date.parse(s.at) < holdsMs(s))) return null;
   return s.why === 'slow' && s.starts < STARTS_AGREE ? null : s.why;
 }
 

@@ -394,24 +394,27 @@ async function selfTest(infer, { passes = 5, warm = 2, again = false } = {}) {
   }
 }
 
-// A computer can pass the timing at the start and still fall behind the room (other programs, heat, a
-// laptop on battery). More than a second behind for a third of at least ten minutes of listening: the next
-// start of the app uses the streaming speech model. Shorter waits are normal on a slightly slow computer,
-// and the full model still finds Shabads as soon there. Never changed while listening.
-const FAR_BEHIND_S = 1;
-const BEHIND_SHARE = 1 / 3;
-const BEHIND_MIN_MS = 600000;
-const heard = { atMs: null, totalMs: 0, behindMs: 0, noted: false };
+// A computer can pass the timing at the start and still fall behind the room for good (other programs, heat,
+// a laptop on battery). Late = audio is waiting and the full model's own passes now take longer than
+// LATE_PASS_MS (well above the start-up limits: in the app, a computer timed at 240 ms at the start read up to
+// about 300 while listening). Late for ten minutes on end without recovering: the next start of the app uses the
+// streaming speech model. Keeping up for half a minute is a recovery and the count starts again. (The wait
+// alone says little: the audio loop hands everything over at 1 s, and a slightly slow computer, on which
+// the full model still finds Shabads as soon, often waits half a second.) Never changed while listening.
+const LATE_PASS_MS = 350;
+const LATE_MS = 600000;
+const RECOVERED_MS = 30000;
+const heard = { atMs: null, lateMs: 0, okMs: 0, noted: false };
 function noteBehind(backlogSec, nowMs) {
   const dt = heard.atMs == null ? 0 : Math.min(2000, Math.max(0, nowMs - heard.atMs));
   heard.atMs = nowMs;
-  heard.totalMs += dt;
-  if (backlogSec > FAR_BEHIND_S) heard.behindMs += dt;
-  if (heard.noted || heard.totalMs < BEHIND_MIN_MS) return;
-  if (heard.behindMs < BEHIND_SHARE * heard.totalMs) return;
+  if (backlogSec > BEHIND_S && livePassMs() > LATE_PASS_MS) heard.okMs = 0;
+  else heard.okMs += dt;
+  heard.lateMs = heard.okMs >= RECOVERED_MS ? 0 : heard.lateMs + dt;
+  if (heard.noted || heard.lateMs < LATE_MS) return;
   heard.noted = true;
-  if (!choice.current().stream && !choice.known()) {
-    choice.remember('behind', { share: Math.round((100 * heard.behindMs) / heard.totalMs) / 100 });
+  if (!choice.current().stream && !choice.pinned() && !choice.known()) {
+    choice.remember('behind', { passMs: Math.round(livePassMs()) });
   }
 }
 

@@ -71,11 +71,12 @@ async function loadModel(onProgress) {
   if (why || !speechModel.stream() || choice.pinned() === 'full') return full;
   try {
     const passMs = await tooSlow(full);
+    const before = choice.saved();
     if (passMs == null) {
-      choice.forget();
+      // Having fallen behind stays on record: this timing cannot see it, and a second time counts more.
+      if (before && before.why === 'slow') choice.forget();
       return full;
     }
-    const before = choice.saved();
     if (passMs <= pace.FAR_TOO_SLOW_MS && !(before && before.why === 'slow')) {
       choice.remember('slow', { passMs });
       return full; // a little too slow, seen once: a second start must agree

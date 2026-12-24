@@ -110,12 +110,12 @@ describe('which speech model runs', () => {
     assert.equal(good.choice.saved(), null);
   });
 
-  it('after a week the full model is timed again', async () => {
+  it('after a day the full model is timed again', async () => {
     const { choice } = start({ passMs: () => 10 });
     choice.remember('slow', { starts: 2 });
     assert.equal(choice.known(), 'slow');
-    const at = new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString();
-    choice.remember('behind', { at });
+    const at = new Date(Date.now() - 25 * 3600 * 1000).toISOString();
+    choice.remember('slow', { at, starts: 2 });
     assert.equal(choice.known(), null);
     const { engine } = start({ passMs: () => 10 });
     assert.equal((await engine.ready()).model.name, 'full');
@@ -239,32 +239,65 @@ describe('the choice in the Autopilot settings', () => {
 });
 
 describe('falling behind while listening', () => {
-  const listen = (pace, minutes, behindShare, backlogSec = 1.5) => {
-    for (let s = 0; s < minutes * 60; s += 1) {
-      pace.observe(s % 10 < behindShare * 10 ? backlogSec : 0, 1e9 + s * 1000);
+  // secs seconds of listening; late(s) = is the computer late in second s. Late: 0.7 s of audio waits (the
+  // audio loop never lets much more than 1 s wait) and a 4 s window takes passMs.
+  let clock = 1e9;
+  const listen = (pace, secs, late, passMs = 400) => {
+    for (let s = 0; s < secs; s += 1) {
+      clock += 1000;
+      const now = late(s);
+      for (let k = 0; k < 8; k += 1) pace.notePass(now ? passMs : 100, 64000);
+      pace.observe(now ? 0.7 : 0, clock);
     }
   };
-  it('far behind for 40% of the time: the next start streams; the running model stays', async () => {
-    const { engine, choice } = start({ passMs: () => 10 });
-    await engine.ready();
-    listen(engine.pace, 12, 0.4);
-    assert.equal(choice.saved().why, 'behind');
-    assert.equal((await engine.ready()).model.name, 'full');
-    const next = start({ passMs: () => 10 });
-    assert.equal((await next.engine.ready()).model.name, 'light');
-  });
-  it('brief catch-ups, short waits, or only a few minutes: nothing changes', async () => {
+  const always = () => true;
+  const app = async () => {
     const a = start({ passMs: () => 10 });
     await a.engine.ready();
-    listen(a.engine.pace, 30, 0.1);
-    assert.equal(a.choice.saved(), null);
-    const b = start({ passMs: () => 10 });
-    await b.engine.ready();
-    listen(b.engine.pace, 8, 1);
-    assert.equal(b.choice.saved(), null);
-    const c = start({ passMs: () => 10 });
-    await c.engine.ready();
-    listen(c.engine.pace, 30, 1, 0.9); // a slightly slow computer: always a little behind
-    assert.equal(c.choice.saved(), null);
+    return a;
+  };
+  const age = (days) => {
+    const s = JSON.parse(store.get('vfSpeechChoice'));
+    s.at = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+    store.set('vfSpeechChoice', JSON.stringify(s));
+  };
+  it('late for over ten minutes on end: the next start streams; the running model stays', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 620, always);
+    assert.equal(choice.saved().why, 'behind');
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.equal((await (await app()).engine.ready()).model.name, 'light');
+  });
+  it('a short breath is no recovery', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 700, (s) => s % 60 >= 5);
+    assert.equal(choice.saved().why, 'behind');
+  });
+  it('late again and again but recovering every time: nothing changes', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 3 * 3600, (s) => s % 600 < 540); // nine minutes late, one minute fine
+    assert.equal(choice.saved(), null);
+  });
+  it('a slightly slow computer that always waits a little: nothing changes', async () => {
+    const { engine, choice } = await app();
+    listen(engine.pace, 3600, always, 310);
+    assert.equal(choice.saved(), null);
+  });
+  it('Full chosen by hand: nothing is kept', async () => {
+    const { engine, choice } = await app();
+    choice.setPick('full');
+    listen(engine.pace, 1200, always);
+    assert.equal(choice.saved(), null);
+  });
+  it('back to the full model after a day; behind a second time, after a week', async () => {
+    listen((await app()).engine.pace, 620, always);
+    age(1.1);
+    const back = await app();
+    assert.equal((await back.engine.ready()).model.name, 'full');
+    listen(back.engine.pace, 620, always);
+    age(1.1);
+    assert.equal((await (await app()).engine.ready()).model.name, 'light');
+    age(7.1);
+    assert.equal((await (await app()).engine.ready()).model.name, 'full');
   });
 });
