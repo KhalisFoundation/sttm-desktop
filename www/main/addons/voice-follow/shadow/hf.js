@@ -7,7 +7,7 @@
 //   verse_timestamps.csv               verseId,timestamp_seconds
 //   README.md                          the same front matter
 // so `load_dataset(repo)` gives the same columns as every other recording. Everything of
-// ours goes under sttm/ (the WAV and CSV as that script takes them, our timelines, the
+// ours goes under sttm/ (the CSV as that script takes it, our timelines, the
 // score), where datasets does not look.
 //
 // Uploads use the Hub's own HTTP API (preupload, git-lfs batch, one commit): no extra
@@ -17,12 +17,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { HF_NAMESPACE } = require('./config');
-const { sessionToWav, RATE } = require('./wav');
+const { sessionToFlac, flacSeconds, RATE } = require('./flac');
 const { parquetWrite, ByteWriter } = require('./vendor/hyparquet-writer');
 
 const HUB = 'https://huggingface.co';
 const TICK_MS = 2 * 60 * 1000;
-const { fetch } = global; // renderer only (Web Audio is needed for the WAV anyway)
+const { fetch } = global; // renderer only (Web Audio is needed for the audio anyway)
 
 let root = null;
 let timer = null;
@@ -108,8 +108,8 @@ Audio captured from STTM Desktop (Voice-Follow experimental build).
 // The parquet shard datasets' push_to_hub writes for Dataset.from_dict({source_url, audio,
 // duration}).cast_column('audio', Audio(16000)): one row, the audio bytes embedded, and the
 // "huggingface" key-value metadata that makes load_dataset decode the column as Audio.
-function parquetShard(wavFile, timestamp, duration) {
-  const wav = fs.readFileSync(wavFile);
+function parquetShard(flacFile, timestamp, duration) {
+  const flac = fs.readFileSync(flacFile);
   const features = {
     info: {
       features: {
@@ -124,7 +124,7 @@ function parquetShard(wavFile, timestamp, duration) {
     writer,
     columnData: [
       { name: 'source_url', data: [`local://sttm-desktop/recordings/${timestamp}`] },
-      { name: 'audio', data: [{ bytes: new Uint8Array(wav), path: `${timestamp}.wav` }] },
+      { name: 'audio', data: [{ bytes: new Uint8Array(flac), path: `${timestamp}.flac` }] },
       { name: 'duration', data: [duration] },
     ],
     schema: [
@@ -256,7 +256,7 @@ async function uploadLfs(token, repo, file, oid, size) {
   }
 }
 
-// One commit with every file: small ones inline, the WAV as an LFS pointer.
+// One commit with every file: small ones inline, the audio as an LFS pointer.
 async function commit(token, repo, files, summary) {
   const pre = await (
     await api(token, `${HUB}/api/datasets/${repo}/preupload/main`, {
@@ -307,10 +307,14 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
   // Build files live in <dir>/hf/ (never uploaded to Azure; removed once pushed).
   const out = path.join(dir, 'hf');
   fs.mkdirSync(out, { recursive: true });
-  const wavFile = path.join(out, `${timestamp}.wav`);
-  const duration = fs.existsSync(wavFile)
-    ? (fs.statSync(wavFile).size - 44) / 2 / RATE
-    : await sessionToWav(dir, wavFile);
+  const flacFile = path.join(out, `${timestamp}.flac`);
+  const shard = path.join(out, 'train-00000-of-00001.parquet');
+  let duration;
+  if (fs.existsSync(flacFile)) duration = flacSeconds(flacFile);
+  else {
+    fs.rmSync(shard, { force: true }); // built from other audio (an older build's WAV)
+    duration = await sessionToFlac(dir, flacFile);
+  }
   if (!(duration > 1)) throw new Error('no audio to push');
   const datasetType = datasetTypeOf(dir);
   fs.writeFileSync(path.join(out, `${timestamp}.csv`), verseCsv(dir));
@@ -327,8 +331,7 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
     delete shared.machine.user;
   }
   fs.writeFileSync(path.join(out, 'session.json'), JSON.stringify(shared, null, 1));
-  const shard = path.join(out, 'train-00000-of-00001.parquet');
-  if (!fs.existsSync(shard)) fs.writeFileSync(shard, parquetShard(wavFile, timestamp, duration));
+  if (!fs.existsSync(shard)) fs.writeFileSync(shard, parquetShard(flacFile, timestamp, duration));
   const repo = `${namespace}/sttm_desktop_${timestamp.replace(/-/g, '_')}`;
   const entry = (file, p) => {
     const full = fs.existsSync(path.join(out, file)) ? path.join(out, file) : path.join(dir, file);
