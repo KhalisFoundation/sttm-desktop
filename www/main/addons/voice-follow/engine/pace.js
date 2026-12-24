@@ -139,6 +139,7 @@ function describe() {
     passMs: livePassMs() == null ? null : Math.round(livePassMs()),
     selfTestMs: state.passMs == null ? null : Math.round(state.passMs),
     model: choice.current().name,
+    modelPick: choice.pinned() || 'auto', // chosen in the settings, or automatic
     steps: state.steps,
     pinned: state.pinned != null,
     cpu: (os.cpus()[0] || {}).model || '',

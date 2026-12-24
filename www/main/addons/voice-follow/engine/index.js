@@ -39,8 +39,12 @@ async function tooSlow(infer) {
   return pace.keepsUp(passMs) ? null : Math.round(passMs);
 }
 
+// The choice (model-choice.js, pinned) that the loaded model answers to.
+let applied = null;
+
 // Load the model this computer can run (model-choice.js).
 async function loadModel(onProgress) {
+  applied = choice.pinned();
   let why = choice.known();
   if (why) {
     try {
@@ -52,7 +56,7 @@ async function loadModel(onProgress) {
     }
   }
   const full = await Infer.create(await modelManager.ensureModel(onProgress));
-  if (why || !speechModel.stream() || process.env.VF_SPEECH_PICK === 'full') return full;
+  if (why || !speechModel.stream() || choice.pinned() === 'full') return full;
   try {
     const passMs = await tooSlow(full);
     if (passMs == null) return full;
@@ -81,7 +85,7 @@ async function useModel(infer, again) {
 // Only while not listening (the panel shows the check only then); a Start meanwhile waits for the answer.
 async function recheckModel() {
   const now = await ready(); // eslint-disable-line no-use-before-define
-  const pinned = process.env.VF_SPEECH_PICK || choice.known() === 'memory';
+  const pinned = choice.pinned() || choice.known() === 'memory';
   if (!speechModel.stream() || pinned) return now;
   const wasStream = !!now.model.stream;
   const work = (async () => {
@@ -105,6 +109,34 @@ async function recheckModel() {
   })();
   inferPromise = work;
   return work;
+}
+
+// The sevadaar chose another model in the settings: change to it. Only while not listening (idle() is
+// asked again right before); otherwise the panel calls again once listening has stopped. Before the
+// first load there is nothing to change: loadModel reads the choice. Returns whether the model changed.
+async function applyPick({ idle = () => true } = {}) {
+  if (!inferPromise || choice.pinned() === applied) return false;
+  const before = await ready(); // eslint-disable-line no-use-before-define
+  if (!idle() || choice.pinned() === applied) return false;
+  applied = choice.pinned();
+  const stream = !!choice.known();
+  // Back to automatic, and nothing known about this computer: time the full model.
+  if (!applied && !stream) return (await recheckModel()) !== before;
+  if (stream === !!before.model.stream) return false;
+  const work = (async () => {
+    try {
+      const other = stream
+        ? await loadStream()
+        : await Infer.create(await modelManager.ensureModel());
+      return await useModel(other, true);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error(`[voice-follow] the chosen speech model did not load: ${e.message}`);
+      return before; // the model in use stays
+    }
+  })();
+  inferPromise = work;
+  return (await work) !== before;
 }
 
 // Ensure the model is present and the ONNX session is loaded. onProgress(0..1)
@@ -172,6 +204,7 @@ module.exports = {
   isReady,
   isLoaded,
   recheckModel,
+  applyPick,
   perfStats,
   newAudio,
   createRecognizer,

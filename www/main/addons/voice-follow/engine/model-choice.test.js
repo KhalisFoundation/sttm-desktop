@@ -140,6 +140,64 @@ describe('which speech model runs', () => {
   });
 });
 
+describe('the choice in the Autopilot settings', () => {
+  it('Streaming on a fast computer, Regular on a slow one: the choice wins, also at the next start', async () => {
+    const fast = start({ passMs: () => 10 });
+    fast.choice.setPick('stream');
+    await fast.engine.ready();
+    assert.deepEqual(fast.log, ['load light']);
+    fast.choice.setPick('full');
+    const slow = start({ passMs: () => 150, ramGb: 5 });
+    await slow.engine.ready();
+    assert.deepEqual(slow.log, ['load full']);
+    assert.equal((await slow.engine.recheckModel()).model.name, 'full');
+    assert.equal(slow.engine.pace.describe().modelPick, 'full');
+  });
+
+  it('changed while idle: the other model is loaded once, and back to automatic', async () => {
+    const { engine, choice, log } = start({ passMs: () => 10 });
+    choice.setPick('stream');
+    assert.equal(await engine.applyPick(), false); // nothing loaded yet
+    assert.deepEqual(log, []);
+    choice.setPick('auto');
+    await engine.ready();
+    choice.setPick('stream');
+    const both = await Promise.all([engine.applyPick(), engine.applyPick()]);
+    assert.deepEqual(both, [true, false]);
+    assert.equal((await engine.ready()).model.name, 'light');
+    assert.equal(choice.loaded().name, 'light');
+    choice.setPick('auto');
+    assert.equal(await engine.applyPick(), true);
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.deepEqual(log, ['load full', 'load light', 'load full']);
+    assert.equal(await engine.applyPick(), false); // every later stop: nothing to do
+  });
+
+  it('while listening nothing changes; once it stops, it does', async () => {
+    const { engine, choice } = start({ passMs: () => 10 });
+    await engine.ready();
+    choice.setPick('stream');
+    assert.equal(await engine.applyPick({ idle: () => false }), false);
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.equal(await engine.applyPick(), true);
+    assert.equal((await engine.ready()).model.name, 'light');
+  });
+
+  it('automatic again on a slow computer streams; a model that does not load changes nothing', async () => {
+    const { engine, choice } = start({ passMs: () => 150 });
+    choice.setPick('full');
+    await engine.ready();
+    choice.setPick('auto');
+    assert.equal(await engine.applyPick(), true);
+    assert.equal((await engine.ready()).model.name, 'light');
+    const bad = start({ passMs: () => 10, lightFails: true });
+    await bad.engine.ready();
+    bad.choice.setPick('stream');
+    assert.equal(await bad.engine.applyPick(), false);
+    assert.equal((await bad.engine.ready()).model.name, 'full');
+  });
+});
+
 describe('falling behind while listening', () => {
   const listen = (pace, minutes, behindShare) => {
     for (let s = 0; s < minutes * 60; s += 1) {

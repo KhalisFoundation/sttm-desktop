@@ -5,6 +5,8 @@ import { i18n } from '../../../common/i18n';
 import { classNames } from '../../../common/utils';
 
 const { ipcRenderer } = require('electron');
+const speechChoice = require('../engine/model-choice');
+const speechModel = require('../engine/speech-model');
 
 // Voice Autopilot's own options, behind a gear on the Autopilot tab, so they no longer sit in the
 // main Settings list. Each control writes the same user setting as before, so every reaction to it
@@ -50,6 +52,51 @@ Row.propTypes = Chip.propTypes;
 // How much sooner than Normal the next pangti goes up at each slider stop: the mean over the 55
 // Paath recordings of the follower bench (stops: EARLY_STOPS in engine/follower2).
 const PAATH_EARLY_SECONDS = ['0', '0.2', '0.5', '0.6', '0.8', '1.0', '1.3', '1.4', '1.6'];
+
+// Which speech model hears: this computer's own choice, or the sevadaar's. Both follow the same rules.
+const SPEECH_PICKS = ['auto', 'full', 'stream'];
+const SpeechModelPick = () => {
+  const [, redraw] = useState(0);
+  useEffect(() => speechChoice.onChange(() => redraw((n) => n + 1)), []);
+  const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
+  const pick = speechChoice.picked();
+  const loaded = speechChoice.loaded();
+  const now = loaded && (loaded.stream ? 'stream' : 'full');
+  const waiting = now && pick !== 'auto' && pick !== now;
+  return (
+    <div className="vf-pick" title={t('SPEECH_TIP')}>
+      <div className="vf-pick-head">
+        <span id="vf-opt-speech-label">{t('SPEECH')}</span>
+        {now && (
+          <span className="vf-pick-value" id="vf-opt-speech-now">
+            {t('SPEECH_NOW', { name: t(`SPEECH_${now.toUpperCase()}`) })}
+          </span>
+        )}
+      </div>
+      <div className="vf-speech-picks" role="radiogroup" aria-labelledby="vf-opt-speech-label">
+        {SPEECH_PICKS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            id={`vf-opt-speech-${p}`}
+            role="radio"
+            aria-checked={pick === p}
+            title={t(`SPEECH_${p.toUpperCase()}_TIP`)}
+            className={classNames('vf-chip', pick === p && 'vf-chip-on')}
+            onClick={() => speechChoice.setPick(p)}
+          >
+            {t(`SPEECH_${p.toUpperCase()}`)}
+          </button>
+        ))}
+      </div>
+      {waiting && (
+        <div className="vf-pick-note" role="status">
+          {t('SPEECH_WAITING')}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const AutopilotSettingsMenu = () => {
   const [open, setOpen] = useState(false);
@@ -125,8 +172,15 @@ const AutopilotSettingsMenu = () => {
   const paathEarly = PAATH_EARLY_SECONDS[Number(autopilotPaathEarly)]
     ? Number(autopilotPaathEarly)
     : 0;
+  const [speechPick, setSpeechPick] = useState(speechChoice.picked);
+  useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
+  const twoModels = !!speechModel.stream(); // nothing to choose in a build with one speech model
   const changed =
-    !!autopilotTransliteration || !!autopilotEnglish || !!networkControlApi || paathEarly > 0;
+    !!autopilotTransliteration ||
+    !!autopilotEnglish ||
+    !!networkControlApi ||
+    paathEarly > 0 ||
+    (twoModels && speechPick !== 'auto');
   const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
   const paathEarlyText = paathEarly
     ? t('PAATH_EARLY_SOONER', { seconds: PAATH_EARLY_SECONDS[paathEarly] })
@@ -237,6 +291,12 @@ const AutopilotSettingsMenu = () => {
               {t('PAATH_EARLY_NOTE')}
             </div>
           </div>
+          {twoModels && (
+            <>
+              <div className="vf-menu-rule" />
+              <SpeechModelPick />
+            </>
+          )}
           <div className="vf-menu-rule" />
           {/* Advanced: folded away unless opened, or already on. */}
           <button
