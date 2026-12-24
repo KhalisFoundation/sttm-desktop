@@ -400,7 +400,9 @@ function ShabadDeck() {
             padding: `${containerPadding.top}px ${containerPadding.right}px ${containerPadding.bottom}px ${containerPadding.left}px`,
           }}
         >
-          {activeVerse.length ? (
+          {/* A slide (Waheguru, an announcement) is drawn once, not once per row of a list that is
+              still loaded for a moment. */}
+          {activeVerse.length && !isMiscSlide ? (
             activeVerse.map((activeVerseObj, index) => (
               <Slide
                 key={index}
