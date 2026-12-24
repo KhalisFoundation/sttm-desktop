@@ -7,11 +7,13 @@
 // The Shabad and pangti rules are the same for both, and so are the letters they can write (speech-model.js
 // refuses a stream pack whose tokenizer differs). A computer that keeps up runs the full model. The
 // streaming one runs when
-//   - the computer has less memory than the minimum (hwcheck.js),
-//   - the timing of the full model when it loads says it cannot keep up (pace.js: more than 80% busy), or
+//   - the computer has very little memory (MIN_RAM_GB),
+//   - the full model is too slow for it in all three timings when it loads (pace.js, FULL_MAX_MS), or
 //   - it fell behind the room for a good part of an earlier session (pace.js, noteBehind).
-// The last two are remembered, so the next start goes straight to the streaming model; "Check this
-// computer" times the full model again and can bring it back. The sevadaar can also choose:
+// The full model finds a Shabad sooner, so a computer must not end up on the streaming one by mistake:
+// "too slow" is remembered only once two starts of the app agree (until then every start times the full
+// model again), and anything remembered is forgotten after a week and timed anew. "Check this computer"
+// times the full model at once and can bring it back. The sevadaar can also choose:
 // "Performance mode" in the Autopilot settings (Automatic, Full, Light = stream); a choice made there wins
 // over all of the above. The model is never changed while listening.
 // Developers: VF_SPEECH_PICK=full|stream pins it; with VF_SPEECH_MODEL that pack runs, always.
@@ -21,7 +23,9 @@ const speechModel = require('./speech-model');
 const KEY = 'vfSpeechChoice';
 const PICK_KEY = 'vfSpeechPick';
 const PICKS = ['auto', 'full', 'stream'];
-const MIN_RAM_GB = 7; // an 8 GB computer reports 7.3 or more
+const MIN_RAM_GB = 5; // a 4 GB computer; one with 8 GB can report under 6 when its graphics chip takes some
+const STARTS_AGREE = 2;
+const REMEMBER_MS = 7 * 24 * 3600 * 1000;
 
 // One id for this computer and these two models: a remembered answer counts for nothing else.
 const about = () => {
@@ -46,8 +50,10 @@ function saved() {
 
 function remember(why, extra = {}) {
   try {
+    const before = saved();
+    const starts = before && before.why === why ? (before.starts || 1) + 1 : 1;
     const at = new Date().toISOString();
-    localStorage.setItem(KEY, JSON.stringify({ why, about: about(), at, ...extra }));
+    localStorage.setItem(KEY, JSON.stringify({ why, about: about(), at, starts, ...extra }));
   } catch (_) {
     /* the timing at the next start decides again */
   }
@@ -97,7 +103,8 @@ function known({ ramGb = os.totalmem() / 1024 ** 3, pick = pinned() } = {}) {
   if (pick === 'stream') return 'pinned';
   if (ramGb < MIN_RAM_GB) return 'memory';
   const s = saved();
-  return s ? s.why : null;
+  if (!s || !(Date.now() - Date.parse(s.at) < REMEMBER_MS)) return null;
+  return s.why === 'slow' && s.starts < STARTS_AGREE ? null : s.why;
 }
 
 let inUse = null; // the loaded model, once there is one
@@ -123,4 +130,5 @@ module.exports = {
   pinned,
   onChange,
   MIN_RAM_GB,
+  STARTS_AGREE,
 };

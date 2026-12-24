@@ -76,14 +76,41 @@ describe('which speech model runs', () => {
   });
 
   it('a slow computer changes to streaming, frees the full model, and starts there next time', async () => {
-    const first = start({ passMs: () => 150 });
+    const first = start({ passMs: () => 260 });
     assert.equal((await first.engine.ready()).model.name, 'light');
     assert.deepEqual(first.log, ['load full', 'load light', 'release full']);
     assert.equal(first.engine.pace.describe().model, 'light');
-    const next = start({ passMs: () => 150 });
+    const second = start({ passMs: () => 260 });
+    await second.engine.ready();
+    assert.deepEqual(second.log, ['load full', 'load light', 'release full']); // one start is not enough
+    const next = start({ passMs: () => 260 });
     assert.equal(next.choice.current().name, 'light'); // named right before anything is loaded
     await next.engine.ready();
     assert.deepEqual(next.log, ['load light']);
+  });
+
+  it('one slow start of a good computer: the next start is back on the full model, with nothing kept', async () => {
+    const bad = start({ passMs: () => 260 });
+    assert.equal((await bad.engine.ready()).model.name, 'light');
+    const good = start({ passMs: () => 10 });
+    assert.equal((await good.engine.ready()).model.name, 'full');
+    assert.equal(good.choice.saved(), null);
+  });
+
+  it('after a week the full model is timed again', async () => {
+    const { choice } = start({ passMs: () => 10 });
+    choice.remember('slow', { starts: 2 });
+    assert.equal(choice.known({ ramGb: 16 }), 'slow');
+    const at = new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString();
+    choice.remember('behind', { at });
+    assert.equal(choice.known({ ramGb: 16 }), null);
+    const { engine } = start({ passMs: () => 10 });
+    assert.equal((await engine.ready()).model.name, 'full');
+  });
+
+  it('a computer that is only a little slow keeps the full model', async () => {
+    const { engine } = start({ passMs: () => 180 });
+    assert.equal((await engine.ready()).model.name, 'full');
   });
 
   it('one busy moment does not decide', async () => {
@@ -91,14 +118,14 @@ describe('which speech model runs', () => {
     const { engine } = start({
       passMs: () => {
         n += 1;
-        return n <= 7 ? 150 : 10;
+        return n <= 12 ? 260 : 10; // two bad timings, then a good one
       },
     });
     assert.equal((await engine.ready()).model.name, 'full');
   });
 
   it('too little memory: streaming at once, the full model is never loaded', async () => {
-    const { engine, log } = start({ passMs: () => 10, ramGb: 5.9 });
+    const { engine, log } = start({ passMs: () => 10, ramGb: 3.9 });
     await engine.ready();
     assert.deepEqual(log, ['load light']);
     assert.equal((await engine.recheckModel()).model.name, 'light');
@@ -106,17 +133,17 @@ describe('which speech model runs', () => {
   });
 
   it('no streaming pack, or one that does not load: the full model, as before', async () => {
-    const none = start({ passMs: () => 150, light: null });
+    const none = start({ passMs: () => 260, light: null });
     assert.equal((await none.engine.ready()).model.name, 'full');
-    const bad = start({ passMs: () => 150, lightFails: true });
+    const bad = start({ passMs: () => 260, lightFails: true });
     assert.equal((await bad.engine.ready()).model.name, 'full');
     assert.equal(bad.choice.saved(), null);
-    const badLow = start({ passMs: () => 10, lightFails: true, ramGb: 5 });
+    const badLow = start({ passMs: () => 10, lightFails: true, ramGb: 3.9 });
     assert.equal((await badLow.engine.ready()).model.name, 'full');
   });
 
   it('the check on this computer goes back to the full model once it keeps up, and the other way', async () => {
-    let ms = 150;
+    let ms = 260;
     const { engine, choice, log } = start({ passMs: () => ms });
     await engine.ready();
     assert.equal((await engine.recheckModel()).model.name, 'light');
@@ -125,14 +152,14 @@ describe('which speech model runs', () => {
     assert.equal((await engine.recheckModel()).model.name, 'full');
     assert.equal(choice.saved(), null);
     assert.equal((await engine.ready()).model.name, 'full');
-    ms = 150;
+    ms = 260;
     assert.equal((await engine.recheckModel()).model.name, 'light');
     assert.equal(choice.saved().why, 'slow');
   });
 
   it('a remembered answer is only for this computer and these models', async () => {
     const { choice } = start({ passMs: () => 10 });
-    choice.remember('slow');
+    choice.remember('slow', { starts: 2 });
     assert.equal(choice.known({ ramGb: 16 }), 'slow');
     assert.equal(choice.known({ ramGb: 16, pick: 'full' }), null);
     const other = start({ passMs: () => 10, light: { ...LIGHT, name: 'light-2' } });
@@ -147,7 +174,7 @@ describe('the choice in the Autopilot settings', () => {
     await fast.engine.ready();
     assert.deepEqual(fast.log, ['load light']);
     fast.choice.setPick('full');
-    const slow = start({ passMs: () => 150, ramGb: 5 });
+    const slow = start({ passMs: () => 260, ramGb: 3.9 });
     await slow.engine.ready();
     assert.deepEqual(slow.log, ['load full']);
     assert.equal((await slow.engine.recheckModel()).model.name, 'full');
@@ -184,7 +211,7 @@ describe('the choice in the Autopilot settings', () => {
   });
 
   it('automatic again on a slow computer streams; a model that does not load changes nothing', async () => {
-    const { engine, choice } = start({ passMs: () => 150 });
+    const { engine, choice } = start({ passMs: () => 260 });
     choice.setPick('full');
     await engine.ready();
     choice.setPick('auto');
@@ -199,28 +226,32 @@ describe('the choice in the Autopilot settings', () => {
 });
 
 describe('falling behind while listening', () => {
-  const listen = (pace, minutes, behindShare) => {
+  const listen = (pace, minutes, behindShare, backlogSec = 1.5) => {
     for (let s = 0; s < minutes * 60; s += 1) {
-      pace.observe(s % 10 < behindShare * 10 ? 0.9 : 0, 1e9 + s * 1000);
+      pace.observe(s % 10 < behindShare * 10 ? backlogSec : 0, 1e9 + s * 1000);
     }
   };
-  it('behind a third of the time: the next start streams; the running model stays', async () => {
+  it('far behind for 40% of the time: the next start streams; the running model stays', async () => {
     const { engine, choice } = start({ passMs: () => 10 });
     await engine.ready();
-    listen(engine.pace, 6, 0.3);
+    listen(engine.pace, 12, 0.4);
     assert.equal(choice.saved().why, 'behind');
     assert.equal((await engine.ready()).model.name, 'full');
     const next = start({ passMs: () => 10 });
     assert.equal((await next.engine.ready()).model.name, 'light');
   });
-  it('brief catch-ups, or only a few minutes: nothing changes', async () => {
+  it('brief catch-ups, short waits, or only a few minutes: nothing changes', async () => {
     const a = start({ passMs: () => 10 });
     await a.engine.ready();
     listen(a.engine.pace, 30, 0.1);
     assert.equal(a.choice.saved(), null);
     const b = start({ passMs: () => 10 });
     await b.engine.ready();
-    listen(b.engine.pace, 4, 1);
+    listen(b.engine.pace, 8, 1);
     assert.equal(b.choice.saved(), null);
+    const c = start({ passMs: () => 10 });
+    await c.engine.ready();
+    listen(c.engine.pace, 30, 1, 0.9); // a slightly slow computer: always a little behind
+    assert.equal(c.choice.saved(), null);
   });
 });

@@ -31,12 +31,24 @@ const loadStream = () => {
   return Infer.create(m.onnx, m.vocab, m);
 };
 
-// The full model cannot keep up on this computer: two timings must agree, so that one busy moment
-// (the app still opening, a virus scan) does not decide.
+// The full model is too slow for this computer. Other programs only ever make a computer look slower, so
+// the best of three timings, a little apart, is what counts (the app still opening, a virus scan).
+const TIMINGS = 3;
+const TIMING_GAP_MS = 1500;
 async function tooSlow(infer) {
-  if (pace.keepsUp(await pace.timeModel(infer, 5, 2))) return null;
-  const passMs = await pace.timeModel(infer, 5, 0);
-  return pace.keepsUp(passMs) ? null : Math.round(passMs);
+  let best = Infinity;
+  for (let k = 0; k < TIMINGS; k += 1) {
+    /* eslint-disable no-await-in-loop */
+    if (k) {
+      await new Promise((ok) => {
+        setTimeout(ok, TIMING_GAP_MS);
+      });
+    }
+    best = Math.min(best, await pace.timeModel(infer, 5, k ? 0 : 2));
+    /* eslint-enable no-await-in-loop */
+    if (pace.keepsUp(best)) return null;
+  }
+  return Math.round(best);
 }
 
 // The choice (model-choice.js, pinned) that the loaded model answers to.
@@ -59,7 +71,10 @@ async function loadModel(onProgress) {
   if (why || !speechModel.stream() || choice.pinned() === 'full') return full;
   try {
     const passMs = await tooSlow(full);
-    if (passMs == null) return full;
+    if (passMs == null) {
+      choice.forget();
+      return full;
+    }
     const light = await loadStream();
     choice.remember('slow', { passMs });
     await full.release();
@@ -97,7 +112,8 @@ async function recheckModel() {
         choice.forget();
         if (wasStream) other = full;
       } else {
-        choice.remember('slow', { passMs });
+        // Asked for by the sevadaar: this one answer is enough.
+        choice.remember('slow', { passMs, starts: choice.STARTS_AGREE });
         if (wasStream) await full.release();
         else other = await loadStream();
       }

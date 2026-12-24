@@ -356,7 +356,10 @@ async function timeModel(infer, passes, warm) {
 }
 
 // Can this computer run the model on the full schedule? (Kirtan always runs it.)
-const keepsUp = (passMs) => fits(TIERS[0], passMs);
+// Up to this long per 4 s window the full speech model is the better choice; above it, the streaming one
+// (model-choice.js). From simulated slower computers, GAB Train.
+const FULL_MAX_MS = 200;
+const keepsUp = (passMs) => passMs <= FULL_MAX_MS;
 
 async function measure(infer, passes, warm) {
   state.passMs = await timeModel(infer, passes, warm);
@@ -390,16 +393,18 @@ async function selfTest(infer, { passes = 5, warm = 2, again = false } = {}) {
 }
 
 // A computer can pass the timing at the start and still fall behind the room (other programs, heat, a
-// laptop on battery). Behind for a fifth of at least five minutes of listening: the next start of the app
-// uses the streaming speech model. Never changed while listening.
-const BEHIND_SHARE = 0.2;
-const BEHIND_MIN_MS = 300000;
+// laptop on battery). More than a second behind for a third of at least ten minutes of listening: the next
+// start of the app uses the streaming speech model. Shorter waits are normal on a slightly slow computer,
+// and the full model still finds Shabads as soon there. Never changed while listening.
+const FAR_BEHIND_S = 1;
+const BEHIND_SHARE = 1 / 3;
+const BEHIND_MIN_MS = 600000;
 const heard = { atMs: null, totalMs: 0, behindMs: 0, noted: false };
 function noteBehind(backlogSec, nowMs) {
   const dt = heard.atMs == null ? 0 : Math.min(2000, Math.max(0, nowMs - heard.atMs));
   heard.atMs = nowMs;
   heard.totalMs += dt;
-  if (backlogSec > BEHIND_S) heard.behindMs += dt;
+  if (backlogSec > FAR_BEHIND_S) heard.behindMs += dt;
   if (heard.noted || heard.totalMs < BEHIND_MIN_MS) return;
   if (heard.behindMs < BEHIND_SHARE * heard.totalMs) return;
   heard.noted = true;
