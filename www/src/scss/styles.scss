@@ -682,6 +682,43 @@ button {
       }
     }
 
+    // The local controller: its QR code above its PIN, in the same column as
+    // the buttons and the PIN of the rows above.
+    .sync-item-local {
+      padding: 12px 0;
+
+      .sync-item-right {
+        align-items: flex-end;
+        flex-direction: column;
+        gap: 12px;
+        justify-content: center;
+        // The buttons above end this far from the edge (their own margin).
+        padding-right: 16px;
+      }
+
+      .sync-local-qr {
+        border-radius: 4px;
+      }
+
+      .sync-local-url {
+        align-items: center;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding-top: 12px;
+
+        strong {
+          font-size: 14px;
+          user-select: text;
+          word-break: break-all;
+        }
+      }
+
+      .large-text {
+        padding: 0;
+      }
+    }
+
     .connection-switch-container {
       align-items: center;
       display: flex;

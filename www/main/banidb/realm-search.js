@@ -575,6 +575,7 @@ const loadShabad = (ShabadID) =>
  * Retrieve all lines from a Bani
  *
  * @param {number} BaniID The specific Bani to get
+ * @param {string} [BaniLength] The length to keep the lines of; every line when left out
  * @returns {object} Returns array of objects for each line
  * @example
  *
@@ -588,7 +589,9 @@ const loadBani = (BaniID, BaniLength) =>
     }
     Realm.open(realmConfig)
       .then((realm) => {
-        const condition = `Bani.ID == ${BaniID} AND ${BaniLength} == true`;
+        const condition = BaniLength
+          ? `Bani.ID == ${BaniID} AND ${BaniLength} == true`
+          : `Bani.ID == ${BaniID}`;
         const rows = realm.objects('Banis_Shabad').filtered(condition).sorted('Seq');
         if (rows.length > 0) {
           resolve(rows);
@@ -809,7 +812,7 @@ const getVerse = (shabadId, verseId) =>
  * Retrieve the filter options; writer, raag, and source
  *
  * @param {string} type Type of filter option to retrieve
- * @param {array} writerIds An array of ids to fetch
+ * @param {array} [writerIds] An array of ids to fetch; every one when left out
  * @returns {object} Returns array of objects for given type of filter option
  * @example
  *
@@ -843,10 +846,11 @@ const getFilterOption = (type, idArray) =>
 
     Realm.open(realmConfig)
       .then((realm) => {
-        const idsQuery = idArray
+        const all = realm.objects(collectionName);
+        const idsQuery = (idArray || [])
           .map((id) => (type === 'source' ? `${columnName} = '${id}'` : `${columnName} = ${id}`))
           .join(' OR ');
-        const rows = realm.objects(collectionName).filtered(`(${idsQuery})`);
+        const rows = idArray ? all.filtered(`(${idsQuery})`) : all;
         if (rows.length > 0) {
           resolve(rows);
         }
