@@ -1,7 +1,8 @@
-// Which speech model the engine runs. By default: Karanbir's karansea CTC model, its vocabulary and
-// tokenizer built into assets/ (blank id 256), downloaded by model-manager. A developer or a
-// benchmark can run another CTC model instead by pointing VF_SPEECH_MODEL at a model pack: a folder
-// with the model's own files and a model.json, for example
+// Which speech model the engine runs: the model pack shipped with the app (Zipformer v1, see
+// bundledPack below). There is no other model behind it: an install whose pack is missing or
+// damaged does not run Voice Autopilot and says so (see missing below). A developer or a benchmark
+// can run another CTC model by pointing VF_SPEECH_MODEL at a model pack: a folder with the model's
+// own files and a model.json, for example
 //
 //   { "name": "jaspal-v1", "onnx": "sggs-large-epoch90.int8.onnx", "tokenizer": "bpe.model", "blank": 0 }
 //
@@ -14,7 +15,7 @@
 // "tokenizer" is the model's SentencePiece .model file as shipped (read here, no Python needed). Ids are
 // the model's output classes: vocab[id] is the piece the model emits at that index, and the blank id is
 // never a token (a model whose blank shares an id with a piece, like Jaspal's id 0, never emits it).
-// The pack is read once per process; unset = exactly the built-in model.
+// The pack is read once per process.
 const fs = require('fs');
 const path = require('path');
 
@@ -122,25 +123,26 @@ function loadPack(dir) {
   };
 }
 
-function builtin() {
+// No usable model pack: Voice Autopilot cannot run. Nothing is thrown here, because this is read
+// while the app's modules load and must not stop the app from opening; model-manager refuses to
+// start the engine with this reason, which Voice Autopilot shows.
+function missing(reason) {
   return {
-    name: 'karanbir',
+    name: 'missing',
+    missing: reason,
     dir: null,
-    onnx: null, // model-manager: bundled copy or the per-user download
+    onnx: null,
     frontend: null,
     io: DEFAULT_IO,
-    blank: 256,
-    // eslint-disable-next-line global-require
-    vocab: require('./assets/vocab'),
-    // eslint-disable-next-line global-require
-    pieces: require('./assets/pieces'),
-    modelType: 2,
+    blank: 0,
+    vocab: ['<unk>'],
+    pieces: [{ p: '<unk>', s: 0 }],
+    modelType: 1,
   };
 }
 
 // A model pack shipped with the app (Zipformer v1, fetched by the build workflow): Resources/voice-follow/speech-pack in
-// the installed app, build-resources/voice-follow/speech-pack when run from the source folder. With no
-// such folder the app runs the built-in model, exactly as before.
+// the installed app, build-resources/voice-follow/speech-pack when run from the source folder.
 function bundledPack() {
   const tries = [];
   if (process.resourcesPath)
@@ -157,14 +159,16 @@ function active() {
       current = loadPack(process.env.VF_SPEECH_MODEL);
     } else {
       const dir = bundledPack();
-      try {
-        current = dir ? loadPack(dir) : builtin();
-      } catch (e) {
-        // An installed pack that cannot be read (a file missing or damaged) must not stop the app
-        // from opening: the built-in model runs, and the session log names the model in use.
-        // eslint-disable-next-line no-console
-        console.error(`[voice-follow] bundled speech model pack not usable: ${e.message}`);
-        current = builtin();
+      if (!dir) {
+        current = missing('the speech model is not in this install');
+      } else {
+        try {
+          current = loadPack(dir);
+        } catch (e) {
+          // eslint-disable-next-line no-console
+          console.error(`[voice-follow] bundled speech model pack not usable: ${e.message}`);
+          current = missing(`the speech model in this install is damaged (${e.message})`);
+        }
       }
     }
   }
@@ -177,7 +181,7 @@ const classes = (m) => m.vocab.length + (m.blank >= m.vocab.length ? 1 : 0);
 module.exports = {
   active,
   loadPack,
-  builtin,
+  missing,
   bundledPack,
   parseSentencePiece,
   classes,

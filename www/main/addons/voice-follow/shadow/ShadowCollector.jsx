@@ -73,9 +73,8 @@ if (SHADOW_BUILD && typeof window !== 'undefined' && !window.shadowDiagOn) {
       const ud = remote.app.getPath('userData');
       const db = path.join(ud, 'sttmdesktop-evergreen-v2.realm');
       const size = fs.existsSync(db) ? fs.statSync(db).size : 0;
-      const model = fs.existsSync(
-        path.join(process.resourcesPath || '', 'voice-follow', 'model.int8.onnx'),
-      );
+      // eslint-disable-next-line global-require
+      const model = require('../engine/model-manager').isReady();
       diag(
         `${tag}: ${process.platform} ${os.arch()} app ${remote.app.getVersion()} electron ${process.versions.electron} ` +
           `cpus ${os.cpus().length} (${(os.cpus()[0] || {}).model || '?'} ${(os.cpus()[0] || {}).speed || 0}MHz) ` +

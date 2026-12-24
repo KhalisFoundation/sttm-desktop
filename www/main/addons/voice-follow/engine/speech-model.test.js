@@ -6,7 +6,7 @@ const os = require('os');
 const path = require('path');
 
 delete process.env.VF_SPEECH_MODEL;
-const { builtin, loadPack, parseSentencePiece, classes } = require('./speech-model');
+const { missing, loadPack, parseSentencePiece, classes } = require('./speech-model');
 const { SP } = require('./sentencepiece');
 
 // A tiny sentencepiece .model, written with the same protobuf layout the real files use.
@@ -35,12 +35,10 @@ function spModel(pieces, modelType = 2) {
   return Buffer.concat([...pieces.map(([p, s, t]) => pieceMsg(p, s, t)), trainer]);
 }
 
-test('the built-in Karanbir model (no pack found) is unchanged', () => {
-  const m = builtin();
-  assert.strictEqual(m.name, 'karanbir');
-  assert.strictEqual(m.blank, 256);
-  assert.strictEqual(m.vocab.length, 256);
-  assert.strictEqual(classes(m), 257);
+test('no usable pack: a named reason and nothing to run, not another model', () => {
+  const m = missing('the speech model is not in this install');
+  assert.strictEqual(m.name, 'missing');
+  assert.match(m.missing, /not in this install/);
   assert.strictEqual(m.onnx, null);
 });
 
@@ -110,22 +108,3 @@ test('a pack missing a file or the blank is refused with a clear message', () =>
   );
   assert.throws(() => loadPack(dir), /missing t\.model/);
 });
-
-// With Karanbir's own tokenizer.model (VF_TEST_TOKENIZER=<path>), the parser must give exactly the
-// built-in vocabulary and scores, so a pack of his model behaves like the built-in one.
-test(
-  'Karanbir tokenizer.model parses to the built-in assets',
-  { skip: !process.env.VF_TEST_TOKENIZER },
-  () => {
-    const { pieces } = parseSentencePiece(fs.readFileSync(process.env.VF_TEST_TOKENIZER));
-    const m = active();
-    assert.deepStrictEqual(
-      pieces.map((e) => e.p),
-      m.vocab,
-    );
-    assert.deepStrictEqual(
-      pieces.map((e) => e.s + 0), // + 0: the file stores -0 where the assets have 0
-      m.pieces.map((e) => e.s + 0),
-    );
-  },
-);

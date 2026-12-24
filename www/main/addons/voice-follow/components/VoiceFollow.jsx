@@ -70,8 +70,7 @@ const cpuSample = () =>
 // Warm model: load the speech model (ONNX session + the ~1-2 s performance self-test) in
 // the background once per window, after the index is up or when the Autopilot tab is first
 // shown, so Start never pays it. Idle priority, and not while the computer is busy (same
-// bar as the hidden run's CPU guard). Only a model that is already on disk is loaded: the
-// 184 MB download stays with the first Start (tester builds bundle the file).
+// bar as the hidden run's CPU guard). The model ships inside the installer; nothing is downloaded.
 const WARM_MODEL_DELAY_MS = 2000;
 // A busy computer gets up to a minute of grace, then the model loads anyway (a Start would
 // load it in the foreground otherwise). os.cpus() can read as fully busy inside a sandboxed
@@ -2187,6 +2186,12 @@ const VoiceFollow = () => {
   }, [status]);
   // Error kinds once per app run, hidden run or not (a computer where Autopilot cannot run).
   const vfError = (kind) => vfAnalytics.error(kind, shadowing() ? 'hidden' : 'visible');
+  // Why the speech model could not be started (missing from the install, damaged). Shown on the
+  // panel when the sevadaar pressed Start; a hidden run never shows it.
+  const [modelProblem, setModelProblem] = useState('');
+  const noteModelProblem = (e) => {
+    if (!shadowing()) setModelProblem(String((e && e.message) || e));
+  };
   const [autoDetect] = useState(false); // blind: identify the shabad from audio, then follow (one-shot)
   // Acoustic text stays inside matching; only canonical BaniDB text is rendered.
   const [, setCands] = useState([]); // [{shabadId, verseId, verse, display, share}] shortlist
@@ -3791,10 +3796,10 @@ const VoiceFollow = () => {
       return;
     }
 
-    // First run only: fetch the ~184 MB int8 model and load the ONNX session.
+    // First run only: load the ONNX session.
     // Subsequent starts are instant (cached in userData + session kept warm).
     if (!engine.isReady()) {
-      setDetail('Downloading the voice model (184 MB, one time)');
+      setDetail('Loading the voice model');
       setDlProgress(0);
     }
     try {
@@ -3808,6 +3813,7 @@ const VoiceFollow = () => {
       setStatus('error');
       setDetail(`could not prepare the recognition model: ${e?.message || e}`);
       vfError('model_load_failed');
+      noteModelProblem(e);
       setDlProgress(null);
       return;
     }
@@ -7262,7 +7268,7 @@ const VoiceFollow = () => {
 
     // First run only: ensure the model is present + the ONNX session is loaded.
     if (!engine.isReady()) {
-      setDetail('Downloading the voice model (184 MB, one time)');
+      setDetail('Loading the voice model');
       setDlProgress(0);
     }
     try {
@@ -7276,6 +7282,7 @@ const VoiceFollow = () => {
       setStatus('error');
       setDetail(`could not prepare the recognition model: ${e?.message || e}`);
       vfError('model_load_failed');
+      noteModelProblem(e);
       setDlProgress(null);
       recognizingRef.current = false;
       return;
@@ -7363,6 +7370,7 @@ const VoiceFollow = () => {
     lastVerseRef.current = null;
     setPos(null);
     setCands([]);
+    setModelProblem('');
     setStatus('detecting');
     setDetail('Starting');
     sessionIdRef.current = Date.now();
@@ -7382,7 +7390,7 @@ const VoiceFollow = () => {
     });
 
     if (!engine.isReady()) {
-      setDetail('Downloading the voice model (184 MB, one time)');
+      setDetail('Loading the voice model');
       setDlProgress(0);
     }
     try {
@@ -7396,6 +7404,7 @@ const VoiceFollow = () => {
       setStatus('error');
       setDetail(`could not prepare the recognition model: ${e?.message || e}`);
       vfError('model_load_failed');
+      noteModelProblem(e);
       setDlProgress(null);
       autopilotRef.current = false;
       recognizingRef.current = false;
@@ -8054,6 +8063,8 @@ const VoiceFollow = () => {
       ? 'Press Start for Voice Autopilot'
       : `${STATUS_LABEL[status] || status}${detail ? ` · ${detail}` : ''}`;
   if (hiddenRun || (SHADOW_BUILD && !active)) statusText = 'Press Start for Voice Autopilot';
+  if (status === 'error' && modelProblem && !hiddenRun)
+    statusText = `Voice Autopilot cannot start: ${modelProblem}`;
 
   // Live stats (shown while listening). Word is 1-based like the line; confidence
   // reads as a friendly percentage.
