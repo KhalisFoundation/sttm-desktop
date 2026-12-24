@@ -283,23 +283,32 @@ function ShabadDeck() {
     pane3,
   ]);
 
-  const centreActiveVerse = () => {
+  const activeVerseLine = () => {
     const verseDOM = verseRefs.current[activeVerseId];
-    if (activeVerseId && showContinuousVerses && verseDOM) {
-      (verseDOM.querySelector('.slide-gurbani') || verseDOM).scrollIntoView({
-        behavior: 'smooth',
-        block: 'center',
-      });
-    }
+    if (!activeVerseId || !showContinuousVerses || !verseDOM) return null;
+    return verseDOM.querySelector('.slide-gurbani') || verseDOM;
+  };
+  const centreActiveVerse = (behavior = 'smooth') => {
+    const line = activeVerseLine();
+    if (line) line.scrollIntoView({ behavior, block: 'center' });
   };
 
   // The next pangti: its Gurbani line goes to the middle, at once and in one scroll.
-  useEffect(centreActiveVerse, [activeVerseId, showContinuousVerses, verseRefKeys.current]);
+  useEffect(() => centreActiveVerse(), [activeVerseId, showContinuousVerses, verseRefKeys.current]);
 
   // Translations can fill in after the slides are first drawn and push the line off the
   // middle, so centre once more when loading has settled. No movement if it's there already.
+  // If the line is still well off the middle by then (the glide did not run, or the list was
+  // redrawn under it), it is put there directly: the pangti being read is never left off screen.
   useEffect(() => {
-    const timeoutId = setTimeout(centreActiveVerse, 500);
+    const timeoutId = setTimeout(() => {
+      const line = activeVerseLine();
+      if (!line) return;
+      const rect = line.getBoundingClientRect();
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
+      const offCentre = Math.abs((rect.top + rect.bottom) / 2 - viewportHeight / 2);
+      centreActiveVerse(offCentre > viewportHeight * 0.2 ? 'auto' : 'smooth');
+    }, 500);
     return () => clearTimeout(timeoutId);
   }, [activeVerse, activeVerseId, showContinuousVerses]);
 
