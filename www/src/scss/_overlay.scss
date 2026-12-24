@@ -35,6 +35,8 @@ $toolbar-width: 40px;
   background: #eee;
   height: 100vh;
   max-width: 320px;
+  // The URL rows at the bottom do not fit a 768-high window: let the panel scroll.
+  overflow-y: auto;
 
   hr {
     border-top: 2px solid blue;
