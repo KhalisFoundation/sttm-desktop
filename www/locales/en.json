@@ -488,6 +488,8 @@
       "LOCAL_DESC": "No internet needed. On the same Wi-Fi, scan this QR code with a phone, or open this address, and enter this PIN.",
       "LOCAL_COPY": "Copy",
       "LOCAL_COPIED": "Address copied",
+      "LOCAL_NEW_PIN": "New PIN",
+      "LOCAL_PIN_CHANGED": "The PIN was changed. Connected phones need the new one.",
       "LOCAL_NO_NETWORK": "This computer isn't connected to a local network.",
       "LOCAL_NO_PAGE": "The controller page is missing from this copy of the app.",
       "LOCAL_ERR": "Couldn't start the local controller: {{error}}",

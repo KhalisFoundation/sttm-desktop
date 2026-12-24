@@ -36,10 +36,10 @@ const CONTROLLER_PAGE = '/control';
  * after `#` for a phone that reached this computer at `localAddress`.
  * `data(pathname, params)` answers a request under /api/ with a promise of
  * what to send as JSON, null when there's no such thing.
- * Resolves with { port, close } once listening: on `port`, or on any free
- * port when that one is taken.
+ * Resolves with { port, close } once listening: on the first of `ports` that
+ * is free, or on any free port when they are all taken.
  */
-export function startPagesServer({ port, pagesDir, linkParams, data }) {
+export function startPagesServer({ ports, pagesDir, linkParams, data }) {
   const server = http.createServer((request, response) => {
     const send = (status, body, headers = {}) => {
       response.writeHead(status, headers);
@@ -126,10 +126,15 @@ export function startPagesServer({ port, pagesDir, linkParams, data }) {
       });
     });
 
-  return listen(port)
-    .catch((error) => {
-      if (error.code !== 'EADDRINUSE') throw error;
-      return listen(0);
-    })
-    .then((listening) => ({ port: listening, close: () => server.close() }));
+  // 0 asks the system for any free port.
+  const listenOnFirstFree = ([first, ...rest]) =>
+    listen(first).catch((error) => {
+      if (error.code !== 'EADDRINUSE' || first === 0) throw error;
+      return listenOnFirstFree(rest.length ? rest : [0]);
+    });
+
+  return listenOnFirstFree(ports.length ? ports : [0]).then((listening) => ({
+    port: listening,
+    close: () => server.close(),
+  }));
 }

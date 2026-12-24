@@ -14,6 +14,7 @@ import {
   stopLocalSync,
   onLocalMessage,
   onLocalSyncChange,
+  changeLocalPin,
 } from '../utils/local-sync';
 
 import {
@@ -287,6 +288,15 @@ const BaniController = ({ onScreenClose, className }) => {
     }).show();
   };
 
+  const newLocalPin = () => {
+    changeLocalPin();
+    new Noty({
+      type: 'success',
+      text: i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_PIN_CHANGED'),
+      timeout: 2000,
+    }).show();
+  };
+
   // The QR code is ready once this computer is serving the controller page.
   useEffect(
     () => onLocalSyncChange((changed) => setLocalSync(changed ? { ...changed } : null)),
@@ -428,6 +438,10 @@ const BaniController = ({ onScreenClose, className }) => {
                             <strong>{localSync.controllerUrl.replace('http://', '')}</strong>
                             <button className="button" onClick={copyLocalUrl}>
                               {i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_COPY')}
+                            </button>
+                            <button className="button" onClick={newLocalPin}>
+                              <i className="fa fa-refresh" />{' '}
+                              {i18n.t('TOOLBAR.SYNC_CONTROLLER.LOCAL_NEW_PIN')}
                             </button>
                           </div>
                         )}
