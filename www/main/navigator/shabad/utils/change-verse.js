@@ -35,6 +35,7 @@ export const changeVerse = (
   {
     activeVerseId,
     setActiveVerseId,
+    setActiveVerseIndex,
     setActiveVerse,
     setActiveShabadId,
     activeShabadId,
@@ -92,6 +93,10 @@ export const changeVerse = (
       break;
   }
   setActiveVerse({ [verseIndex]: newTraversedVerse });
+  // The row's position tells the displays which copy of a line that appears twice
+  // in a bani is live (both copies have the same verse ID). Set before the ID, so
+  // the displays have it when the ID changes.
+  setActiveVerseIndex(verseIndex);
   if (activeVerseId !== newTraversedVerse) {
     setActiveVerseId(newTraversedVerse);
   }

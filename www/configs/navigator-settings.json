@@ -12,6 +12,7 @@
   "currentWriter": "all",
   "activeShabadId": null,
   "activeVerseId": "",
+  "activeVerseIndex": null,
   "searchShabadsCount": 0,
   "savedCrossPlatformId": null,
   "historyOrder": "newest",

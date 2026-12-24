@@ -92,6 +92,7 @@ export const ShabadText = ({
 
   const {
     setActiveVerseId,
+    setActiveVerseIndex,
     setIsMiscSlide,
     setShabadOverview,
     setActiveShabadId,
@@ -145,6 +146,7 @@ export const ShabadText = ({
     changeVerse(newTraversedVerse, verseIndex, shabadId, {
       activeVerseId,
       setActiveVerseId,
+      setActiveVerseIndex,
       setActiveVerse,
       activeShabadId,
       setActiveShabadId,

@@ -40,6 +40,7 @@ function ShabadDeck() {
     activeShabadId,
     activePaneId,
     activeVerseId,
+    activeVerseIndex,
     isMiscSlide,
     miscSlideText,
     shabadOverview,
@@ -213,6 +214,10 @@ function ShabadDeck() {
     global.platform.ipc.send('cast-to-receiver');
   }, [shabadInfoKey, reviewQr, reviewSource]);
 
+  // The live row's position in the bani, which tells apart the copies of a line
+  // that appears twice. Shabads don't need it, so they don't reload on it.
+  const liveBaniRow = isSundarGutkaBani ? activeVerseIndex : null;
+
   useEffect(() => {
     let currentShabad = activeShabadId;
     if (!currentShabad) {
@@ -276,6 +281,7 @@ function ShabadDeck() {
             activeVerseId,
             baniLengthCols[baniLength],
             displayNextLine,
+            liveBaniRow,
             // mangalPosition,
           ).then((rows) => {
             if (rows.length === 1) {
@@ -315,6 +321,7 @@ function ShabadDeck() {
   }, [
     activeShabadId,
     activeVerseId,
+    liveBaniRow,
     showContinuousVerses,
     sundarGutkaBaniId,
     ceremonyId,
