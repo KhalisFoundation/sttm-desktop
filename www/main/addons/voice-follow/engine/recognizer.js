@@ -1,10 +1,20 @@
 // JS port of karansea_recognize.py KaranseaRecognizer.
 const { resampleTo16k, heardForComparing, SR } = require('./infer');
 const pace = require('./pace');
+const { soundOf, newest, FRAME, WINDOW_S } = require('./shared-sound');
+const { ShabadFinder } = require('./shabad-finder');
 
 class Recognizer {
-  constructor(infer, { inputSr = 48000, windowS = 10.0, hopS = 0.6, minHyp = 2 } = {}) {
+  // newSession: the sound kept from the session before is dropped (not at every new Shabad: what
+  // was just heard counts).
+  constructor(
+    infer,
+    { inputSr = 48000, windowS = 10.0, hopS = 0.6, minHyp = 2, newSession = false } = {},
+  ) {
     this.infer = infer;
+    this.sound = soundOf(infer);
+    if (newSession) this.sound.clear();
+    this.beat = this.sound.beat;
     this.inputSr = inputSr;
     this.win = Math.floor(windowS * SR);
     this.windowS = windowS;
@@ -13,9 +23,18 @@ class Recognizer {
     this.minHyp = minHyp;
     this.buf = new Float32Array(0);
     this.acc = 0;
+    this.scores = null; // the letter scores the last text was read from
+  }
+
+  // Finds the Shabad being sung from the same sound (shabad-finder.js). Made here and not in
+  // engine/index.js because the test drivers build an engine of their own around this class.
+  createFinder(ask) {
+    return new ShabadFinder(this.infer, ask);
   }
 
   async push(pcm) {
+    const { sound } = this;
+    sound.push(pcm, this.inputSr);
     const res = resampleTo16k(pcm, this.inputSr);
     this.win = Math.floor(pace.windowS('recognizer', this.windowS) * SR);
     if (res.length) {
@@ -28,12 +47,25 @@ class Recognizer {
     }
     // performance tier; the kirtan pace follows the window this pass will search
     this.hop = Math.floor(pace.hopS('recognizer', this.hopS, this.buf.length / SR) * SR);
-    if (this.acc < this.hop || this.buf.length < SR) return null;
+    let due = this.acc >= this.hop;
+    // While a Shabad is followed by its sound the shared pass is made anyway, and so it is for a
+    // window as long as this one: the text is then read from that pass, on its beat.
+    const sharing = this.windowS >= WINDOW_S || sound.following;
+    if (sharing) {
+      due = sound.beat > this.beat;
+      this.beat = sound.beat;
+      this.acc = 0;
+    }
+    if (!due || this.buf.length < SR) return null;
     const paceScale = pace.searchScale ? pace.searchScale(this.hopS, this.buf.length / SR) : 1;
     this.acc = 0;
     pace.markBeat(pcm);
 
-    const emis = await this.infer.emissions(this.buf);
+    const shared = sharing ? await sound.pass(this.infer) : null;
+    const emis = shared
+      ? newest(shared, Math.round(this.buf.length / FRAME))
+      : await this.infer.emissions(this.buf);
+    this.scores = emis;
     const hyp = this.infer.decode(this.infer.greedy(emis));
     if (heardForComparing(hyp).length < this.minHyp) return null;
     return {

@@ -39,7 +39,7 @@ it is compared. What the app uses, so you know what matters:
 |---|---|---|
 | Greedy CTC text of the last **10 s** (searching) or **4 s** (following), redone every **0.5 s** | first letters of each word + full text, searched over all Gurbani | correct **spelling as in Sri Guru Granth Sahib Ji** (BaniDB), not pronunciation; real word breaks (spaces); good on short windows that start or end mid-word |
 | Fuzzy text match of that text against candidate pangtis | decides switches and whether the Shabad on screen still fits (scores 0.55-0.65 today) | stable text window to window; few invented letters between lines |
-| `log_probs` directly | the kirtan follower scores candidate lines by CTC alignment, using the model's own tokenizer | sensible probabilities (a clear line scores high, harmonium / tabla low) |
+| `log_probs` directly | the kirtan follower and the Shabad finder match every pangti with them, letter by letter, over the last 10 s, about once a second | **one letter, matra or word space per token** (a model that writes several letters at once cannot be followed this way); sensible probabilities (a clear line scores high, harmonium / tabla low) |
 | Confidence = mean over frames of the top probability | below 0.88 the text is treated as noise (sung lines score 0.93-0.99 today) | confident on Gurbani, unconfident on music and noise |
 | A separate small speech / singing classifier (YAMNet) + text fit | detects katha, talk, Ardas | **no Gurbani-looking text during talk or katha** |
 | Time budget | one 10 s window must finish well inside the 0.5 s hop, on 2 threads, next to STTM | about 380 ms or less per 10 s window |
