@@ -614,12 +614,6 @@ $vf2-yellow-bar: #f2c200;
     font-weight: 600;
     cursor: pointer;
   }
-  .shadow-consent-off {
-    margin-right: auto;
-    border: 1px solid #ccc;
-    background: #fff;
-    color: #333;
-  }
   button:disabled {
     opacity: 0.5;
     cursor: default;
@@ -640,12 +634,7 @@ $vf2-yellow-bar: #f2c200;
 .shadow-consent-card h2 {
   text-align: center;
 }
-.shadow-consent-card .shadow-consent-more {
-  margin: 0 0 14px;
-  color: #6b6b6b;
-  font-size: 12px;
-}
-// The recording notice text (first-launch card and the chip's popover share it).
+// The recording notice text on the first-launch card.
 .shadow-notice-text {
   font-size: 13px;
   line-height: 1.45;
@@ -661,108 +650,60 @@ $vf2-yellow-bar: #f2c200;
     margin-bottom: 3px;
   }
 }
-// "Recording audio" / "Mic on" chip at the right of the workspace bar (controller only), clear
-// of the window buttons and the navigator sidebar. The bar styles every div as a 200px tab, so
-// the chip and its popover undo that.
-.workspace-bar .shadow-rec {
-  position: relative;
-  height: auto;
-  min-width: 0;
-  line-height: normal;
-  text-align: left;
-  cursor: default;
-  z-index: 20;
-  div {
-    height: auto;
-    min-width: 0;
-    text-align: left;
-    cursor: default;
-  }
-}
-.shadow-rec-chip {
+// The recording indicator in the Search / Voice Autopilot tab bar (SearchRecord.jsx): Record on
+// the Search tab; a red "Recording m:ss" on both tabs while anything records.
+.search-pane-tabs .vf-record {
+  margin: 0 10px 0 auto;
+  align-self: center;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px;
+  padding: 3px 10px;
   border: 1px solid #ddd;
-  border-radius: 11px;
-  background: #f2f2f2;
-  color: #555;
-  font-size: 11px;
+  border-radius: 12px;
+  background: #f7f7f7;
+  color: #444;
+  font-size: 12px;
   font-weight: 600;
   line-height: 16px;
   white-space: nowrap;
   cursor: pointer;
-  &.is-recording {
-    border-color: #f3c1c1;
+  &.is-on {
+    border-color: #d92d20;
     background: #fdecec;
     color: #b42318;
+    cursor: default;
+    font-variant-numeric: tabular-nums;
   }
 }
-.shadow-rec-dot {
-  width: 7px;
-  height: 7px;
+// The gear follows the indicator on the Autopilot tab.
+.search-pane-tabs .vf-record + .vf-menu {
+  margin-left: 0;
+}
+.vf-record-dot {
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: #9a9a9a;
-  .is-recording & {
-    background: #d92d20;
+  background: #d92d20;
+  .is-on & {
+    animation: vf-record-pulse 1.2s ease-in-out infinite;
   }
 }
-// The bar is its own stacking context (z-index 2), level with the panes below it; lift it
-// while the popover is open so the popover is drawn over them.
-.workspace-bar:has(.shadow-rec-pop) {
-  z-index: 1000;
+@keyframes vf-record-pulse {
+  50% {
+    opacity: 0.25;
+  }
 }
-.workspace-bar .shadow-rec .shadow-rec-pop {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  width: 360px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
-  padding: 14px 16px;
-  border: 1px solid #e3e3e3;
+.vf-record-stop {
+  margin-left: 4px;
+  padding: 1px 8px;
+  border: 0;
   border-radius: 8px;
-  background: #fff;
-  color: #222;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
-  font-weight: normal;
-  h4 {
-    margin: 0 0 8px;
-    font-size: 14px;
-  }
-  .shadow-rec-more {
-    margin: 0 0 8px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: #0b2a5b;
-    font-size: 12px;
-    text-decoration: underline;
-    cursor: pointer;
-  }
-}
-.workspace-bar .shadow-rec .shadow-rec-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
-  button {
-    padding: 6px 12px;
-    border: 1px solid #ccc;
-    border-radius: 6px;
-    background: #fff;
-    color: #333;
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .shadow-rec-off {
-    border-color: #e8702a;
-    background: #e8702a;
-    color: #fff;
-  }
+  background: #d92d20;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 // Heard words that appear in a candidate line are bold: the line shows why it is listed.
@@ -926,6 +867,13 @@ $vf2-yellow-bar: #f2c200;
   &:focus-visible {
     outline: 2px solid rgba(243, 156, 29, 0.5);
     outline-offset: 4px;
+  }
+  // The Search tab is recording: Start waits for that recording to stop.
+  &:disabled {
+    background: #c8c8c8;
+    box-shadow: none;
+    transform: none;
+    cursor: not-allowed;
   }
 }
 .vf-ap-start-text {
@@ -2273,5 +2221,45 @@ $vf-mic-note-space: 40px;
   }
   .mic-level {
     width: 220px;
+  }
+}
+
+// A/B testing strip (tester builds): who drives the screen, and each engine's line.
+.vf-ab {
+  // A/B testing toggles (tester builds): one thin line, no box.
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--vf-muted, #888);
+
+  .vf-ab-seg {
+    display: inline-flex;
+    border: 1px solid var(--vf-line, #ddd);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .vf-ab-chip {
+    padding: 3px 7px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    & + .vf-ab-chip {
+      border-left: 1px solid var(--vf-line, #ddd);
+    }
+    &.is-on {
+      background: $vf2-chip-on;
+      color: #fff;
+    }
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
   }
 }

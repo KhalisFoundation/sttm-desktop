@@ -93,7 +93,7 @@
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
-      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "overlay-server-port", "shadow-recording", "data-recording"]
+      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "overlay-server-port", "data-recording"]
     }
   },
   "settings": {
@@ -426,12 +426,6 @@
       "title": "AUTOPILOT_PAATH_EARLY",
       "dontApplyClass": true,
       "initialValue": 0
-    },
-    "shadow-recording": {
-      "title": "SHADOW_RECORDING",
-      "dontApplyClass": true,
-      "initialValue": true,
-      "notes": "SHADOW_RECORDING_MSG"
     },
     "shadow-notice": {
       "title": "SHADOW_NOTICE",

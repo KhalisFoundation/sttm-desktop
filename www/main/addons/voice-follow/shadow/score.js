@@ -2,7 +2,8 @@
 // every SAVE_S) and the offline benchmark runs the same file (`node score.js <dir>`), so
 // the number a tester's laptop shows and the official benchmark can never disagree.
 //
-// Inputs (one session folder): human.jsonl, system.jsonl, activity.jsonl, events.jsonl.
+// Inputs (one session folder): human.jsonl, zipformer.jsonl, v6.jsonl, activity.jsonl, events.jsonl.
+// Each engine (zipformer, v6) is scored against the sevadaar the same way.
 //
 // Every second gets exactly one state:
 //   paused - Voice-Follow paused (busy computer), mic down, or the computer asleep: not scored
@@ -81,65 +82,79 @@ function contentKey(l) {
   return null;
 }
 
-// How good Voice-Follow was while the sevadaar was using it (visible mode). There is no
-// human timeline to score against then, so every decision Voice-Follow made (a screen change
-// it drove) gets a verdict from what the sevadaar did next:
-//   accepted       - no manual change for VERDICT_S
+// The stretches [from, to] when `engine` drove the screen (events.jsonl `driver`).
+function driveStretches(events, engine) {
+  const out = [];
+  let from = null;
+  [...events]
+    .sort((a, b) => (a.t || 0) - (b.t || 0))
+    .forEach((e) => {
+      if (e.type !== 'driver') return;
+      if (e.driver === engine && from == null) from = e.t;
+      if (e.driver !== engine && from != null) {
+        out.push([from, e.t]);
+        from = null;
+      }
+    });
+  if (from != null) out.push([from, Infinity]);
+  return out;
+}
+
+// How good an engine was while it drove the screen. There is no sevadaar timeline to score
+// against then, so every change the engine made gets a verdict from what the sevadaar did next
+// (their own changes, human.jsonl rows with driver = this engine):
+//   accepted       - no sevadaar change for VERDICT_S
 //   corrected      - the sevadaar moved to a different Shabad within VERDICT_S (the failure)
 //   lineCorrected  - same Shabad, a different line, within VERDICT_S
-// Plus: picked (a candidate tapped in the panel: right but slow), abandoned (Stop within
-// ABANDON_S of Start), time to the first lock after each Start, recovery after each
+// Plus: picked (a candidate tapped in the panel: right but slow), abandoned (driving stopped
+// within ABANDON_S), time to the first change after each start, recovery after each
 // correction, and the one-tap rating given at Stop.
-function visibleUse(humanEv, events) {
-  const ev = [...events].sort((a, b) => (a.t || 0) - (b.t || 0));
-  const stretches = [];
-  let from = null;
-  ev.forEach((e) => {
-    if (e.type === 'vf_visible' && from == null) from = e.t;
-    if (e.type === 'vf_hidden' && from != null) {
-      stretches.push([from, e.t]);
-      from = null;
-    }
-  });
-  if (from != null) stretches.push([from, Infinity]);
-  const inVisible = (t) => stretches.some(([a, b]) => t >= a && t <= b);
-  const human = [...humanEv].sort((a, b) => (a.t || 0) - (b.t || 0));
+function drivenUse(engine, engineEv, humanEv, events) {
+  const stretches = driveStretches(events, engine);
+  const inDrive = (t) => stretches.some(([a, b]) => t >= a && t <= b);
   const verseOf = (l) => (l && l.verseId != null ? l.verseId : null);
+  // the engine's own changes while driving, as full labels
+  const own = [];
+  let cur = {};
+  [...engineEv]
+    .sort((a, b) => (a.t || 0) - (b.t || 0))
+    .forEach(({ t, ...e }) => {
+      cur = { ...cur, ...e };
+      if (e.shabadId != null) cur.slide = null;
+      if (inDrive(t)) own.push({ t, ...cur });
+    });
+  const fixes = humanEv.filter((h) => h.driver === engine).sort((a, b) => a.t - b.t);
   const decisions = [];
   const corrections = [];
-  human.forEach((h, i) => {
-    if (h.override !== false || !inVisible(h.t)) return; // only Voice-Follow's own changes
+  own.forEach((h, i) => {
+    const nextOwn = i + 1 < own.length ? own[i + 1].t : Infinity;
+    const n = fixes.find((f) => f.t >= h.t && f.t - h.t <= C.VERDICT_S && f.t < nextOwn);
     let verdict = 'accepted';
-    for (let j = i + 1; j < human.length; j += 1) {
-      const n = human[j];
-      if (n.t - h.t > C.VERDICT_S) break;
-      if (n.override === true) {
-        const sameShabad = contentKey(n) === contentKey(h);
-        verdict = sameShabad && verseOf(n) !== verseOf(h) ? 'lineCorrected' : 'corrected';
-        if (verdict === 'corrected') {
-          // recovery: Voice-Follow moving again on its own after the correction
-          const next = human.slice(j + 1).find((x) => x.override === false);
-          corrections.push({
-            t: Math.round(n.t * 10) / 10,
-            from: contentKey(h),
-            to: contentKey(n),
-            delayS: Math.round((n.t - h.t) * 10) / 10,
-            recoveredS:
-              next && next.t - n.t <= C.RECOVER_S ? Math.round((next.t - n.t) * 10) / 10 : null,
-          });
-        }
-        break;
+    if (n) {
+      const sameShabad = contentKey(n) === contentKey(h);
+      verdict = sameShabad && verseOf(n) !== verseOf(h) ? 'lineCorrected' : 'corrected';
+      if (verdict === 'corrected') {
+        // recovery: the engine moving again on its own after the correction
+        const next = own.find((x) => x.t > n.t);
+        corrections.push({
+          t: Math.round(n.t * 10) / 10,
+          from: contentKey(h),
+          to: contentKey(n),
+          delayS: Math.round((n.t - h.t) * 10) / 10,
+          recoveredS:
+            next && next.t - n.t <= C.RECOVER_S ? Math.round((next.t - n.t) * 10) / 10 : null,
+        });
       }
-      if (n.override === false) break; // Voice-Follow moved on first: this one stood
     }
     decisions.push({ t: Math.round(h.t * 10) / 10, key: contentKey(h), verdict });
   });
   const count = (v) => decisions.filter((d) => d.verdict === v).length;
   const timeToLockS = stretches.map(([a, b]) => {
-    const first = human.find((h) => h.override === false && h.t >= a && h.t <= b);
+    const first = own.find((h) => h.t >= a && h.t <= b);
     return first ? Math.round((first.t - a) * 10) / 10 : null;
   });
   const abandoned = stretches.filter(([a, b]) => b !== Infinity && b - a < C.ABANDON_S).length;
+  const ev = [...events].sort((a, b) => (a.t || 0) - (b.t || 0));
   const picked = ev.filter((e) => e.type === 'vf_pick').length;
   const ratings = ev.filter((e) => e.type === 'rating');
   const rating = ratings.length ? ratings[ratings.length - 1].value : null;
@@ -153,11 +168,11 @@ function visibleUse(humanEv, events) {
     lineCorrected: count('lineCorrected'),
     acceptedPct:
       accepted + corrected ? Math.round((100 * accepted) / (accepted + corrected)) : null,
-    picked,
+    picked: engine === 'zipformer' ? picked : 0,
     abandoned,
     timeToLockS,
     corrections,
-    rating,
+    rating: engine === 'zipformer' ? rating : null,
   };
 }
 
@@ -186,7 +201,15 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 // fixes: human-checked corrections [{ from, to, truth }] (seconds; truth is a content key,
 // 'unknown' when the sevadaar was wrong but the right shabad is not known, or null for no
 // Gurbani). They replace the sevadaar's label for those seconds; lines there are not scored.
-function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fixes = [] }) {
+// engine: 'zipformer' or 'v6'; system: that engine's timeline.
+function scoreTimelines({
+  engine,
+  human: humanEv,
+  system: systemEv,
+  activity,
+  events,
+  fixes = [],
+}) {
   const ends = [...humanEv, ...systemEv, ...activity, ...events].map((e) => e.t || 0);
   const length = ends.length ? Math.floor(Math.max(...ends)) + 1 : 0;
   const human = perSecond(humanEv, length, false);
@@ -194,7 +217,7 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
 
   // blip: a human label run shorter than BLIP_S takes the label before it.
   let hkey = human.map(contentKey);
-  for (let i = 1; i < length;) {
+  for (let i = 1; i < length; ) {
     let j = i;
     while (j < length && hkey[j] === hkey[i]) j += 1;
     if (hkey[i] !== hkey[i - 1] && j - i < C.BLIP_S && j < length) {
@@ -246,7 +269,7 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
   // paused: busy computer (paused..resumed), mic down (mic_error..mic_restarted), asleep (gap).
   const paused = new Array(length).fill(false);
   const vfDown = new Array(length).fill(false); // hidden Voice-Follow could not run
-  const visible = new Array(length).fill(false); // the sevadaar was driving Voice-Follow
+  const driven = new Array(length).fill(false); // an engine drove the screen
   const mark = (from, to, arr = paused) => {
     const a = arr;
     for (let k = Math.max(0, Math.floor(from)); k < Math.min(length, Math.ceil(to)); k += 1)
@@ -255,7 +278,7 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
   let busyFrom = null;
   let micFrom = null;
   let downFrom = null;
-  let visFrom = null;
+  let driveFrom = null;
   [...events]
     .sort((a, b) => (a.t || 0) - (b.t || 0))
     .forEach((e) => {
@@ -275,17 +298,18 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
         mark(downFrom, e.t, vfDown);
         downFrom = null;
       }
-      if (e.type === 'vf_visible' && visFrom == null) visFrom = e.t;
-      if (e.type === 'vf_hidden' && visFrom != null) {
-        mark(visFrom, e.t, visible);
-        visFrom = null;
+      if (e.type === 'driver') {
+        if (driveFrom != null && !e.driver) {
+          mark(driveFrom, e.t, driven);
+          driveFrom = null;
+        } else if (driveFrom == null && e.driver) driveFrom = e.t;
       }
     });
-  if (visFrom != null) mark(visFrom, length, visible);
+  if (driveFrom != null) mark(driveFrom, length, driven);
   if (busyFrom != null) mark(busyFrom, length);
   if (micFrom != null) mark(micFrom, length);
   if (downFrom != null) mark(downFrom, length, vfDown);
-  for (let k = 0; k < length; k += 1) if (vfDown[k] || visible[k]) paused[k] = true;
+  for (let k = 0; k < length; k += 1) if (vfDown[k] || driven[k]) paused[k] = true;
 
   const heard = (i) => {
     if (!haveActivity) return true;
@@ -331,9 +355,9 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
   const sc = {
     seconds: length,
     vfDown: vfDown.filter(Boolean).length, // part of paused: Voice-Follow not running
-    visible: visible.filter(Boolean).length, // part of paused: the sevadaar drove Voice-Follow
-    overrides: humanEv.filter((h) => h.override).length, // sevadaar corrections in visible mode
-    visibleUse: visibleUse(humanEv, events), // how it did while the sevadaar used it
+    driven: driven.filter(Boolean).length, // part of paused: an engine drove the screen
+    corrections: humanEv.filter((h) => h.driver === engine).length, // sevadaar fixes while it drove
+    drivenUse: drivenUse(engine, systemEv, humanEv, events), // how it did while it drove
     kirtan: 0,
     held: 0,
     idle: 0,
@@ -517,7 +541,7 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
   };
   const bad = (o) => o === 'wrong' || o === 'none' || o === 'behind' || o === 'falseAlarm';
   const listen = [];
-  for (let i = 0; i < length;) {
+  for (let i = 0; i < length; ) {
     if (!bad(outcome[i])) {
       i += 1;
       continue;
@@ -593,11 +617,13 @@ function summarize(sc) {
   };
 }
 
-function scoreDir(dir, fixes = []) {
+// One engine's score of a session folder.
+function scoreEngine(dir, engine, fixes) {
   const r = scoreTimelines({
+    engine,
     fixes,
     human: readJsonl(path.join(dir, 'human.jsonl')),
-    system: readJsonl(path.join(dir, 'system.jsonl')),
+    system: readJsonl(path.join(dir, `${engine}.jsonl`)),
     activity: readJsonl(path.join(dir, 'activity.jsonl')),
     events: readJsonl(path.join(dir, 'events.jsonl')),
   });
@@ -618,7 +644,14 @@ function scoreDir(dir, fixes = []) {
   };
 }
 
-module.exports = { C, contentKey, scoreTimelines, scoreDir, summarize, visibleUse };
+// The Zipformer engine's score, as before, with the v6 engine's score under `v6`.
+function scoreDir(dir, fixes = []) {
+  const v6 = scoreEngine(dir, 'v6', fixes);
+  delete v6.segments;
+  return { ...scoreEngine(dir, 'zipformer', fixes), v6 };
+}
+
+module.exports = { C, contentKey, scoreTimelines, scoreDir, summarize, drivenUse };
 
 if (require.main === module) {
   // node score.js <session dir> [fixes.json]

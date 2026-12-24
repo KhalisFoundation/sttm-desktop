@@ -6,7 +6,10 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { ready } = require('./hf');
+// hf.js takes fetch when it loads: this one answers for the Hub in the upload test.
+let answer = null;
+global.fetch = (url, init) => answer(String(url), init);
+const { ready, uploadLfs } = require('./hf');
 
 describe('Hugging Face step: which sessions are ready', () => {
   let root;
@@ -42,6 +45,57 @@ describe('Hugging Face step: which sessions are ready', () => {
     assert.equal(
       ready(session('g', JSON.stringify({ id: 'g' }), ['score.json', 'hf-pushed.json'])),
       false,
+    );
+  });
+});
+
+describe('Hugging Face step: a long recording', () => {
+  it('goes up in parts, with the part links keyed as the Hub gives them ("00001")', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-hf-'));
+    const file = path.join(dir, 'a.parquet');
+    fs.writeFileSync(file, Buffer.from('aaaabbbbcc'));
+    const sent = [];
+    let done = null;
+    const ok = (body, etag) => ({
+      ok: true,
+      status: 200,
+      json: async () => body,
+      text: async () => '',
+      headers: { get: () => etag },
+    });
+    answer = async (url, init) => {
+      if (url.includes('/info/lfs/objects/batch')) {
+        const header = { chunk_size: '4' };
+        ['00001', '00002', '00003'].forEach((k) => {
+          header[k] = `https://part/${k}`;
+        });
+        return ok({ objects: [{ actions: { upload: { href: 'https://complete', header } } }] });
+      }
+      if (url.startsWith('https://part/')) {
+        sent.push([url.slice(-1), init.body.toString()]);
+        return ok({}, `etag-${url.slice(-1)}`);
+      }
+      assert.equal(url, 'https://complete');
+      done = JSON.parse(init.body);
+      return ok({});
+    };
+    try {
+      await uploadLfs('t', 'o/r', file, 'oid', 10);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    assert.deepEqual(sent, [
+      ['1', 'aaaa'],
+      ['2', 'bbbb'],
+      ['3', 'cc'],
+    ]);
+    assert.deepEqual(
+      done.parts.map((p) => [p.partNumber, p.etag]),
+      [
+        [1, 'etag-1'],
+        [2, 'etag-2'],
+        [3, 'etag-3'],
+      ],
     );
   });
 });

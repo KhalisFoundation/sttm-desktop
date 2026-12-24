@@ -1,18 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStoreState, useStoreActions } from 'easy-peasy';
-import { SHADOW_BUILD, SHADOW_SEGMENT_MS, SHADOW_DISCARD_COOLDOWN_MS } from './config';
-import { ShortNotice } from './RecordingNotice';
+import { SHADOW_BUILD, SHADOW_SEGMENT_MS } from './config';
+import GlobalState from '../../../common/store/GlobalState';
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const remote = require('@electron/remote');
 const bus = require('./bus');
+const source = require('./source');
+const v6 = require('../v6/client');
+const { REPO: V6_REPO } = require('../v6/model');
+const { slots } = require('./slots');
 const uploader = require('./uploader');
 const hf = require('./hf');
 const { HF_TOKEN, VF_FEATURE_VERSION, VF_BUILD_COMMIT } = require('./config');
-
-// Which speech model heard this session ('karanbir' unless a developer set VF_SPEECH_MODEL).
+const recordingAsk = require('./recording');
+// Which speech model heard this session (Zipformer v1 unless a developer set VF_SPEECH_MODEL).
 function speechModelName() {
   try {
     // eslint-disable-next-line global-require
@@ -21,21 +25,22 @@ function speechModelName() {
     return 'unknown';
   }
 }
-const service = require('./service');
-const listener = require('./listener');
 const pcm = require('./pcm');
-const { openMic, micLabel } = require('./mic');
+const { openMic } = require('./mic');
 const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
 const { vfAnalytics } = require('../components/vfAnalytics');
 
-// One folder per app session under <userData>/voice-follow/shadow/<id>/:
+// A session records from Start in Voice Autopilot (an engine drives: A/B) or Record on the Search
+// tab (the sevadaar drives, both engines listen: A/B/C) until both are off (recording.js), then
+// uploads. One folder per session under <userData>/voice-follow/shadow/<id>/:
 //   audio-000.wav ...  - what the microphone heard (16 kHz mono WAV), one per SHADOW_SEGMENT_MS
-//   audio-pre.wav      - up to 2 min from before the session started (listener.js)
-//   human.jsonl        - what the sevadaar put on screen (the human label)
+//   human.jsonl        - the sevadaar's own screen changes (the human label; source.js)
 //   activity.jsonl     - per second: microphone loudness and letters heard
-//   system.jsonl       - what Voice-Follow would have shown (shadow mode)
-//   events.jsonl       - matches, pauses, audio segment boundaries
+//   zipformer.jsonl    - what the Zipformer engine showed or would have shown
+//   v6.jsonl           - what the v6 engine showed or would have shown (it listens to this
+//                        session's microphone stream)
+//   events.jsonl       - matches, pauses, audio segment boundaries, who drives the screen
 //   score.json         - live agreement totals, rewritten every 30 s
 //   session.json       - tester, app version, microphone, start time
 const shadowRoot = () => path.join(logDir(), 'shadow');
@@ -132,13 +137,6 @@ if (process.env.VF_TEST_WAV && navigator.mediaDevices) {
 }
 
 // The screen state that names what is being shown.
-const labelOf = (nav) => ({
-  shabadId: nav.activeShabadId ?? null,
-  verseId: nav.activeVerseId ?? null,
-  bani: nav.isSundarGutkaBani ? (nav.sundarGutkaBaniId ?? null) : null,
-  ceremony: nav.isCeremonyBani ? (nav.ceremonyId ?? null) : null,
-  slide: nav.isMiscSlide ? nav.miscSlideText || true : null,
-});
 
 // The registration is a user setting, and settings become body class names at startup,
 // so it is stored URL-encoded (no spaces). Older installs stored plain JSON.
@@ -200,26 +198,31 @@ const readTester = (raw) => {
 };
 const packTester = (t) => encodeURIComponent(JSON.stringify(t));
 // Bump when the first-launch notice changes in substance, so every tester reads it again once.
-const NOTICE_VERSION = 1;
+const NOTICE_VERSION = 2;
+
+// What is recorded, on the first-launch card.
+const Notice = () => (
+  <div className="shadow-notice-text">
+    <p>This test version of STTM records, to make Voice Autopilot better:</p>
+    <ul>
+      <li>
+        the microphone, from when you press <b>Start</b> in Voice Autopilot or <b>Record</b> on the
+        Search tab, until you press Stop
+      </li>
+      <li>what is on screen, and what Voice Autopilot heard and would have shown</li>
+      <li>your name, Gurdwara, the computer&apos;s details and approximate location</li>
+    </ul>
+    <p>Recordings are sent to Khalis Foundation&apos;s secure storage.</p>
+  </div>
+);
 
 const ShadowCollector = () => {
   const nav = useStoreState((state) => state.navigator);
-  const {
-    shadowRecording,
-    shadowTester,
-    shadowNotice,
-    hfToken,
-    voiceFollowEnabled,
-    statistics,
-    dataRecording,
-  } = useStoreState((state) => state.userSettings);
+  const { shadowTester, shadowNotice, hfToken, voiceFollowEnabled, statistics, dataRecording } =
+    useStoreState((state) => state.userSettings);
   // Anonymous usage events (vfAnalytics.js) honour STTM's "Collect statistics" setting.
   vfAnalytics.setAllowed(statistics);
-  const { setShadowRecording, setShadowTester, setShadowNotice } = useStoreActions(
-    (actions) => actions.userSettings,
-  );
-  // For the "Recording audio" chip in the workspace bar (RecordingNotice.jsx).
-  const { setShadowMicState } = useStoreActions((actions) => actions.app);
+  const { setShadowTester, setShadowNotice } = useStoreActions((actions) => actions.userSettings);
   // The Hugging Face write token: baked in at build (VF_HF_TOKEN), or a saved setting.
   const hfTokenRef = useRef('');
   hfTokenRef.current = (hfToken || '').trim() || (HF_TOKEN.startsWith('__') ? '' : HF_TOKEN);
@@ -227,112 +230,59 @@ const ShadowCollector = () => {
   const [name, setName] = useState(tester.name || '');
   const [gurdwara, setGurdwara] = useState(tester.gurdwara || '');
   const sessionRef = useRef(null);
-  // A session runs only while the sevadaar is working (see service.js).
-  const [active, setActive] = useState(false);
-  const startReasonRef = useRef('');
-  const lastChangeRef = useRef(Date.now());
+  const [asked, setAsked] = useState(recordingAsk.state());
   const [restarts, setRestarts] = useState(0);
   const startingRef = useRef(false); // waiting for the microphone (e.g. the permission prompt)
-  const preRollRef = useRef(null); // audio from before the session, handed over by the listener
-  const discardRef = useRef(false); // the session turned out to be noise: delete, do not upload
-  const lastDiscardRef = useRef(0); // when the last noise session was thrown away
+  useEffect(() => recordingAsk.subscribe(setAsked), []);
 
-  // audio: a registered tester with recording on (audio, words heard, everything below).
-  // Otherwise (recording turned off, or no name given yet) a usage log only: what was on screen,
-  // what Voice Autopilot did, loudness numbers and the computer's name, never audio or heard
-  // words, so the team can see how Autopilot is used. "Collect statistics" off, or STTM Data
-  // recording on, turns the usage log off too.
-  const registered = !!tester.name;
-  const audio = SHADOW_BUILD && registered && shadowRecording !== false;
-  const usageLog = SHADOW_BUILD && !audio && statistics !== false && dataRecording !== true;
-  const enabled = audio || usageLog;
+  // STTM Data recording (launchpad/RecordingControls.jsx) has the microphone instead.
+  const enabled = SHADOW_BUILD && dataRecording !== true;
   // Without a registration the sessions group under the computer's name.
+  const registered = !!tester.name;
   const logTester = registered
     ? tester
     : { name: '', gurdwara: tester.gurdwara || machineName(), id: `pc-${machineName()}` };
   useEffect(() => {
-    if (audio) lookupPublicIp();
-  }, [audio]);
+    if (enabled) lookupPublicIp();
+  }, [enabled]);
 
-  // The uploader runs from the moment a registered tester opens the app, so a session left
-  // on disk by a crash or a killed app reaches S3 even if the sevadaar never records again.
+  // The uploader runs from the moment the app opens, so a session left on disk by a crash or a
+  // killed app is sent even if the sevadaar never records again.
   useEffect(() => {
-    if (enabled) {
-      uploader.start(shadowRoot(), logTester, {
-        audio,
-        hfOn: () => audio && !!hfTokenRef.current,
-        log: diag,
-      });
-      if (audio) hf.start(shadowRoot(), () => hfTokenRef.current, diag);
-    }
-    // Recording turned off (Settings, the chip or the first-launch card): stop sending now.
-    // This cleanup runs before the session's below, so the session that just ended is not
-    // queued either; it stays on disk and goes once recording is turned back on.
+    if (!enabled) return undefined;
+    uploader.start(shadowRoot(), logTester, {
+      audio: true,
+      hfOn: () => !!hfTokenRef.current,
+      log: diag,
+    });
+    hf.start(shadowRoot(), () => hfTokenRef.current, diag);
     return () => {
       uploader.stop();
       hf.stop();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, audio]);
+  }, [enabled]);
 
   // An older install stored the registration as plain JSON (with spaces): re-save it packed.
   useEffect(() => {
     if (tester.name && shadowTester && /\s/.test(shadowTester)) setShadowTester(packTester(tester));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shadowTester]);
-  const recording = enabled && active;
-
-  // Begin a session now (not from a screen change): the room started sounding, or the
-  // sevadaar pressed Start in Voice-Follow. Whatever the listener heard just before comes
-  // along as the session's opening audio.
-  const beginNow = (reason) => {
-    if (!enabled || active) return;
-    if (!storage.canStart(shadowRoot())) {
+  const wanted = asked.autopilot || asked.search;
+  // A full disk refuses a new session (storage.js); the ask stays, so a later Start tries again.
+  const [diskFull, setDiskFull] = useState(false);
+  useEffect(() => {
+    if (!wanted) {
+      setDiskFull(false);
+      return;
+    }
+    if (!sessionRef.current && !storage.canStart(shadowRoot())) {
       diag('storage: disk nearly full, not starting a recording');
-      return;
+      setDiskFull(true);
     }
-    // Right after a noise session was thrown away, sound alone waits a while.
-    if (reason === 'sound' && Date.now() - lastDiscardRef.current < SHADOW_DISCARD_COOLDOWN_MS) {
-      return;
-    }
-    preRollRef.current = audio ? listener.takePreRoll() : null;
-    startReasonRef.current = reason;
-    lastChangeRef.current = Date.now();
-    setActive(true);
-  };
-  const beginNowRef = useRef(beginNow);
-  beginNowRef.current = beginNow;
-
-  // With no session running, the listener watches the room so unattended kirtan is collected.
-  // Only while recording is on: a usage log never opens the microphone itself.
-  useEffect(() => {
-    if (!audio || active) {
-      listener.stop();
-      if (!audio) setShadowMicState('off');
-      return undefined;
-    }
-    let live = true;
-    listener
-      .start(() => beginNowRef.current('sound'))
-      .then(() => {
-        if (live && listener.running()) setShadowMicState('listening');
-      })
-      .catch((e) => {
-        diag(`listener: ${e.message}`);
-        if (live) setShadowMicState('off');
-      });
-    return () => {
-      live = false;
-      listener.stop();
-    };
-  }, [audio, active, setShadowMicState]);
-
-  // Pressing Start in Voice-Follow begins a session at once, so its search is recorded too.
-  useEffect(() => {
-    const onStart = () => beginNowRef.current('voice-follow start');
-    window.addEventListener('vf-shadow-start', onStart);
-    return () => window.removeEventListener('vf-shadow-start', onStart);
-  }, []);
+  }, [wanted]);
+  const recording = enabled && wanted && !diskFull;
+  const startedByRef = useRef('');
+  if (recording && !sessionRef.current)
+    startedByRef.current = asked.autopilot ? 'autopilot' : 'search';
 
   useEffect(() => {
     if (!recording) return undefined;
@@ -340,46 +290,23 @@ const ShadowCollector = () => {
     let segTimer = null;
     let meterTimer = null;
     let meterCtx = null;
-    const withAudio = audio;
     const start = async () => {
       startingRef.current = true;
       try {
-        // A usage log opens no microphone: its loudness comes from Voice Autopilot (if running).
-        const stream = withAudio ? await openMic() : null;
-        const micName = stream ? stream.getAudioTracks()[0]?.label || '' : await micLabel();
+        const stream = await openMic();
+        const micName = stream.getAudioTracks()[0]?.label || '';
         if (stopped) {
-          if (stream) stream.getTracks().forEach((t) => t.stop());
+          stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        // The audio from just before (the listener's pre-roll) opens the session, so the
-        // session clock starts that much earlier and every timeline lines up with it.
-        // A usage log never takes it: a pre-roll left over from a recording that did not start
-        // (recording was switched off, or the microphone failed) is dropped, not written.
-        const pre = withAudio ? preRollRef.current : null;
-        preRollRef.current = null;
-        const startedAt = Date.now();
-        const t0 = startedAt - (pre ? Math.round(pre.seconds * 1000) : 0);
+        const t0 = Date.now();
         const id = new Date(t0).toISOString().replace(/[:.]/g, '-');
         const dir = path.join(shadowRoot(), id);
         fs.mkdirSync(dir, { recursive: true });
-        if (pre) {
-          try {
-            fs.writeFileSync(path.join(dir, 'audio-pre.wav'), listener.wavBytes(pre));
-          } catch (_) {
-            /* never disturb the sevadaar */
-          }
-        }
-        discardRef.current = false;
-        const s = { dir, t0, startedAt, stream, recorder: null, seg: 0 };
+        const s = { dir, t0, startedAt: t0, stream, recorder: null, seg: 0 };
         sessionRef.current = s;
         startingRef.current = false;
-        if (withAudio) setShadowMicState('recording');
         const machine = machineFacts();
-        if (!withAudio) {
-          // A usage log keeps the computer's name and specs, not the login name or location.
-          delete machine.user;
-          delete machine.publicIp;
-        }
         fs.writeFileSync(
           path.join(dir, 'session.json'),
           JSON.stringify(
@@ -387,7 +314,7 @@ const ShadowCollector = () => {
               id,
               tester: logTester,
               machine,
-              audio: withAudio,
+              audio: true,
               startedAt: new Date(t0).toISOString(),
               app: remote.app.getVersion(),
               build: `vf-${VF_FEATURE_VERSION}`,
@@ -398,18 +325,22 @@ const ShadowCollector = () => {
               },
               platform: process.platform,
               microphone: micName,
-              startedBy: startReasonRef.current,
-              preRollSeconds: pre ? Math.round(pre.seconds * 10) / 10 : 0,
+              startedBy: startedByRef.current,
+              // Blind A/B: which bundle the tester saw as A and as B (shadow/slots.js).
+              slots: slots(),
+              // The v6 revision is filled in when its engine is up (the latest on the Hub).
+              models: {
+                zipformer: speechModelName(),
+                v6: { repo: V6_REPO, revision: null },
+              },
             },
             null,
             1,
           ),
         );
-        bus.begin(dir, t0, { audio: withAudio });
-        bus.note({ type: 'session_start', reason: startReasonRef.current });
-        if (pre) bus.note({ type: 'pre_roll', file: 'audio-pre.wav', seconds: pre.seconds });
-        bus.human(labelOf(nav));
-        if (!withAudio) return;
+        bus.begin(dir, t0);
+        bus.note({ type: 'session_start', reason: startedByRef.current });
+        if (!bus.driver()) bus.human(source.labelOf(nav));
         const event = (obj) => {
           try {
             fs.appendFileSync(
@@ -445,7 +376,50 @@ const ShadowCollector = () => {
           s.recFile = file;
           event({ type: 'audio_segment', file: path.basename(file), rate: rec.rate });
           s.stream.getAudioTracks().forEach((t) => t.addEventListener('ended', onEnded));
+          // The v6 engine listens to the same microphone stream (a new one restarts it).
+          if (s.v6Stream !== s.stream) {
+            s.v6Stream = s.stream;
+            v6.start(s.stream).catch((e) => bus.note({ type: 'v6_error', message: e.message }));
+          }
         };
+        // What the v6 engine shows or would show goes to v6.jsonl; its health to events.jsonl.
+        const perf = { ms: [], lag: 0, at: Date.now() };
+        s.v6Off = v6.onMessage((msg) => {
+          if (sessionRef.current !== s) return;
+          if (msg.type === 'card') {
+            const c = msg.card;
+            if (c.verseId != null) bus.v6({ shabadId: c.shabadId, verseId: c.verseId });
+            else bus.v6({ slide: c.chant || true });
+          } else if (msg.type === 'hop') {
+            perf.ms.push(msg.ms);
+            perf.lag = Math.max(perf.lag, msg.lag);
+            if (Date.now() - perf.at >= 60000) {
+              const ms = perf.ms.sort((a, b) => a - b);
+              bus.note({
+                type: 'v6_perf',
+                windows: ms.length,
+                medianMs: ms[Math.floor(ms.length / 2)],
+                maxMs: ms[ms.length - 1],
+                lagPeak: Math.round(perf.lag * 100) / 100,
+              });
+              perf.ms = [];
+              perf.lag = 0;
+              perf.at = Date.now();
+            }
+          } else if (msg.type === 'ready') {
+            bus.note({ type: 'v6_ready', revision: msg.revision });
+            try {
+              const file = path.join(dir, 'session.json');
+              const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+              json.models.v6.revision = msg.revision;
+              fs.writeFileSync(file, JSON.stringify(json, null, 1));
+            } catch (_) {
+              /* never disturb the sevadaar */
+            }
+          } else if (msg.type === 'error') {
+            bus.note({ type: 'v6_error', message: msg.message });
+          }
+        });
         const endSegment = () => {
           if (!s.recorder) return;
           s.recorder.stop();
@@ -502,7 +476,6 @@ const ShadowCollector = () => {
         }, 20000);
       } catch (e) {
         startingRef.current = false;
-        setShadowMicState('off');
         try {
           fs.mkdirSync(shadowRoot(), { recursive: true });
           fs.appendFileSync(
@@ -529,7 +502,8 @@ const ShadowCollector = () => {
       const s = sessionRef.current;
       sessionRef.current = null;
       if (!s) return;
-      setShadowMicState('off');
+      v6.stop();
+      if (s.v6Off) s.v6Off();
       try {
         if (s.recorder) s.recorder.stop();
         s.recorder = null;
@@ -542,70 +516,31 @@ const ShadowCollector = () => {
         /* already gone */
       }
       bus.end();
-      if (discardRef.current) {
-        discardRef.current = false;
-        try {
-          fs.rmSync(s.dir, { recursive: true, force: true });
-          diag(`discarded ${path.basename(s.dir)}: the room started it and no words were heard`);
-        } catch (_) {
-          /* ignore */
-        }
-        return;
-      }
       if (quitting !== true) uploader.enqueueSession(s.dir);
     };
     const onUnload = () => stop(true);
     window.addEventListener('beforeunload', onUnload);
-    uploader.start(shadowRoot(), logTester, { audio: withAudio });
+    uploader.start(shadowRoot(), logTester, { audio: true });
     return () => {
       window.removeEventListener('beforeunload', onUnload);
       stop(false);
     };
-    // Once per active service (or watchdog restart); the label effect records every change.
-    // Recording turned on or off mid-service ends this session and starts the other kind.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recording, restarts, audio]);
+    // Once per Start/Record until Stop (or a watchdog restart).
+  }, [recording, restarts]);
 
-  // Stop when the sevadaar has been idle long enough (service.js decides).
+  // A running session stops when the disk gets too full (storage.js).
   useEffect(() => {
     if (!recording) return undefined;
     const timer = setInterval(() => {
-      const s = sessionRef.current;
       if (storage.mustStop(shadowRoot())) {
         bus.note({ type: 'session_stop', reason: 'disk_low' });
-        setActive(false);
-        return;
+        setDiskFull(true);
       }
-      const reason = service.stopReason({
-        now: Date.now(),
-        startedAt: s ? s.startedAt : Date.now(),
-        startedBy: startReasonRef.current,
-        lastChangeAt: lastChangeRef.current,
-        lastHeardAt: bus.lastHeardAt(),
-        lastSoundAt: bus.lastSoundAt(),
-        vfUpAt: bus.vfUpAt(),
-      });
-      if (!reason) return;
-      bus.note({ type: 'session_stop', reason });
-      if (
-        reason === 'no_words' ||
-        service.discardOnStop({
-          now: Date.now(),
-          startedAt: s ? s.startedAt : Date.now(),
-          startedBy: startReasonRef.current,
-          lastHeardAt: bus.lastHeardAt(),
-          vfUpAt: bus.vfUpAt(),
-        })
-      ) {
-        discardRef.current = true;
-        lastDiscardRef.current = Date.now();
-      }
-      setActive(false);
     }, 20000);
     return () => clearInterval(timer);
   }, [recording]);
 
-  // Watchdog: while a service is active, recording must be on. If it ever stopped, note
+  // Watchdog: between Start and Stop, recording must be on. If it ever stopped, note
   // it and start again.
   useEffect(() => {
     if (!recording) return undefined;
@@ -625,34 +560,29 @@ const ShadowCollector = () => {
     return () => clearInterval(timer);
   }, [recording]);
 
-  // Every change of what is on screen, timestamped against the audio; the first change
-  // after the app opens starts a session.
-  const label = labelOf(nav);
-  const key = JSON.stringify(label);
-  const prevKeyRef = useRef(null);
+  // The sevadaar's own screen changes (source.js tells them from Voice Autopilot's), timestamped
+  // against the audio. While v6 drives, a sevadaar's line is where v6 follows on from.
   useEffect(() => {
-    const prev = prevKeyRef.current;
-    prevKeyRef.current = key;
-    if (sessionRef.current) bus.human(label);
-    if (enabled && !active && service.shouldStart(prev, key) && storage.canStart(shadowRoot())) {
-      let what = 'cleared';
-      if (bus.contentKey(label)) what = bus.contentKey(label);
-      else if (label.slide) what = 'slide';
-      startReasonRef.current = `screen: ${what}`;
-      lastChangeRef.current = Date.now();
-      setActive(true);
-    } else if (prev != null && key !== prev) {
-      lastChangeRef.current = Date.now();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+    const unlisten = source.listenForSevadaar(window);
+    const unwatch = source.watchScreen(GlobalState, source.labelOf, (changed, origin) => {
+      if (origin !== 'sevadaar') return;
+      if (sessionRef.current) bus.human(changed);
+      if (bus.driver() !== 'v6') return;
+      // The sevadaar's line: v6 follows on from it.
+      if (changed.shabadId != null && changed.verseId != null) {
+        v6.guide(changed.shabadId, changed.verseId);
+      }
+    });
+    return () => {
+      unlisten();
+      unwatch();
+    };
+  }, []);
 
-  // First launch (and once more whenever NOTICE_VERSION is bumped): what is recorded, and
-  // a real choice. Registering (name, Gurdwara) is how sessions are grouped, so OK needs a
-  // name; "Turn off recording" needs nothing. If recording is later turned back on without
-  // a registration, the card comes back to ask for the name.
+  // First launch (and once more whenever NOTICE_VERSION is bumped): what is recorded, and the
+  // tester's name and Gurdwara, which group the sessions (blank: the computer's name does).
   const noticeSeen = Number(shadowNotice) >= NOTICE_VERSION;
-  const cardShown = SHADOW_BUILD && shadowRecording !== false && !(registered && noticeSeen);
+  const cardShown = enabled && !noticeSeen;
   const cardShownRef = useRef(cardShown);
   cardShownRef.current = cardShown;
   // The card was open when STTM closed: neither answer was given.
@@ -678,7 +608,7 @@ const ShadowCollector = () => {
     }
     autopilotOnRef.current = autopilotOn;
   }, [autopilotOn]);
-  if (!SHADOW_BUILD || shadowRecording === false || (registered && noticeSeen)) return null;
+  if (!cardShown) return null;
 
   return (
     <div className="shadow-consent">
@@ -686,12 +616,8 @@ const ShadowCollector = () => {
         <div className="shadow-consent-icon" aria-hidden="true">
           <i className="fa fa-microphone" />
         </div>
-        <h2 id="shadow-consent-title">Voice Autopilot records audio</h2>
-        <ShortNotice />
-        <p className="shadow-consent-more">
-          Click the &quot;Recording audio&quot; label at the top of STTM any time for the full
-          details.
-        </p>
+        <h2 id="shadow-consent-title">This test version records audio</h2>
+        <Notice />
         {!registered && (
           <>
             <label htmlFor="shadow-name">
@@ -717,21 +643,9 @@ const ShadowCollector = () => {
         <div className="shadow-consent-actions">
           <button
             type="button"
-            className="shadow-consent-off"
-            onClick={() => {
-              vfAnalytics.once('recording_choice', 'vf_recording_choice', { label: 'declined' });
-              setShadowNotice(NOTICE_VERSION);
-              setShadowRecording(false);
-            }}
-          >
-            Turn off recording
-          </button>
-          <button
-            type="button"
             className="shadow-consent-yes"
-            disabled={!registered && !name.trim()}
             onClick={() => {
-              if (!registered) {
+              if (!registered && name.trim()) {
                 setShadowTester(
                   packTester({
                     name: name.trim(),
@@ -745,7 +659,6 @@ const ShadowCollector = () => {
                 label: 'registered',
               });
               setShadowNotice(NOTICE_VERSION);
-              setShadowRecording(true);
             }}
           >
             OK

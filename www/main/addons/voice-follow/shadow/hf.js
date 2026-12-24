@@ -7,7 +7,7 @@
 //   verse_timestamps.csv               verseId,timestamp_seconds
 //   README.md                          the same front matter
 // so `load_dataset(repo)` gives the same columns as every other recording. Everything of
-// ours goes under sttm/ (the WAV and CSV as that script takes them, our timelines, the
+// ours goes under sttm/ (the CSV as that script takes it, our timelines, the
 // score), where datasets does not look.
 //
 // Uploads use the Hub's own HTTP API (preupload, git-lfs batch, one commit): no extra
@@ -17,12 +17,12 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { HF_NAMESPACE } = require('./config');
-const { sessionToWav, RATE } = require('./wav');
+const { sessionToFlac, flacSeconds, RATE } = require('./flac');
 const { parquetWrite, ByteWriter } = require('./vendor/hyparquet-writer');
 
 const HUB = 'https://huggingface.co';
 const TICK_MS = 2 * 60 * 1000;
-const { fetch } = global; // renderer only (Web Audio is needed for the WAV anyway)
+const { fetch } = global; // renderer only (Web Audio is needed for the audio anyway)
 
 let root = null;
 let timer = null;
@@ -67,7 +67,7 @@ const collectionOf = (name) =>
     .split(/\s+/)
     .join('_');
 
-const readme = ({ timestamp, collection, duration, datasetType }) => `---
+const readme = ({ timestamp, collection, duration, datasetType, app }) => `---
 license: cc-by-4.0
 tags:
   - audio
@@ -77,6 +77,7 @@ duration: ${duration.toFixed(2)}
 video_title: "STTM Desktop Recording ${timestamp}"
 text_source: verse_dataset
 dataset_type: ${datasetType}
+app_version: "${app}"
 approved_count: 0
 total_segments: 0
 auto_approved_count: 0
@@ -94,6 +95,7 @@ Audio captured from STTM Desktop (Voice-Follow experimental build).
 | **Sample Rate** | ${RATE} Hz |
 | **Channels** | Mono |
 | **Collection** | ${collection} |
+| **STTM Desktop** | ${app} |
 
 ## Files
 
@@ -106,8 +108,8 @@ Audio captured from STTM Desktop (Voice-Follow experimental build).
 // The parquet shard datasets' push_to_hub writes for Dataset.from_dict({source_url, audio,
 // duration}).cast_column('audio', Audio(16000)): one row, the audio bytes embedded, and the
 // "huggingface" key-value metadata that makes load_dataset decode the column as Audio.
-function parquetShard(wavFile, timestamp, duration) {
-  const wav = fs.readFileSync(wavFile);
+function parquetShard(flacFile, timestamp, duration) {
+  const flac = fs.readFileSync(flacFile);
   const features = {
     info: {
       features: {
@@ -122,7 +124,7 @@ function parquetShard(wavFile, timestamp, duration) {
     writer,
     columnData: [
       { name: 'source_url', data: [`local://sttm-desktop/recordings/${timestamp}`] },
-      { name: 'audio', data: [{ bytes: new Uint8Array(wav), path: `${timestamp}.wav` }] },
+      { name: 'audio', data: [{ bytes: new Uint8Array(flac), path: `${timestamp}.flac` }] },
       { name: 'duration', data: [duration] },
     ],
     schema: [
@@ -212,21 +214,25 @@ async function uploadLfs(token, repo, file, oid, size) {
   const header = up.header || {};
   if (header.chunk_size) {
     const chunk = Number(header.chunk_size);
+    // The part links are keyed by part number, zero-padded by the Hub ("00001"): the key as given
+    // reads the link, its number gives the position in the file. (As STTM Data, PR #2380.)
     const parts = Object.keys(header)
       .filter((k) => /^\d+$/.test(k))
-      .map(Number)
-      .sort((a, b) => a - b);
+      .map((key) => ({ key, n: Number(key) }))
+      .sort((a, b) => a.n - b.n);
     const fd = fs.openSync(file, 'r');
     const etags = [];
     try {
       // eslint-disable-next-line no-restricted-syntax
-      for (const n of parts) {
+      for (const { key, n } of parts) {
         const buf = Buffer.alloc(Math.min(chunk, size - (n - 1) * chunk));
         fs.readSync(fd, buf, 0, buf.length, (n - 1) * chunk);
         // eslint-disable-next-line no-await-in-loop
-        const r = await fetch(header[String(n)], { method: 'PUT', body: buf });
+        const r = await fetch(header[key], { method: 'PUT', body: buf });
         if (!r.ok) throw new Error(`lfs part ${n} -> ${r.status}`);
-        etags.push({ partNumber: n, etag: r.headers.get('etag') });
+        const etag = r.headers.get('etag');
+        if (!etag) throw new Error(`lfs part ${n}: no etag in the reply`);
+        etags.push({ partNumber: n, etag });
       }
     } finally {
       fs.closeSync(fd);
@@ -250,7 +256,7 @@ async function uploadLfs(token, repo, file, oid, size) {
   }
 }
 
-// One commit with every file: small ones inline, the WAV as an LFS pointer.
+// One commit with every file: small ones inline, the audio as an LFS pointer.
 async function commit(token, repo, files, summary) {
   const pre = await (
     await api(token, `${HUB}/api/datasets/${repo}/preupload/main`, {
@@ -301,16 +307,20 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
   // Build files live in <dir>/hf/ (never uploaded to Azure; removed once pushed).
   const out = path.join(dir, 'hf');
   fs.mkdirSync(out, { recursive: true });
-  const wavFile = path.join(out, `${timestamp}.wav`);
-  const duration = fs.existsSync(wavFile)
-    ? (fs.statSync(wavFile).size - 44) / 2 / RATE
-    : await sessionToWav(dir, wavFile);
+  const flacFile = path.join(out, `${timestamp}.flac`);
+  const shard = path.join(out, 'train-00000-of-00001.parquet');
+  let duration;
+  if (fs.existsSync(flacFile)) duration = flacSeconds(flacFile);
+  else {
+    fs.rmSync(shard, { force: true }); // built from other audio (an older build's WAV)
+    duration = await sessionToFlac(dir, flacFile);
+  }
   if (!(duration > 1)) throw new Error('no audio to push');
   const datasetType = datasetTypeOf(dir);
   fs.writeFileSync(path.join(out, `${timestamp}.csv`), verseCsv(dir));
   fs.writeFileSync(
     path.join(out, 'README.md'),
-    readme({ timestamp, collection, duration, datasetType }),
+    readme({ timestamp, collection, duration, datasetType, app: session.app }),
   );
   // The Hugging Face copy of session.json carries no personal names: the sevadaar's name, the
   // computer's name and its login are removed (as in the Oct 27 backfill); the Gurdwara stays.
@@ -321,8 +331,7 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
     delete shared.machine.user;
   }
   fs.writeFileSync(path.join(out, 'session.json'), JSON.stringify(shared, null, 1));
-  const shard = path.join(out, 'train-00000-of-00001.parquet');
-  if (!fs.existsSync(shard)) fs.writeFileSync(shard, parquetShard(wavFile, timestamp, duration));
+  if (!fs.existsSync(shard)) fs.writeFileSync(shard, parquetShard(flacFile, timestamp, duration));
   const repo = `${namespace}/sttm_desktop_${timestamp.replace(/-/g, '_')}`;
   const entry = (file, p) => {
     const full = fs.existsSync(path.join(out, file)) ? path.join(out, file) : path.join(dir, file);
@@ -342,7 +351,8 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
       'session.json',
       'score.json',
       'human.jsonl',
-      'system.jsonl',
+      'zipformer.jsonl',
+      'v6.jsonl',
       'events.jsonl',
       'activity.jsonl',
     ]
@@ -419,4 +429,4 @@ function stop() {
   timer = null;
 }
 
-module.exports = { start, stop, drain, pushSession, verseCsv, collectionOf, ready };
+module.exports = { start, stop, drain, pushSession, uploadLfs, verseCsv, collectionOf, ready };

@@ -14,7 +14,7 @@
 // Only audio and the model's output are handled here; no Gurbani text.
 //
 // A pack turns it on with model.json "stream": { "chunkFrames": 64, "peekHoldRows": 3 }. The ONNX takes
-// `x` [1, chunkFrames + look-ahead, 80] plus its state tensors, and gives `ctc_log_probs` and new_<state>.
+// `x` [1, chunkFrames + look-ahead, 80] plus its state tensors, and gives the letter probabilities and new_<state>.
 const SR = 16000;
 const FRAME = 160; // samples per feature frame (10 ms)
 const WIN = 400; // samples a frame looks at...
@@ -279,7 +279,9 @@ function sessionRunner(sess, ort) {
   const x = inputs.find((i) => i.name === 'x');
   const states = inputs.filter((i) => i.name !== 'x');
   if (!x || !states.length) throw new Error('stream: the model has no x input or no state');
-  const want = ['ctc_log_probs', ...states.map((s) => `new_${s.name}`)];
+  // The one output that is not a state (`ctc_log_probs` in Khalis's export, `log_probs` in icefall's).
+  const probs = sess.outputNames.find((n) => !n.startsWith('new_'));
+  const want = [probs, ...states.map((s) => `new_${s.name}`)];
   const zeros = () =>
     states.map((s) => {
       const n = s.dims.reduce((a, b) => a * b, 1);
@@ -295,8 +297,8 @@ function sessionRunner(sess, ort) {
     states.forEach((s, i) => {
       feeds[s.name] = st[i];
     });
-    const out = await sess.run(feeds, early ? ['ctc_log_probs'] : want);
-    const lp = out.ctc_log_probs;
+    const out = await sess.run(feeds, early ? [probs] : want);
+    const lp = out[probs];
     return {
       rows: lp.data,
       classes: lp.dims[2],
