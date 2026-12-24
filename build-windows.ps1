@@ -17,6 +17,9 @@ $need = @(
   "build-resources\voice-follow\speech-pack\model.json",
   "build-resources\voice-follow\speech-pack\chars.model",
   "build-resources\voice-follow\speech-pack\zipformer-v1-ctc.fp32.onnx",
+  "build-resources\voice-follow\speech-pack-stream\model.json",
+  "build-resources\voice-follow\speech-pack-stream\chars.model",
+  "build-resources\voice-follow\speech-pack-stream\zipformer-v1-stream.int8.onnx",
   "build-resources\voice-follow\yamnet.onnx"
 )
 $missing = $need | Where-Object { -not (Test-Path $_) }
@@ -89,6 +92,6 @@ npx electron-builder --win --x64 --publish never
 git checkout package.json
 $exe = Get-ChildItem builds\*.exe | Sort-Object LastWriteTime | Select-Object -Last 1
 Write-Host "== DONE: $($exe.FullName) ($([math]::Round($exe.Length/1MB)) MB)"
-Write-Host "   Checks: the installer must contain resources\voice-follow\speech-pack (3 files) and run on a PC"
+Write-Host "   Checks: the installer must contain resources\voice-follow\speech-pack and speech-pack-stream (3 files each) and run on a PC"
 Write-Host "   that never had the app: search works, and %APPDATA%\$appName\voice-follow\shadow\errors.log"
 Write-Host "   shows 'startup ... db query: ok'."

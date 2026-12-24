@@ -19,21 +19,154 @@ const { partialRatio } = require('./fuzz');
 const modelManager = require('./model-manager');
 const pace = require('./pace');
 const speechMusic = require('./speech-music');
+const speechModel = require('./speech-model');
+const choice = require('./model-choice');
 
 let inferPromise = null; // shared session (load the model once)
 let sp = null; // tokenizer is cheap + stateless, share it too
 let loadedInfer = null; // the shared session once it is up (for perfStats)
+
+const loadStream = () => {
+  const m = speechModel.stream();
+  return Infer.create(m.onnx, m.vocab, m);
+};
+
+// The full model is too slow for this computer. Other programs only ever make a computer look slower, so
+// the best of three timings, a little apart, is what counts (the app still opening, a virus scan).
+const TIMINGS = 3;
+const TIMING_GAP_MS = 1500;
+async function tooSlow(infer) {
+  let best = Infinity;
+  for (let k = 0; k < TIMINGS; k += 1) {
+    /* eslint-disable no-await-in-loop */
+    if (k) {
+      await new Promise((ok) => {
+        setTimeout(ok, TIMING_GAP_MS);
+      });
+    }
+    best = Math.min(best, await pace.timeModel(infer, 5, k ? 0 : 2));
+    /* eslint-enable no-await-in-loop */
+    if (pace.keepsUp(best)) return null;
+  }
+  return Math.round(best);
+}
+
+// The choice (model-choice.js, pinned) that the loaded model answers to.
+let applied = null;
+
+// Load the model this computer can run (model-choice.js).
+async function loadModel(onProgress) {
+  applied = choice.pinned();
+  let why = choice.known();
+  if (why) {
+    try {
+      return await loadStream();
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error(`[voice-follow] streaming speech model did not load: ${e.message}`);
+      why = 'failed';
+    }
+  }
+  const full = await Infer.create(await modelManager.ensureModel(onProgress));
+  if (why || !speechModel.stream() || choice.pinned() === 'full') return full;
+  try {
+    const passMs = await tooSlow(full);
+    const before = choice.saved();
+    if (passMs == null) {
+      // Having fallen behind stays on record: this timing cannot see it, and a second time counts more.
+      if (before && before.why === 'slow') choice.forget();
+      return full;
+    }
+    if (passMs <= pace.FAR_TOO_SLOW_MS && !(before && before.why === 'slow')) {
+      choice.remember('slow', { passMs });
+      return full; // a little too slow, seen once: a second start must agree
+    }
+    const light = await loadStream();
+    choice.remember('slow', { passMs });
+    await full.release();
+    return light;
+  } catch (e) {
+    // The full model is loaded and works, only slower than wished.
+    // eslint-disable-next-line no-console
+    console.error(`[voice-follow] streaming speech model did not load: ${e.message}`);
+    return full;
+  }
+}
+
+async function useModel(infer, again) {
+  choice.use(infer.model);
+  loadedInfer = infer;
+  // ~1-2 s: pick the performance tier this computer can keep up with (see pace).
+  await pace.selfTest(infer, { again });
+  return infer;
+}
+
+// "Check this computer" while the streaming model runs: time the full model again and go back to it if
+// this computer keeps up after all. While the full model runs: change to the streaming one if it does not.
+// Only while not listening (the panel shows the check only then); a Start meanwhile waits for the answer.
+async function recheckModel() {
+  const now = await ready(); // eslint-disable-line no-use-before-define
+  if (!speechModel.stream() || choice.pinned()) return now;
+  const wasStream = !!now.model.stream;
+  const work = (async () => {
+    let other = null;
+    try {
+      const full = wasStream ? await Infer.create(await modelManager.ensureModel()) : now;
+      const passMs = await tooSlow(full);
+      if (passMs == null) {
+        choice.forget();
+        if (wasStream) other = full;
+      } else {
+        // Asked for by the sevadaar: this one answer is enough.
+        choice.remember('slow', { passMs, starts: choice.STARTS_AGREE });
+        if (wasStream) await full.release();
+        else other = await loadStream();
+      }
+    } catch (_) {
+      other = null; // the model in use stays
+    }
+    // The model left is not released here: a hidden run may still hold it. It goes once nobody does.
+    return other ? useModel(other, true) : now;
+  })();
+  inferPromise = work;
+  return work;
+}
+
+// The sevadaar chose another model in the settings: change to it. Only while not listening (idle() is
+// asked again right before); otherwise the panel calls again once listening has stopped. Before the
+// first load there is nothing to change: loadModel reads the choice. Returns whether the model changed.
+async function applyPick({ idle = () => true } = {}) {
+  if (!inferPromise || choice.pinned() === applied) return false;
+  const before = await ready(); // eslint-disable-line no-use-before-define
+  if (!idle() || choice.pinned() === applied) return false;
+  applied = choice.pinned();
+  const stream = !!choice.known();
+  // Back to automatic, and nothing known about this computer: time the full model.
+  if (!applied && !stream) return (await recheckModel()) !== before;
+  if (stream === !!before.model.stream) return false;
+  const work = (async () => {
+    try {
+      const other = stream
+        ? await loadStream()
+        : await Infer.create(await modelManager.ensureModel());
+      return await useModel(other, true);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.error(`[voice-follow] the chosen speech model did not load: ${e.message}`);
+      return before; // the model in use stays
+    }
+  })();
+  inferPromise = work;
+  return (await work) !== before;
+}
 
 // Ensure the model is present and the ONNX session is loaded. onProgress(0..1)
 // is called during download only. Safe to call repeatedly — work happens once.
 async function ready(onProgress) {
   if (!inferPromise) {
     inferPromise = (async () => {
-      const modelPath = await modelManager.ensureModel(onProgress);
-      loadedInfer = await Infer.create(modelPath);
-      // ~1-2 s: pick the performance tier this computer can keep up with (see pace).
-      await pace.selfTest(loadedInfer);
-      return loadedInfer;
+      const infer = await loadModel(onProgress);
+      return useModel(infer, false);
     })();
     // If loading fails, clear the cache so a later call can retry.
     inferPromise.catch(() => {
@@ -56,6 +189,11 @@ function isLoaded() {
 // Model-pass timing since the last call (null until the session is loaded); see Infer.
 function perfStats() {
   return loadedInfer ? loadedInfer.perfStats() : null;
+}
+
+// The microphone was opened again: a streaming model starts from silence.
+function newAudio() {
+  if (loadedInfer) loadedInfer.newAudio();
 }
 
 async function createRecognizer(opts = {}) {
@@ -86,7 +224,10 @@ module.exports = {
   ready,
   isReady,
   isLoaded,
+  recheckModel,
+  applyPick,
   perfStats,
+  newAudio,
   createRecognizer,
   createFollower,
   createPaathFollower,

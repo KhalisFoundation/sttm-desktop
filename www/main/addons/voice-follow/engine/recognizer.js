@@ -61,7 +61,8 @@ class Recognizer {
     this.acc = 0;
     pace.markBeat(pcm);
 
-    const shared = sharing ? await sound.pass(this.infer) : null;
+    // A streaming model has heard it all by now: it answers for this very window at no extra cost.
+    const shared = sharing && !this.infer.stream ? await sound.pass() : null;
     const emis = shared
       ? newest(shared, Math.round(this.buf.length / FRAME))
       : await this.infer.emissions(this.buf);

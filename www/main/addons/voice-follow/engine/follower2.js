@@ -886,6 +886,7 @@ class FollowerV2 {
 
   async push(pcm) {
     const res = resampleTo16k(pcm, this.inputSr);
+    this.infer.hear(pcm, res);
     const kind = this.c.akhand ? 'akhand' : 'paath';
     this.win = Math.floor(pace.windowS(this.sung ? 'follower' : kind, this.base.windowS) * SR);
     if (res.length) {

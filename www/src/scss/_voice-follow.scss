@@ -1643,6 +1643,18 @@ $vf2-yellow-bar: #f2c200;
     outline-offset: 1px;
   }
 }
+// Speech model: three choices side by side, one always on.
+.vf-speech-picks {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+  .vf-chip {
+    flex: 1;
+    justify-content: center;
+    padding: 5px 4px;
+    font-size: 11px;
+  }
+}
 .vf-menu-rule {
   height: 1px;
   margin: 10px 0 4px;

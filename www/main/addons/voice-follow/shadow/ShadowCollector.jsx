@@ -16,7 +16,7 @@ const { HF_TOKEN, VF_FEATURE_VERSION, VF_BUILD_COMMIT } = require('./config');
 function speechModelName() {
   try {
     // eslint-disable-next-line global-require
-    return require('../engine/speech-model').active().name;
+    return require('../engine/model-choice').current().name;
   } catch (_) {
     return 'unknown';
   }

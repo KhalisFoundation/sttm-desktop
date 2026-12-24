@@ -10,7 +10,8 @@ const BEAT = 8192; // samples between two passes (0.512 s)
 const WINDOW_S = 10;
 
 class SharedSound {
-  constructor() {
+  constructor(infer) {
+    this.infer = infer;
     this.buf = new Float32Array(KEEP);
     this.clear();
   }
@@ -46,6 +47,7 @@ class SharedSound {
     if (pcm === this.lastChunk) return;
     this.lastChunk = pcm;
     const sound = resampleTo16k(pcm, inputSr);
+    this.infer.hear(pcm, sound);
     for (let i = 0; i < sound.length; i += 1) this.buf[(this.n + i) % KEEP] = sound[i];
     this.n += sound.length;
   }
@@ -61,12 +63,13 @@ class SharedSound {
   }
 
   // The letter scores at the newest beat: { data, frames, C, frame0, beat }, or null under 1 s. One
-  // model pass a beat, whoever asks first.
-  pass(infer, beat = this.beat) {
+  // model pass a beat, whoever asks first. A streaming model (stream.js) knows a window by the chunk
+  // it ends with, so for that one the window ends now.
+  pass(beat = this.beat) {
     if (!this.latest || this.latest.beat !== beat) {
-      const w = this.window(beat * BEAT);
+      const w = this.window(this.infer.stream ? this.n : beat * BEAT);
       const scores = w
-        ? infer.emissions(w.data).then((out) => ({ ...out, frame0: w.frame0, beat }))
+        ? this.infer.emissions(w.data).then((out) => ({ ...out, frame0: w.frame0, beat }))
         : Promise.resolve(null);
       this.latest = { beat, scores };
     }
@@ -76,7 +79,7 @@ class SharedSound {
 
 const sounds = new WeakMap(); // one for each loaded speech model
 function soundOf(infer) {
-  if (!sounds.has(infer)) sounds.set(infer, new SharedSound());
+  if (!sounds.has(infer)) sounds.set(infer, new SharedSound(infer));
   return sounds.get(infer);
 }
 

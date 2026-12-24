@@ -31,9 +31,12 @@ const save = (r) => {
 const ICON = { great: 'fa-check-circle', ok: 'fa-check', below: 'fa-exclamation-triangle' };
 
 const HwCheck = () => {
-  const [result, setResult] = useState(load);
+  const [last, setResult] = useState(load);
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // A result counts only for the speech model it was measured on.
+  const result = last && (last.error || hwcheck.sameModel(last)) ? last : null;
 
   const check = async () => {
     if (running) return;
@@ -94,6 +97,7 @@ const HwCheck = () => {
         title={`${s.cpu} · ${s.cores} cores · ${s.ramGb} GB · ${s.os} ${s.arch}`}
       >
         {!result.error && `${i18n.t(`VOICE_FOLLOW.${sp.key}`, sp.vars)} · `}
+        {result.streaming && `${i18n.t('VOICE_FOLLOW.HW_STREAM')} · `}
         <button type="button" className="vf-hw-link" onClick={copy}>
           {copied ? i18n.t('VOICE_FOLLOW.HW_COPIED') : i18n.t('VOICE_FOLLOW.HW_COPY')}
         </button>

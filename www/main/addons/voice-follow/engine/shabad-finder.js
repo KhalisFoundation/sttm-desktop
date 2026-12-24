@@ -64,7 +64,7 @@ class ShabadFinder {
       return null;
     }
     if (this.sound.beat <= this.beat) return null;
-    const scores = await this.sound.pass(this.infer);
+    const scores = await this.sound.pass();
     if (!scores || scores.beat <= this.beat) return null;
     this.beat = scores.beat;
     const from = Math.max(0, this.since - scores.frame0);

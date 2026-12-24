@@ -59,6 +59,7 @@ const soundOfTexts = (...texts) => {
 const pretendModel = (sure = 0.95) => {
   const infer = {
     passes: 0,
+    hear() {},
     greedy: ({ data, frames, C }) => {
       const ids = [];
       for (let t = 0; t < frames; t += 1) {
@@ -84,11 +85,28 @@ const pretendModel = (sure = 0.95) => {
   };
   return infer;
 };
+// As a streaming model: it is told of each chunk as it comes, and answers only for a window that ends
+// with the newest one. The last frames are not known yet.
+const pretendStream = () => {
+  const infer = pretendModel();
+  const { emissions } = infer;
+  return Object.assign(infer, {
+    stream: {},
+    chunks: [],
+    hear: (_, sound) => infer.chunks.push(sound),
+    emissions: async (buf) => {
+      const newest = infer.chunks[infer.chunks.length - 1];
+      assert.deepStrictEqual(buf.slice(-newest.length), newest);
+      const { data, frames, C } = await emissions(buf);
+      return { data: data.slice(0, (frames - 3) * C), frames: frames - 3, C };
+    },
+  });
+};
 // Calls `hear(chunk, seconds played)` with the sound piece by piece until it returns something.
-const play = async (pcm, hear) => {
-  for (let i = 0; i + CHUNK <= pcm.length; i += CHUNK) {
+const play = async (pcm, hear, size = CHUNK) => {
+  for (let i = 0; i + size <= pcm.length; i += size) {
     // eslint-disable-next-line no-await-in-loop
-    const out = await hear(pcm.slice(i, i + CHUNK), (i + CHUNK) / RATE);
+    const out = await hear(pcm.slice(i, i + size), (i + size) / RATE);
     if (out) return out;
   }
   return null;
@@ -99,16 +117,16 @@ describe('the shared sound', () => {
 
   it('two listeners on one beat share one pass', async () => {
     const infer = pretendModel();
-    const sound = new SharedSound();
+    const sound = new SharedSound(infer);
     sound.push(second(), RATE);
     sound.push(second(), RATE);
-    const [a, b] = await Promise.all([sound.pass(infer), sound.pass(infer)]);
+    const [a, b] = await Promise.all([sound.pass(), sound.pass()]);
     assert.strictEqual(a, b);
     assert.strictEqual(infer.passes, 1);
   });
 
   it('a chunk offered by every listener is kept once', () => {
-    const sound = new SharedSound();
+    const sound = new SharedSound(pretendModel());
     const chunk = second();
     sound.push(chunk, RATE);
     sound.push(chunk, RATE);
@@ -116,19 +134,18 @@ describe('the shared sound', () => {
   });
 
   it('under a second of sound there is nothing to read', async () => {
-    const sound = new SharedSound();
+    const sound = new SharedSound(pretendModel());
     sound.push(new Float32Array(RATE / 2), RATE);
-    assert.strictEqual(await sound.pass(pretendModel()), null);
+    assert.strictEqual(await sound.pass(), null);
   });
 
   it('frames of neighbouring windows line up', async () => {
-    const infer = pretendModel();
-    const sound = new SharedSound();
+    const sound = new SharedSound(pretendModel());
     const starts = [];
     for (let i = 0; i < 14; i += 1) {
       sound.push(second(), RATE);
       // eslint-disable-next-line no-await-in-loop
-      starts.push((await sound.pass(infer))?.frame0 ?? 0);
+      starts.push((await sound.pass())?.frame0 ?? 0);
     }
     assert.ok(starts.every(Number.isInteger));
     assert.ok(starts[starts.length - 1] > 0); // the first sound has left the 10 s window
@@ -136,7 +153,7 @@ describe('the shared sound', () => {
 
   it('every second beat while a Shabad is followed, every beat while one is searched', () => {
     const beats = (following) => {
-      const sound = new SharedSound();
+      const sound = new SharedSound(pretendModel());
       const seen = new Set();
       for (let i = 0; i < 64; i += 1) {
         sound.push(new Float32Array(2048), RATE); // a quarter of a beat
@@ -151,7 +168,7 @@ describe('the shared sound', () => {
 
   it('on a slow computer the beats are as far apart as its pace asks', () => {
     const own = pace.hopS;
-    const sound = new SharedSound();
+    const sound = new SharedSound(pretendModel());
     const seen = new Set();
     try {
       pace.hopS = () => 1.5;
@@ -343,6 +360,26 @@ describe('the follower and the recognizer on one model', () => {
       return infer.passes;
     };
     assert.strictEqual(await passes(true), await passes(false));
+  });
+
+  it('a streaming model hears each chunk once, and is asked for windows that end with one', async () => {
+    const infer = pretendStream();
+    const f = new Follower(infer, null, lines, opts);
+    const r = new Recognizer(infer, { ...opts, windowS: 4, hopS: 0.5 });
+    const shown = new Set();
+    const texts = [];
+    let chunks = 0;
+    const hear = async (pcm) => {
+      chunks += 1;
+      const text = await r.push(pcm);
+      const line = await f.push(pcm);
+      if (text) texts.push(text.text);
+      if (line) shown.add(line.verseId);
+    };
+    await play(soundOfTexts(DAYS, MONTHS, COLOURS), hear, 3000); // no chunk ends on a beat
+    assert.deepStrictEqual([...shown], [100, 101, 102]);
+    assert.ok(texts.join().includes(MONTHS));
+    assert.strictEqual(infer.chunks.length, chunks);
   });
 
   it('it keeps the letter scores its text was read from, for the check before a Bani opens', async () => {

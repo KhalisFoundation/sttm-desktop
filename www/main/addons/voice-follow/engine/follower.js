@@ -61,7 +61,7 @@ class Follower {
     const beat = sound.beatNow(tracker.lead < CLOSE);
     if (beat <= this.beat) return null;
     this.beat = beat;
-    const scores = await sound.pass(this.infer, beat);
+    const scores = await sound.pass(beat);
     if (!scores) return null;
 
     const from = Math.max(0, this.settled - scores.frame0);
