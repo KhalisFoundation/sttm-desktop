@@ -1,10 +1,16 @@
-import { handleRequestControl, getFontSizeSlot } from '../utils';
+import { handleRequestControl, getFontSizeSlot, shareSync } from '../utils';
 import { changeFontSize } from '../../../quick-tools-utils';
 import { trackShabadOpen } from '../../../common/analytics';
+import { createPinAttempts } from '../utils/pin-attempts';
 
 const remote = require('@electron/remote');
 
 const analytics = remote.getGlobal('analytics');
+
+// Wrong PINs from devices on the local network, by the device's address.
+const localPinAttempts = createPinAttempts();
+// Wrong PINs from devices on the online session, by the name the server gives each sender.
+const onlinePinAttempts = createPinAttempts();
 
 const useSocketListeners = (
   socketData,
@@ -40,7 +46,31 @@ const useSocketListeners = (
   setIsAnnouncement,
 ) => {
   if (socketData) {
-    const isPinCorrect = parseInt(socketData.pin, 10) === adminPin;
+    // A local device (`localFrom`) uses the local network's own PIN.
+    const { localFrom } = socketData;
+    const localDevice =
+      localFrom && window.localSync ? window.localSync.host.addressOf(localFrom) : undefined;
+    // On the online session the server names the sender, when it knows which
+    // socket is the desktop's. The desktop's own messages carry no sender.
+    const onlineDevice =
+      !localFrom && shareSync.namesSenders() && typeof socketData.sender === 'string'
+        ? socketData.sender
+        : undefined;
+    const device = localFrom ? localDevice : onlineDevice;
+    const pinAttempts = localFrom ? localPinAttempts : onlinePinAttempts;
+    // A device that keeps sending wrong PINs gets "wrong PIN" for a while whatever it sends,
+    // so the PIN can't be found by trying them all.
+    const isDevicePaused = !!device && pinAttempts.isPaused(device);
+    const isSentPinRight = localFrom
+      ? !!window.localSync && parseInt(socketData.pin, 10) === window.localSync.pin
+      : parseInt(socketData.pin, 10) === adminPin;
+    const isPinCorrect = !isDevicePaused && isSentPinRight;
+    if (device && !isDevicePaused) {
+      pinAttempts.record(device, isPinCorrect);
+    }
+    const reply = localFrom
+      ? (message) => window.localSync && window.localSync.host.send(message, localFrom)
+      : undefined;
     const listenerActions = {
       shabad: (payload) => {
         const shabadId = parseInt(payload.shabadId, 10);
@@ -191,6 +221,7 @@ const useSocketListeners = (
           sundarGutkaBaniId,
           baniLength,
           // mangalPosition,
+          reply,
         ),
       settings: (payload) => {
         const { settings } = payload;

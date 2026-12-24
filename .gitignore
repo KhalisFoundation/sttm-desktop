@@ -17,3 +17,6 @@ venv/
 dist/
 # AI translations database, downloaded at runtime from Azure
 www/assets/ai-translations.*
+# Controller pages, built from sttm-next (packaging/build-desktop-pages.js)
+www/desktop-pages/
+.cache/

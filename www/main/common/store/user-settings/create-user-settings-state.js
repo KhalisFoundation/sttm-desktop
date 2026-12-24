@@ -1,6 +1,7 @@
 import { action } from 'easy-peasy';
 import { convertToCamelCase } from '../../utils';
 import { getControllerFontSizes } from '../../../addons/bani-controller/utils/controller-font-sizes';
+import { isSyncOn, sendToSync } from '../../../addons/bani-controller/utils/sync-send';
 
 // can we change them to import?
 const fs = require('fs');
@@ -88,8 +89,8 @@ const createUserSettingsState = (settingsSchema, savedSettings, userConfigPath) 
 
       const fontSizes = getControllerFontSizes(global.getUserSettings);
 
-      if (window.socket !== undefined && window.socket !== null) {
-        window.socket.emit('data', {
+      if (isSyncOn()) {
+        sendToSync({
           host: 'sttm-desktop',
           type: 'settings',
           settings: {
