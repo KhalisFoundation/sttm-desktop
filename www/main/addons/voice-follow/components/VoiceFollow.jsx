@@ -315,7 +315,7 @@ const SWITCH_HYP_SLICE = 35; // chars of recent decoded audio to score (≈ the 
 const SWITCH_ACOUSTIC_MIN = 0.75; // candidate must match the recent audio at least this well
 // Ardas: the projector shows the Waheguru slide instead of a stale or wrong pangti while the
 // Ardas is said, and Autopilot holds there. Only Ardas, recognised by its own pangtis, puts the
-// slide up (NG_ARDAS_SHABADS); the Shabad heard again for NG_BACK_DECODES decodes in a row (so
+// slide up (NG_ARDAS_SHABADS); the Shabad heard again for NG_BACK_MS without a break (so
 // one quoted pangti does not bring it back) takes it down. A new Shabad starting is the switch
 // judge's (and its seeking slide's).
 const NG_FIT = 0.55; // a decode fits the Shabad on screen at this score (laptop-mic kirtan: 0.5-0.6)
@@ -440,7 +440,7 @@ const ngArdasMarker = (c) => {
   const span = NG_ARDAS_SHABADS[c.shabadId];
   return !span || c.verseId == null || (c.verseId >= span[0] && c.verseId <= span[1]);
 };
-const NG_BACK_DECODES = 8; // (about 4 s of decodes: longer than one quoted pangti)
+const NG_BACK_MS = 3500; // (8 decodes at the 0.5 s hop: longer than one quoted pangti)
 const NG_FOLLOW_CONF = 0.6; // a follower fix counts as Gurbani only when it moves on this surely
 const SWITCH_ACOUSTIC_MARGIN = 0.2; // ...and beat the current shabad by at least this much
 // Length-aware penalty applied to the CANDIDATE score only (the current shabad is
@@ -820,7 +820,7 @@ const RETURN_CONFIRM = 2;
 // A sevadaar tap is folded into the judge, not bolted beside it: the shabad the
 // sevadaar tapped AWAY from is vetoed as a switch candidate for a while, so the
 // same false evidence that put it on screen cannot pull it straight back.
-const TAP_VETO_DECODES = 120; // judged decodes (~1 min of kirtan) the left shabad stays vetoed
+const TAP_VETO_S = 60; // the left shabad stays vetoed this long
 // Bani follow: when two shabads of the same Bani are heard in recitation order
 // (the second within BANI_NEXT_MAX shabads of the first), the recitation is that
 // Bani, so follow the WHOLE Bani instead of shabad by shabad. One shabad alone
@@ -1129,7 +1129,7 @@ function baniPreference(index, recent) {
   return prefer;
 }
 const CORRECTION_SECONDS = 45; // audio kept before a sevadaar correction
-const RETURN_WINDOW_DECODES = 480; // ~2 min at the 0.5 s following hop
+const RETURN_WINDOW_S = 240; // (480 decodes at the 0.5 s hop; a Shabad is now heard about once a second)
 // Strong-win fast path: a win this decisive (far above the 0.60/0.20 confusion
 // zone, inside the >=0.67/>=0.33 zone real switches score) counts double, so a
 // clear new shabad commits in ~2 decodes (~1s) instead of ~3. Borderline matches
@@ -1947,7 +1947,7 @@ const VoiceFollow = () => {
 
   const [status, setStatus] = useState('idle'); // idle|connecting|listening|detecting|error|stopped
   const [autopilot] = useState(true); // hands-free: detect + follow + auto-switch, one press
-  const vetoRef = useRef(null); // { id, left }: shabad a tap just left, and judged decodes remaining
+  const vetoRef = useRef(null); // { id, until }: shabad a tap just left, and when the veto ends
   const kfSwitchRef = useRef({ cur: null, session: null, store: new Map(), last: '' }); // PANKTI_CUMULATION_SWITCH
   const fragRef = useRef({
     cur: null,
@@ -2233,7 +2233,7 @@ const VoiceFollow = () => {
   const curLinesComparedRef = useRef([]);
   const curWordsComparedRef = useRef([]);
   const curProfileRef = useRef(null); // full profile of the current shabad (kept for a fast return)
-  const prevShabadRef = useRef(null); // { id, profile, decodesSince } — shabad we just switched away from
+  const prevShabadRef = useRef(null); // { id, profile, leftAt } — shabad we just switched away from
   const returnSlotRef = useRef(null); // { shabadId, wins, index, lastScore } — in-flight return evaluation
   const curCursorRef = useRef(null); // follower's current line index within the current shabad
   const [switchView, setSwitchView] = useState(null); // { cand, sCand, sCur, wins } for the following-phase UI
@@ -3176,11 +3176,12 @@ const VoiceFollow = () => {
         }
         if (ng.ours) {
           // Only the Shabad on screen heard again, decode after decode, takes the slide down.
-          ng.back = d.s >= NG_BACK_FIT ? ng.back + 1 : 0;
+          if (d.s < NG_BACK_FIT) ng.back = 0;
+          else if (!ng.back) ng.back = now; // since when
           // (Never while the Ardas hold is on: the Shabad on screen may be one the Ardas words
           // matched, and the pauri read aloud fits it, so the slide flickered. The hold ends
           // through sustained singing, a reading found twice, a pick, Stop or the cap.)
-          if (ng.back >= NG_BACK_DECODES && !ng.hold) ngTakeDown('gurbani');
+          if (ng.back && now - ng.back >= NG_BACK_MS && !ng.hold) ngTakeDown('gurbani');
         }
       } else if (d) {
         // The follower moved on through the Shabad: Gurbani. With no hold on, three such moves
@@ -4496,7 +4497,7 @@ const VoiceFollow = () => {
           prevShabadRef.current = {
             id: currentShabadIdRef.current,
             profile: curProfileRef.current,
-            decodesSince: 0,
+            leftAt: Date.now(),
           };
         } else if (!isSwitch || opts.promote) prevShabadRef.current = null;
         curBaniShabadsRef.current = baniId != null || seqWindow ? profile.shabadIds : null;
@@ -4535,7 +4536,7 @@ const VoiceFollow = () => {
             // The sevadaar said "not that one": no return slot back to it, and it
             // cannot win a switch for a while. Any OTHER shabad still can.
             prevShabadRef.current = null;
-            vetoRef.current = { id: from, left: TAP_VETO_DECODES };
+            vetoRef.current = { id: from, until: Date.now() + TAP_VETO_S * 1000 };
           }
           let kind = 'lock';
           if (seqWindow) kind = 'paath_seq';
@@ -6861,8 +6862,7 @@ const VoiceFollow = () => {
             prev.profile &&
             prev.profile.linesCompared
           ) {
-            prev.decodesSince += 1;
-            if (prev.decodesSince > RETURN_WINDOW_DECODES) {
+            if (Date.now() - prev.leftAt > RETURN_WINDOW_S * 1000) {
               prevShabadRef.current = null;
               returnSlotRef.current = null;
             } else {
@@ -6919,10 +6919,7 @@ const VoiceFollow = () => {
 
         // --- Panel feed: every candidate the judge scored this decode. ---
         {
-          if (vetoRef.current) {
-            vetoRef.current.left -= 1;
-            if (vetoRef.current.left <= 0) vetoRef.current = null;
-          }
+          if (vetoRef.current && Date.now() >= vetoRef.current.until) vetoRef.current = null;
           const live = [];
           const sc = switchCandRef.current;
           const bsl = backstopRef.current;

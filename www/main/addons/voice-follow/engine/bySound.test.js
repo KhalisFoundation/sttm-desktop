@@ -522,6 +522,17 @@ describe('the Shabad being sung', () => {
     assert.ok((await wait(long)) > (await wait(BOOK[ONE])));
   });
 
+  it('a Shabad on screen that was never heard has not proved itself, however long it is there', async () => {
+    const wait = async (before) => {
+      const found = await find(make(), [...before, ...BOOK[TWO], ...BOOK[TWO]], ONE);
+      return found.at - secondsOf(before);
+    };
+    const heard = new Array(6).fill(BOOK[ONE]).flat(); // over 30 s
+    const notHeard = [new Array(60).fill(SIMRAN).join(' ')]; // the same
+    assert.ok(secondsOf(notHeard) > 30);
+    assert.ok((await wait(notHeard)) < (await wait(heard)));
+  });
+
   it('unclear sound is left to the other rules', async () => {
     assert.strictEqual(await find(make({ sure: 0.7 }), BOOK[TWO], null), null);
   });

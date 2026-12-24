@@ -13,12 +13,12 @@ const NAMED = 4; // Shabads taken from the text search, for the whole window and
 const RECENT_S = 5;
 const MIN_S = 0.8; // of sound since the Shabad on screen came up
 // How much better the best Shabad must explain the sound...
-const FIRST_OVER_NONE = 9; // ...than "nothing is sung", when nothing is on screen
+const HEARD = 9; // ...than "nothing is sung", to count as heard at all, or to be the first page
 const OVER_NONE = 8; // ...the same, when another Shabad is on screen
 const OVER = 16; // ...than the one on screen
 const LEAD = 6; // ...than the second best
 const LOOKS = 2; // ...so many looks in a row
-const SETTLED_S = 30; // on screen for this long, a Shabad has proved itself: more looks needed
+const SETTLED_S = 30; // on screen for this long and heard, a Shabad has proved itself: more looks needed
 const SETTLED_LOOKS = 4;
 const CLEAR = 0.85; // how sure the model must be of the new Shabad's letters (mean probability)
 const KEEP_SONGS = 64;
@@ -35,6 +35,7 @@ class ShabadFinder {
     this.beat = -1;
     this.onScreen = null;
     this.since = 0; // the frame the Shabad on screen came up
+    this.wasHeard = false; // and whether it has been heard since
     this.streak = { id: null, looks: 0 };
   }
 
@@ -44,6 +45,7 @@ class ShabadFinder {
     if (onScreen === this.onScreen) return;
     this.onScreen = onScreen;
     this.since = Math.round(this.sound.n / FRAME);
+    this.wasHeard = false;
     this.streak = { id: null, looks: 0 };
   }
 
@@ -65,7 +67,7 @@ class ShabadFinder {
     const id = found ? found.id : null;
     this.streak = { id, looks: id === this.streak.id ? this.streak.looks + 1 : 1 };
     const end = scores.frame0 + scores.frames;
-    const settled = onScreen !== null && end - this.since >= SETTLED_S * FPS;
+    const settled = this.wasHeard && end - this.since >= SETTLED_S * FPS;
     if (!found || this.streak.looks < (settled ? SETTLED_LOOKS : LOOKS)) return null;
     if (this.clearness(scores, found.since) < CLEAR) return null;
     return { shabadId: id, verseId: found.song.verseIds[found.line] };
@@ -73,15 +75,18 @@ class ShabadFinder {
 
   async first(scores, heard, from) {
     const none = this.judge.none(heard, from);
-    if (none.score > -FIRST_OVER_NONE) return null; // too little heard
+    if (none.score > -HEARD) return null; // too little heard
     const best = await this.best(await this.named(scores, from), heard, from, none.peaks);
-    return best && best.score - none.score >= FIRST_OVER_NONE && best.lead >= LEAD ? best : null;
+    return best && best.score - none.score >= HEARD && best.lead >= LEAD ? best : null;
   }
 
   // Another Shabad, if it explains the sound clearly better than the one on screen.
   async change(scores, heard, from) {
     const { onScreen } = this;
     const now = this.judge.explain(await this.song(onScreen), heard, from);
+    if (!this.wasHeard) {
+      this.wasHeard = now.score - this.judge.none(heard, from).score >= HEARD;
+    }
     if (now.score > -OVER) return null; // the Shabad on screen is what is sung
     const ids = (await this.named(scores, from)).filter((id) => id !== onScreen);
     const copies = await Promise.all(ids.map((id) => this.ask.same(id, onScreen)));
