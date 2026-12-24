@@ -333,16 +333,23 @@ function saveToken(token) {
   fs.writeFileSync(tokenPath, encryptedToken);
 }
 
+// A token that can't be read here (safe storage unavailable, or encrypted with a key
+// this user, computer or build no longer has) means logged out. Throwing would stop
+// the rest of start-up in the dom-ready handler.
 function retrieveToken() {
   const userDataPath = app.getPath('userData');
   const tokenPath = path.join(userDataPath, 'userToken.enc');
 
   if (fs.existsSync(tokenPath)) {
-    const encryptedToken = fs.readFileSync(tokenPath);
-    if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error('Decryption is not available on this system');
+    try {
+      const encryptedToken = fs.readFileSync(tokenPath);
+      if (!safeStorage.isEncryptionAvailable()) {
+        throw new Error('Decryption is not available on this system');
+      }
+      return safeStorage.decryptString(encryptedToken);
+    } catch (err) {
+      log.warn(`Could not read the saved login token, starting logged out: ${err.message}`);
     }
-    return safeStorage.decryptString(encryptedToken);
   }
 
   return null;
