@@ -6,6 +6,7 @@ import { Switch, Checkbox } from '../../common/sttm-ui';
 import { convertToCamelCase } from '../../common/utils';
 import { settings } from '../../../configs/user-settings.json';
 import { i18n } from '../../common/i18n';
+import { BASE_BANI_OPTIONS } from '../../banidb/constants';
 
 const remote = require('@electron/remote');
 
@@ -16,8 +17,6 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
   const userSettings = useStoreState((state) => state.userSettings);
   const userSettingsActions = useStoreActions((state) => state.userSettings);
   const { containerPadding } = useStoreState((state) => state.viewerSettings);
-
-  const { disabledContent, filteredBaniOptions } = useStoreState((state) => state.navigator);
 
   const handleInputChange = (event) => {
     const value = event.target ? event.target.value : event;
@@ -202,14 +201,10 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
             onChange={handleInputChange}
             style={{ marginRight: '8px' }}
           >
-            {filteredBaniOptions.map((optionObj, optionIndex) => (
+            {BASE_BANI_OPTIONS.map((optionObj, optionIndex) => (
               <optgroup key={`option-${optionIndex}`} label={dropdownLabel(optionObj.label)}>
                 {optionObj.options.map((optionName, nameIndex) => (
-                  <option
-                    key={`option-name-${nameIndex}`}
-                    value={optionName.id}
-                    disabled={disabledContent.includes(optionName.id)}
-                  >
+                  <option key={`option-name-${nameIndex}`} value={optionName.id}>
                     {optionName.text}
                   </option>
                 ))}

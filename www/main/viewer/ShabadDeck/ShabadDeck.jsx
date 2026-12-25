@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
-import { useStoreActions, useStoreState } from 'easy-peasy';
+import { useStoreState } from 'easy-peasy';
 
 import Slide from '../Slide/Slide';
 import QuickTools from '../Slide/QuickTools';
@@ -16,11 +16,9 @@ import PaddingTools from '../Slide/PaddingTools';
 import AutoPlayIcon from '../Slide/AutoPlayIcon';
 import { ShabadInfo } from '../Slide/ShabadInfo';
 import { useShabadInfo } from '../hooks/use-shabad-info';
-import { BASE_BANI_OPTIONS } from '../../banidb/constants';
 import { i18n } from '../../common/i18n';
 
 const os = require('os');
-const aiTranslationDB = require('../../banidb/pss-db');
 const { createVerseScroller } = require('../utils/verse-scroll');
 
 const platform = os.platform();
@@ -42,10 +40,7 @@ function ShabadDeck() {
     pane1,
     pane2,
     pane3,
-    filteredBaniOptions,
   } = useStoreState((state) => state.navigator);
-
-  const { setFilteredBaniOptions } = useStoreActions((state) => state.navigator);
 
   const {
     theme: currentTheme,
@@ -55,8 +50,6 @@ function ShabadDeck() {
     themeBg,
     currentWorkspace,
     defaultPaneId,
-    teekaSource,
-    translationEnglishSource,
   } = useStoreState((state) => state.userSettings);
   const { containerPadding } = useStoreState((state) => state.viewerSettings);
   const showContinuousVerses = akhandpatt;
@@ -138,43 +131,6 @@ function ShabadDeck() {
     Gurmukhi: '',
     Visraam: '',
   });
-
-  const getFilteredBaniOptions = () => {
-    if (!activeVerse.length) return BASE_BANI_OPTIONS;
-
-    try {
-      const translations = JSON.parse(activeVerse[0].Translations);
-
-      // Inject the AI translation when one of its sources is selected, so the
-      // English option's visibility is computed from the text actually shown
-      if (aiTranslationDB.isAiSource(translationEnglishSource)) {
-        const translationText = aiTranslationDB.getTranslation(
-          activeVerse[0].ID,
-          translationEnglishSource,
-        );
-        if (translationText) {
-          if (!translations.en) translations.en = {};
-          translations.en[translationEnglishSource] = translationText;
-        }
-      }
-
-      const visibilityMap = {
-        'teeka-punjabi': translations?.pu?.[teekaSource]?.length,
-        'translation-english': translations?.en?.[translationEnglishSource]?.length,
-        'translation-hindi': translations?.hi?.ss?.length,
-        'translation-spanish': translations?.es?.sn?.length,
-        'transliteration-english': true,
-        'transliteration-hindi': true,
-      };
-
-      return BASE_BANI_OPTIONS.map((group) => ({
-        ...group,
-        options: group.options.filter((option) => visibilityMap[option.id]),
-      }));
-    } catch (error) {
-      return BASE_BANI_OPTIONS;
-    }
-  };
 
   const classNames = (...classes) => classes.filter(Boolean).join(' ');
 
@@ -351,19 +307,6 @@ function ShabadDeck() {
     }
   }, [isMiscSlide]);
 
-  useEffect(() => {
-    const updatedOptions = getFilteredBaniOptions().filter((option) => option.options.length);
-    setFilteredBaniOptions(updatedOptions);
-    global.platform.ipc.send(
-      'update-global-setting',
-      JSON.stringify({
-        actionName: `setFilteredBaniOptions`,
-        payload: updatedOptions,
-        settingType: 'navigator',
-      }),
-    );
-  }, [activeVerse, setFilteredBaniOptions, translationEnglishSource, teekaSource]);
-
   return (
     <>
       {activeVerse.length && akhandpatt ? <AutoPlayIcon /> : null}
@@ -387,12 +330,7 @@ function ShabadDeck() {
         )}
         style={applyTheme()}
       >
-        {!minimizedBySingleDisplay && (
-          <QuickTools
-            isMiscSlide={isMiscSlide}
-            baniOptions={filteredBaniOptions.length ? filteredBaniOptions : BASE_BANI_OPTIONS}
-          />
-        )}
+        {!minimizedBySingleDisplay && <QuickTools isMiscSlide={isMiscSlide} />}
         {!minimizedBySingleDisplay && !akhandpatt && <PaddingTools isMiscSlide={isMiscSlide} />}
         <div
           id="viewer-container-slide-wrapper"
