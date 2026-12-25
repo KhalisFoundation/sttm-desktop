@@ -1,5 +1,5 @@
 const anvaad = require('anvaad-js');
-const { pickEnglish, pickTeeka } = require('../../../common/utils/translation-source');
+const { pickEnglish } = require('../../../common/utils/translation-source');
 
 export const filterRequiredVerseItems = (verses) => {
   let versesNew;
@@ -41,7 +41,11 @@ export const filterOverlayVerseItems = (verses, verseId) => {
       if (Line.Translations) {
         const lineTranslations = JSON.parse(Line.Translations);
         Line.English = pickEnglish(lineTranslations);
-        Line.Punjabi = pickTeeka(lineTranslations);
+        Line.Punjabi =
+          lineTranslations.pu.bdb ||
+          lineTranslations.pu.ss ||
+          lineTranslations.pu.ft ||
+          lineTranslations.pu.ms;
         Line.Spanish = lineTranslations.es.sn;
         Line.Hindi = (lineTranslations.hi && lineTranslations.hi.ss) || '';
       }
