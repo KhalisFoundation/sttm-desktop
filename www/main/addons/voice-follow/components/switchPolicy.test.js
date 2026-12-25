@@ -20,13 +20,13 @@ describe('nextSwitchWins', () => {
     let wins = 0;
     // Borderline: passes the gate but not the strong zone.
     for (let i = 0; i < 2; i += 1) {
-      const r = nextSwitchWins(wins, 0.7, 0.5, CFG);
+      const r = nextSwitchWins(wins, 0.78, 0.5, CFG);
       assert.equal(r.decisive, false);
       wins = r.wins;
     }
     assert.equal(wins, 2);
     assert.ok(wins < CONFIRM, 'must not commit yet');
-    wins = nextSwitchWins(wins, 0.7, 0.5, CFG).wins;
+    wins = nextSwitchWins(wins, 0.78, 0.5, CFG).wins;
     assert.equal(wins, 3);
     assert.ok(wins >= CONFIRM, 'commits on the third borderline win');
   });
@@ -49,6 +49,11 @@ describe('nextSwitchWins', () => {
     assert.equal(r.wins, 0);
   });
 
+  it('ZH1 limits: a 0.70 match, or a 0.16 lead, no longer counts as a win', () => {
+    assert.equal(nextSwitchWins(0, 0.7, 0.4, CFG).wins, 0);
+    assert.equal(nextSwitchWins(0, 0.95, 0.79, CFG).wins, 0);
+  });
+
   it('a non-winning decode steps back but never below zero', () => {
     assert.equal(nextSwitchWins(2, 0.4, 0.5, CFG).wins, 1);
     assert.equal(nextSwitchWins(0, 0.4, 0.5, CFG).wins, 0);
@@ -61,19 +66,19 @@ describe('nextSwitchWins', () => {
   });
 
   it('boundary: just below the strong zone is a slow win only', () => {
-    const r = nextSwitchWins(0, 0.79, 0.5, CFG);
+    const r = nextSwitchWins(0, 0.84, 0.5, CFG);
     assert.equal(r.decisive, false);
     assert.equal(r.wins, 1);
   });
 
   it('boundary: on the strong thresholds counts double', () => {
-    const r = nextSwitchWins(0, 0.8, 0.5, CFG);
+    const r = nextSwitchWins(0, 0.85, 0.5, CFG);
     assert.equal(r.decisive, true);
     assert.equal(r.wins, 2);
   });
 
   it('high absolute score with a thin margin is a slow win only', () => {
-    const r = nextSwitchWins(0, 0.95, 0.79, CFG);
+    const r = nextSwitchWins(0, 0.95, 0.7, CFG);
     assert.equal(r.decisive, false);
     assert.equal(r.wins, 1);
   });
@@ -81,7 +86,7 @@ describe('nextSwitchWins', () => {
   it('mixed strong + borderline commits (2 + 1 = 3)', () => {
     let { wins } = nextSwitchWins(0, 0.9, 0.4, CFG);
     assert.equal(wins, 2);
-    ({ wins } = nextSwitchWins(wins, 0.7, 0.5, CFG));
+    ({ wins } = nextSwitchWins(wins, 0.78, 0.5, CFG));
     assert.ok(wins >= CONFIRM);
   });
 

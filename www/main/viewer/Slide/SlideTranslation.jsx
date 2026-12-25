@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
 
+import { pickEnglish } from '../../common/utils/translation-source';
+
 const SlideTranslation = ({ getFontSize, translationObj, translationHTML, lang, position }) => {
   const { content1FontSize, content2FontSize, content3FontSize, translationEnglishSource } =
     useStoreState((state) => state.userSettings);
@@ -12,7 +14,7 @@ const SlideTranslation = ({ getFontSize, translationObj, translationHTML, lang, 
     if (!translationObj) return null;
     switch (lang) {
       case 'translation-english':
-        return (translationObj.en && translationObj.en[translationEnglishSource]) || null;
+        return pickEnglish(translationObj, translationEnglishSource) || null;
       case 'translation-spanish':
         return (translationObj.es && translationObj.es.sn) || null;
       case 'translation-hindi':
