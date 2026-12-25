@@ -107,7 +107,6 @@ const AutopilotSettingsMenu = () => {
     autopilotEnglish,
     networkControlApi,
     akhandpatt,
-    displayNextLine,
     autopilotPaathEarly,
   } = useStoreState((state) => state.userSettings);
   const {
@@ -115,16 +114,8 @@ const AutopilotSettingsMenu = () => {
     setAutopilotEnglish,
     setNetworkControlApi,
     setAkhandpatt,
-    setDisplayNextLine,
     setAutopilotPaathEarly,
   } = useStoreActions((actions) => actions.userSettings);
-
-  // The same as ticking Akhand Paatth View in Settings: that view has no next line, so the
-  // next-line option goes off with it.
-  const setScrollMode = (on) => {
-    if (on && displayNextLine !== false) setDisplayNextLine(false);
-    setAkhandpatt(on);
-  };
 
   // "Update now": asks the app for the newest version at once. When there is one, STTM downloads
   // it and restarts by itself, with no dialog to wait for. The state is kept here, so it still
@@ -233,7 +224,7 @@ const AutopilotSettingsMenu = () => {
             label={t('SCROLL_MODE')}
             tip={t('SCROLL_MODE_TIP')}
             on={!!akhandpatt}
-            onChange={setScrollMode}
+            onChange={setAkhandpatt}
           />
           {/* When the next pangti goes up in read Paath: the sangat's own choice. Normal is
               Autopilot as it always was. */}
