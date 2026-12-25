@@ -71,7 +71,7 @@ check(
 // 2. Borderline real switch still commits via the full confirmation.
 check(
   'borderline decodes-to-commit',
-  runSwitch([win(0.7, 0.5), win(0.7, 0.5), win(0.7, 0.5)]).commitAt,
+  runSwitch([win(0.78, 0.5), win(0.78, 0.5), win(0.78, 0.5)]).commitAt,
   3,
   'decodes',
 );
@@ -85,23 +85,30 @@ check(
 // 4. Thin-margin high score commits only via the slow path (3, not 2).
 check(
   'thin-margin decodes-to-commit',
-  runSwitch([win(0.95, 0.79), win(0.95, 0.79), win(0.95, 0.79)]).commitAt,
+  runSwitch([win(0.95, 0.7), win(0.95, 0.7), win(0.95, 0.7)]).commitAt,
   3,
   'decodes',
 );
-// 5. Sustained spurious slow wins: the documented acoustic ceiling. Count
-//    schemes cannot separate these from real switches; the real protections
-//    are upstream (6-vote propose gate + 15-char length penalty). Recorded,
-//    not blessed: a future fix that rejects these must flip this to a check.
+// 5. Sustained spurious slow wins at 0.72: rejected since ZH1 raised the floor to 0.75.
+check(
+  'sustained-spurious at 0.72 never commits',
+  runSwitch(Array(12).fill(win(0.72, 0.5))).commitAt,
+  -1,
+  'decodes',
+);
+//    Above the floor the documented acoustic ceiling remains. Count schemes cannot
+//    separate these from real switches; the real protections are upstream (6-vote
+//    propose gate + 15-char length penalty). Recorded, not blessed: a future fix
+//    that rejects these must flip this to a check.
 knownLimit(
-  'sustained-spurious decodes-to-commit',
-  runSwitch([win(0.72, 0.5), win(0.72, 0.5), win(0.72, 0.5)]).commitAt,
+  'sustained-spurious at 0.76 decodes-to-commit',
+  runSwitch([win(0.76, 0.5), win(0.76, 0.5), win(0.76, 0.5)]).commitAt,
   'commits at 3 today; rejecting it is future work',
 );
 // 6. Strong win then a miss then recovery: steps back (2->1), still commits.
 check(
   'strong-miss-recovery commits',
-  runSwitch([win(0.9, 0.4), win(0.4, 0.5), win(0.9, 0.4), win(0.7, 0.5)]).commitAt,
+  runSwitch([win(0.9, 0.4), win(0.4, 0.5), win(0.9, 0.4), win(0.78, 0.5)]).commitAt,
   3,
   'decodes',
 );

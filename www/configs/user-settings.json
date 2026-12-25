@@ -172,14 +172,12 @@
     "akhandpatt": {
       "title": "AKHAND_PATH_VIEW",
       "notes": "CHROMECAST_UNAVAILABLE",
-      "initialValue": false,
-      "disableSetting": "display-next-line"
+      "initialValue": false
     },
     "display-next-line": {
       "title": "NEXT_LINE",
       "notes": "AKHAND_PATH_UNAVAILABLE",
-      "initialValue": false,
-      "disableWhen": "akhandpatt"
+      "initialValue": false
     },
     "left-align": {
       "title": "LEFT_ALIGN",
