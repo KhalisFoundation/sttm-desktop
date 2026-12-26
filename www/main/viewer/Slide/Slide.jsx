@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
-import { CSSTransition } from 'react-transition-group';
+import { CSSTransition, TransitionGroup } from 'react-transition-group';
 
 import SlideTeeka from './SlideTeeka';
 import SlideGurbani from './SlideGurbani';
@@ -60,7 +60,6 @@ const Slide = React.memo((props) => {
   // Next Line stays the sevadaar's own setting; Akhand Paath view already shows the lines that follow,
   // so it is simply not drawn there instead of being switched off.
   const showNextLine = displayNextLine && !showContinuousVerses;
-  const [showVerse, setShowVerse] = useState(true);
 
   const activeVerseRef = useRef(null);
 
@@ -79,20 +78,9 @@ const Slide = React.memo((props) => {
 
   const getFontSize = (verseType) => ({ fontSize: `${verseType}vh` });
 
+  // Chromecast gets the slide that is up now (it waits for a running fade by itself).
   useEffect(() => {
-    if (showContinuousVerses) {
-      setShowVerse(true);
-      return;
-    }
-    setShowVerse(false);
-
-    const timeoutId = setTimeout(() => {
-      setShowVerse(true);
-      global.platform.ipc.send('cast-to-receiver');
-    }, 200);
-
-    // eslint-disable-next-line consistent-return
-    return () => clearTimeout(timeoutId);
+    if (!showContinuousVerses) global.platform.ipc.send('cast-to-receiver');
   }, [verseObj, isMiscSlide, showContinuousVerses]);
 
   useEffect(() => {
@@ -181,6 +169,61 @@ const Slide = React.memo((props) => {
     return !hasOrderMarkup && !hasEnglishTranslation && !hasNextLine;
   };
 
+  const slide = verseObj && (
+    <div
+      className={`verse-slide ${leftAlign ? ' slide-left-align' : ''} ${
+        isOnlyGurbaniVisible() ? ' only-gurbani' : ''
+      }`}
+    >
+      {verseObj.Gurmukhi && (
+        <h1
+          className={`slide-gurbani ${getLarivaarAssistClass()} ${getVishraamType()} ${
+            activeVerseId === verseObj.ID ? 'active-viewer-verse' : ''
+          }`}
+          ref={(el) => {
+            // the slide that is fading out unmounts later: it must not clear the new one's
+            if (el) activeVerseRef.current = el;
+          }}
+          style={{
+            fontWeight: 'normal', // adding style here to reach chromecast
+          }}
+        >
+          <SlideGurbani
+            getFontSize={getFontSize}
+            gurmukhiString={verseObj.Gurmukhi}
+            larivaar={larivaar}
+            vishraamPlacement={verseObj.Visraam ? JSON.parse(verseObj.Visraam) : {}}
+            vishraamSource={vishraamSource}
+          />
+        </h1>
+      )}
+
+      {orderMarkup !== null && orderMarkup}
+
+      {verseObj.English && (
+        <SlideTranslation getFontSize={getFontSize} translationHTML={verseObj.English} />
+      )}
+
+      {showNextLine && nextLineObj && (
+        <div
+          className={`slide-next-line slide-gurbani ${getLarivaarAssistClass()} ${getVishraamType()}`}
+        >
+          <SlideGurbani
+            getFontSize={getFontSize}
+            gurmukhiString={nextLineObj.Gurmukhi}
+            larivaar={larivaar}
+            vishraamPlacement={nextLineObj.Visraam ? JSON.parse(nextLineObj.Visraam) : {}}
+            vishraamSource={vishraamSource}
+          />
+        </div>
+      )}
+    </div>
+  );
+
+  // The next pangti fades in while the one before it fades out, so the screen is never blank
+  // in between. With Slide Transitions off the pangti is simply replaced.
+  const crossFades = slideTransitions && !showContinuousVerses;
+
   return isMiscSlide ? (
     <div className="verse-slide-wrapper">
       {isMiscSlide && <SlideAnnouncement getFontSize={getFontSize} isMiscSlide={isMiscSlide} />}
@@ -195,62 +238,15 @@ const Slide = React.memo((props) => {
         }}
         data-verseid={verseObj.ID}
       >
-        <CSSTransition
-          in={showVerse}
-          timeout={showContinuousVerses || !slideTransitions ? 0 : 300}
-          classNames="fade"
-          unmountOnExit={!showContinuousVerses}
-        >
-          <div
-            className={`verse-slide ${leftAlign ? ' slide-left-align' : ''} ${
-              isOnlyGurbaniVisible() ? ' only-gurbani' : ''
-            }`}
-          >
-            {verseObj && showVerse && (
-              <>
-                {verseObj.Gurmukhi && (
-                  <h1
-                    className={`slide-gurbani ${getLarivaarAssistClass()} ${getVishraamType()} ${
-                      activeVerseId === verseObj.ID ? 'active-viewer-verse' : ''
-                    }`}
-                    ref={activeVerseRef}
-                    style={{
-                      fontWeight: 'normal', // adding style here to reach chromecast
-                    }}
-                  >
-                    <SlideGurbani
-                      getFontSize={getFontSize}
-                      gurmukhiString={verseObj.Gurmukhi}
-                      larivaar={larivaar}
-                      vishraamPlacement={verseObj.Visraam ? JSON.parse(verseObj.Visraam) : {}}
-                      vishraamSource={vishraamSource}
-                    />
-                  </h1>
-                )}
-
-                {orderMarkup !== null && orderMarkup}
-
-                {verseObj.English && (
-                  <SlideTranslation getFontSize={getFontSize} translationHTML={verseObj.English} />
-                )}
-
-                {showNextLine && nextLineObj && (
-                  <div
-                    className={`slide-next-line slide-gurbani ${getLarivaarAssistClass()} ${getVishraamType()}`}
-                  >
-                    <SlideGurbani
-                      getFontSize={getFontSize}
-                      gurmukhiString={nextLineObj.Gurmukhi}
-                      larivaar={larivaar}
-                      vishraamPlacement={nextLineObj.Visraam ? JSON.parse(nextLineObj.Visraam) : {}}
-                      vishraamSource={vishraamSource}
-                    />
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </CSSTransition>
+        {crossFades ? (
+          <TransitionGroup component={null}>
+            <CSSTransition key={verseObj.ID} timeout={300} classNames="fade">
+              {slide}
+            </CSSTransition>
+          </TransitionGroup>
+        ) : (
+          slide
+        )}
       </div>
     )
   );

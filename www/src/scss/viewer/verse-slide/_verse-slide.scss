@@ -235,25 +235,31 @@
   }
 }
 
-// CSSTransition classes
-.fade-enter {
-  opacity: 0;
-}
+// CSSTransition classes. The viewer gives every element a 0.2s transition by id, so these
+// need the id as well to keep the two fades in step.
+#viewer-container {
+  .fade-enter {
+    opacity: 0;
+    transition: none;
+  }
 
-.fade-enter-active {
-  opacity: 1;
-  transition: opacity 300ms ease-in;
-}
+  .fade-enter-active {
+    opacity: 1;
+    transition: opacity 300ms linear;
+  }
 
-.fade-enter-done {
-  opacity: 1;
-}
+  // The pangti that is leaving lies over the same place while the next one comes in.
+  .fade-exit {
+    left: 0;
+    opacity: 1;
+    position: absolute;
+    right: 0;
+    top: 0;
+    transition: none;
+  }
 
-/* Define exit and exit-active states */
-.fade-exit {
-  opacity: 0;
-}
-
-.fade-exit-active {
-  opacity: 0;
+  .fade-exit-active {
+    opacity: 0;
+    transition: opacity 300ms linear;
+  }
 }
