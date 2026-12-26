@@ -335,6 +335,11 @@
       }
     });
 
+    // The Blank slide: nothing of the overlay is shown until something else goes up.
+    socket.on('overlay-blank', blank => {
+      if (!preview) document.body.classList.toggle('overlay-off', !!blank);
+    });
+
     socket.on('update-prefs', data => {
       overlayPrefs = data;
       applyOverlayPrefs();

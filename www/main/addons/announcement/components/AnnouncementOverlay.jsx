@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
+import { ipcRenderer } from 'electron';
 
 import { Overlay, Switch } from '../../../common/sttm-ui';
 import Announcement from './Announcement';
@@ -8,10 +9,19 @@ import { DhanGuru } from './DhanGuru';
 import MiscSlides from './MiscSlides';
 
 const AnnouncementPane = ({ onScreenClose, className }) => {
-  const { isMiscSlideGurmukhi } = useStoreState((state) => state.navigator);
+  const { isMiscSlide, isMiscSlideGurmukhi, isAnnouncement, miscSlideText } = useStoreState(
+    (state) => state.navigator,
+  );
   // const { setIsMiscSlideGurmukhi } = useStoreActions((state) => state.navigator);
 
   const [isGurmukhi, setIsGurmukhi] = useState(isMiscSlideGurmukhi);
+
+  // The Blank slide takes the Bani Overlay off the stream, instead of leaving its empty box there.
+  // (Runs after the effects of the slides below, so a slide's text is sent before the box returns.)
+  const isBlankSlide = isMiscSlide && !isAnnouncement && miscSlideText === '';
+  useEffect(() => {
+    ipcRenderer.send('overlay-blank', { blank: isBlankSlide, slideUp: isMiscSlide });
+  }, [isBlankSlide]);
 
   const changeGurmukhiLanguage = (value) => {
     if (isGurmukhi !== value) {
