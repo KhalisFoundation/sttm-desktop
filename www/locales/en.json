@@ -594,6 +594,8 @@
       "SPEECH_STREAM_TIP": "For slower or older computers: much less work for the computer",
       "SPEECH_WAITING": "Changes as soon as Autopilot is not listening",
       "ADVANCED": "Advanced",
+      "SCROLL_CENTER": "Scroll mode: current pangti in the center",
+      "SCROLL_CENTER_TIP": "Off: the current pangti is at the top of the sangat screen, with the next pangtis below it. On: it is in the center, with the pangti before it above",
       "NETWORK": "Network control API",
       "NETWORK_TIP": "Devices on the network can control Autopilot and slides without a password",
       "UPDATE_VERSION": "Version {{version}}",

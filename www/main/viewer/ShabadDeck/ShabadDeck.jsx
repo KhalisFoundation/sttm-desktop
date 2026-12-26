@@ -45,6 +45,7 @@ function ShabadDeck() {
   const {
     theme: currentTheme,
     akhandpatt,
+    scrollCenter,
     baniLength,
     displayNextLine,
     themeBg,
@@ -274,8 +275,9 @@ function ShabadDeck() {
     pane3,
   ]);
 
-  // Akhand Paath view: keep the current pangti in the middle of the screen. A step to the
-  // next pangti glides; a new Shabad is shown at its place at once (see verse-scroll.js).
+  // Akhand Paath view: keep the current pangti at the top of the screen, with the pangtis that
+  // follow below it (or in the center, if the sevadaar chose that under Advanced). A step to the next pangti glides; a new Shabad is shown at its place at
+  // once (see verse-scroll.js).
   // Before paint, so the new Shabad is never seen at the old one's scroll position.
   useLayoutEffect(() => {
     // No list on screen (another view, or a slide such as the Waheguru slide is up): the
@@ -288,13 +290,11 @@ function ShabadDeck() {
     // The new pangti's id arrives before its Shabad is loaded: wait for the list.
     const verseDOM = verseRefs.current[activeVerseId];
     if (!verseDOM) return;
-    // The Gurbani line itself goes to the middle, not the row with its translations.
-    const line = verseDOM.querySelector('.slide-gurbani') || verseDOM;
     const isNewList = scrolledListRef.current !== listKey;
     scrolledListRef.current = listKey;
-    if (isNewList) scrollerRef.current.jump(line);
-    else scrollerRef.current.glide(line);
-  }, [activeVerseId, showContinuousVerses, listKey]);
+    if (isNewList) scrollerRef.current.jump(verseDOM, !!scrollCenter);
+    else scrollerRef.current.glide(verseDOM, !!scrollCenter);
+  }, [activeVerseId, showContinuousVerses, listKey, scrollCenter]);
 
   useEffect(() => () => scrollerRef.current.stop(), []);
 
