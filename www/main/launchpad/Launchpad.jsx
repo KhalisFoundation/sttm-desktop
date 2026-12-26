@@ -41,7 +41,7 @@ const Launchpad = () => {
   const appState = useStoreState((state) => state.app);
   const { overlayScreen } = appState;
   const navigatorState = useStoreState((state) => state.navigator);
-  const { shortcuts } = navigatorState;
+  const { shortcuts, minimizedBySingleDisplay } = navigatorState;
   const { setShortcuts } = useStoreActions((state) => state.navigator);
   const { setOverlayScreen } = useStoreActions((actions) => actions.app);
   const userSettings = useStoreState((state) => state.userSettings);
@@ -306,6 +306,14 @@ const Launchpad = () => {
           <Navigator />
         </InputContext.Provider>
       </div>
+      {!minimizedBySingleDisplay && (
+        <span
+          className="build-tag"
+          title={i18n.t('DATA_BUILD.DESCRIPTION', { version: remote.app.getVersion() })}
+        >
+          {i18n.t('DATA_BUILD.TAG')}
+        </span>
+      )}
     </>
   );
 };

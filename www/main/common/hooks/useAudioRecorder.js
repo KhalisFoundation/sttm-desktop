@@ -35,6 +35,7 @@ const pushPending = async () => {
 export const useAudioRecorder = () => {
   const recRef = useRef(null);
   const streamRef = useRef(null);
+  const openDeviceRef = useRef(null); // the input the open microphone was opened on
   const pendingRef = useRef(null); // a start that is still opening the microphone
   const soundRef = useRef({ blocks: 0, loud: 0 }); // of the part being recorded
   const agcRef = useRef(false); // the open microphone has automatic gain on
@@ -47,15 +48,19 @@ export const useAudioRecorder = () => {
     window.addEventListener('online', retry);
     const retryTimer = setInterval(retry, RETRY_MS);
 
+    const chosenDevice = () => {
+      try {
+        return window.localStorage.getItem('sttm-data-mic-device') || 'default';
+      } catch (_) {
+        return 'default'; // the system default
+      }
+    };
+
     // Opens the chosen microphone. holdSeconds > 0: audio from before a file is begun is kept
     // (Auto-record waiting for the first pangti).
     const openMic = async (holdSeconds) => {
-      let deviceId = 'default';
-      try {
-        deviceId = window.localStorage.getItem('sttm-data-mic-device') || 'default';
-      } catch (_) {
-        /* the system default */
-      }
+      const deviceId = chosenDevice();
+      openDeviceRef.current = deviceId;
       const { audio, agc } = await inputConstraints(deviceId);
       agcRef.current = agc;
       const stream = await navigator.mediaDevices.getUserMedia({ audio });
@@ -85,7 +90,9 @@ export const useAudioRecorder = () => {
     const startCapture = async (sessionId, folderPath) => {
       setActive(folderPath);
       partStartRef.current = null;
-      if (!recRef.current) await openMic(0);
+      // Auto-record's open microphone is not the input chosen since: change to that one.
+      if (recRef.current && openDeviceRef.current !== chosenDevice()) await closeMic();
+      if (!recRef.current) await openMic(armedRef.current ? PRE_ROLL_S : 0);
       const rec = recRef.current;
       // Audio kept from before this moment is written first, so the file starts that much earlier.
       const held = rec.heldSeconds();
@@ -98,17 +105,23 @@ export const useAudioRecorder = () => {
 
     // Auto-record on: wait with the microphone open (nothing is saved until the first pangti).
     // Off: close the microphone unless a recording is being made.
-    const handleArm = async (_event, { armed }) => {
-      if (pendingRef.current) await pendingRef.current.catch(() => {});
-      armedRef.current = armed;
-      if (armed && !recRef.current) {
-        pendingRef.current = openMic(PRE_ROLL_S).catch((e) => {
-          // eslint-disable-next-line no-console
-          console.warn(`recording: microphone did not start: ${e.message}`);
-        });
-      } else if (!armed && recRef.current && !getActive()) {
-        closeMic();
-      }
+    // Chained on pendingRef straight away, so a Record that comes meanwhile waits for it: never two
+    // microphones open at once.
+    const handleArm = (_event, { armed }) => {
+      const before = pendingRef.current;
+      pendingRef.current = (async () => {
+        if (before) await before.catch(() => {});
+        armedRef.current = armed;
+        // Set up again with another input while waiting: move the open microphone to it now.
+        if (armed && recRef.current && !getActive() && openDeviceRef.current !== chosenDevice()) {
+          await closeMic();
+        }
+        if (armed && !recRef.current) await openMic(PRE_ROLL_S);
+        else if (!armed && recRef.current && !getActive()) await closeMic();
+      })().catch((e) => {
+        // eslint-disable-next-line no-console
+        console.warn(`recording: microphone did not start: ${e.message}`);
+      });
     };
 
     // A part (or a whole recording) is finished: note how complete its audio is, then upload it.
@@ -189,8 +202,13 @@ export const useAudioRecorder = () => {
 
     const handleToggle = async (_event, { isRecording, sessionId, folderPath }) => {
       if (isRecording) {
-        if (pendingRef.current) await pendingRef.current.catch(() => {}); // still opening
-        pendingRef.current = startCapture(sessionId, folderPath).catch((e) => {
+        // Chained straight away (not after an await), so an Auto-record change that comes next
+        // waits for this start, and this start waits for one under way.
+        const before = pendingRef.current;
+        pendingRef.current = (async () => {
+          if (before) await before.catch(() => {}); // still opening
+          await startCapture(sessionId, folderPath);
+        })().catch((e) => {
           // eslint-disable-next-line no-console
           console.warn(`recording: microphone did not start: ${e.message}`);
         });
@@ -208,10 +226,33 @@ export const useAudioRecorder = () => {
       }
     };
 
+    // The input was changed in the Record card while Auto-record waits with its microphone open:
+    // reopen it on the new input now, so the audio from before the first pangti is still there.
+    // Chained on pendingRef straight away, so a Record or Stop that comes next waits for it: never
+    // two microphones open at once.
+    const handleInput = () => {
+      const before = pendingRef.current;
+      pendingRef.current = (async () => {
+        if (before) await before.catch(() => {});
+        if (!armedRef.current || getActive()) return;
+        if (recRef.current) {
+          if (openDeviceRef.current === chosenDevice()) return;
+          await closeMic();
+        }
+        // Also when the microphone did not open on the old input (missing at launch).
+        await openMic(PRE_ROLL_S);
+      })().catch((e) => {
+        // eslint-disable-next-line no-console
+        console.warn(`recording: microphone did not start: ${e.message}`);
+      });
+    };
+    window.addEventListener('sttm-data-input-changed', handleInput);
+
     ipcRenderer.on('recording-toggle', handleToggle);
     ipcRenderer.on('recording-roll', handleRoll);
     ipcRenderer.on('recording-arm', handleArm);
     return () => {
+      window.removeEventListener('sttm-data-input-changed', handleInput);
       ipcRenderer.removeListener('recording-toggle', handleToggle);
       ipcRenderer.removeListener('recording-roll', handleRoll);
       ipcRenderer.removeListener('recording-arm', handleArm);
