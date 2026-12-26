@@ -73,6 +73,30 @@ describe('azure-upload.pushRecording', () => {
     );
   });
 
+  it('Dodra has its own folder, AKJ stays under akhand_kirtan', async () => {
+    const dodra = '2026-12-26T20-00-00-000Z';
+    const akj = '2026-12-26T21-00-00-000Z';
+    const tester = { gurdwara: 'Test Gurdwara Sahib' };
+    const dodraDir = makeRecording(root, dodra, {
+      kind: 'dodra_kirtan',
+      visibility: 'public',
+      tester,
+    });
+    const akjDir = makeRecording(root, akj, {
+      kind: 'akhand_kirtan',
+      visibility: 'public',
+      tester,
+    });
+    assert.equal(
+      await pushRecording(dodraDir, { url: URL, sas: SAS, fetchImpl }),
+      `sttm-data/public/dodra_kirtan/test-gurdwara-sahib/${dodra}`,
+    );
+    assert.equal(
+      await pushRecording(akjDir, { url: URL, sas: SAS, fetchImpl }),
+      `sttm-data/public/akhand_kirtan/test-gurdwara-sahib/${akj}`,
+    );
+  });
+
   it('a recording not marked public is private', async () => {
     const id = '2026-11-05T22-00-00-000Z';
     const dir = makeRecording(root, id, { kind: 'kirtan' });

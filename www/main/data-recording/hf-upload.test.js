@@ -172,6 +172,18 @@ describe('hf-upload.pushRecording', () => {
     );
   });
 
+  it('Dodra has its own folder, AKJ stays under akhand_kirtan', () => {
+    const tester = { gurdwara: 'Gurdwara Sahib Test' };
+    assert.equal(
+      folderOf('x', { kind: 'dodra_kirtan', visibility: 'public', tester }),
+      'public/dodra_kirtan/gurdwara-sahib-test/x',
+    );
+    assert.equal(
+      folderOf('x', { kind: 'akhand_kirtan', visibility: 'public', tester }),
+      'public/akhand_kirtan/gurdwara-sahib-test/x',
+    );
+  });
+
   it('a rejected key throws with the status and leaves no pushed marker', async () => {
     const dir = makeRecording(root, 'a', session);
     fail = { match: '/commit/main', status: 403 };

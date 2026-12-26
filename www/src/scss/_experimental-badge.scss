@@ -23,6 +23,25 @@
   color: $white;
 }
 
+// Bottom right of the window, in the empty strip under the panes: which build this is.
+.build-tag {
+  background-color: #f39c1d;
+  border-radius: 10px;
+  bottom: 10px; // centred in the 40px strip, in line with the panes' right edge
+  color: $black;
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.5px;
+  line-height: 20px;
+  padding: 0 8px;
+  cursor: help;
+  position: fixed;
+  right: 20px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  z-index: 1;
+}
+
 // Right end of the workspace bar: the Voice Autopilot recording chip, then this badge, with a gap so
 // they never overlap. The bar styles every div as a tab, so the group undoes that.
 .workspace-bar .workspace-bar-right {

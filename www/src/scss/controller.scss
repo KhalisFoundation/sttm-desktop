@@ -230,6 +230,156 @@ $gurmukhi-font-family-thick: 'gurbaniakharthick';
   }
 }
 
+// New: what is recorded, Private or Public, and the settings button, in a small row of their own
+// under the workspace bar. The workspace bar (Record, its status, the build badge) is unchanged.
+.recording-options {
+  align-items: center;
+  display: flex;
+  font-family: $body-font-family;
+  gap: 6px;
+  height: 34px;
+  justify-content: flex-end;
+  padding: 0 14px;
+  position: relative;
+  z-index: 10; // its menus over the panes; overlays (Settings: 1200) stay above it
+
+  button {
+    -webkit-appearance: none;
+    appearance: none;
+    border: 0;
+    cursor: pointer;
+    font-family: $body-font-family;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    margin: 0;
+  }
+
+  .rec-dd {
+    position: relative;
+  }
+
+  .rec-dd-btn {
+    align-items: center;
+    background: $sttm-orange;
+    border-radius: 13px;
+    color: #fff;
+    display: inline-flex;
+    gap: 6px;
+    height: 26px;
+    padding: 0 10px;
+    white-space: nowrap;
+
+    &.empty {
+      background: #fff;
+      border: 1px dashed #9ca3af !important;
+      color: #4b5563;
+    }
+
+    .caret {
+      font-size: 11px;
+    }
+  }
+
+  .rec-dd-menu {
+    background: #fff;
+    border: 1px solid #d1d5db;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 150px;
+    padding: 5px;
+    position: absolute;
+    right: 0;
+    top: 32px;
+  }
+
+  .rec-dd-item {
+    align-items: center;
+    background: transparent;
+    border-radius: 7px;
+    color: #1f2937;
+    display: flex;
+    font-size: 12.5px;
+    font-weight: 600;
+    gap: 9px;
+    padding: 8px 10px;
+    text-align: left;
+    white-space: nowrap;
+
+    .fa {
+      text-align: center;
+      width: 16px;
+    }
+
+    &:hover,
+    &:focus {
+      background: #f3f4f6;
+      outline: none;
+    }
+
+    &.on {
+      background: $sttm-orange;
+      color: #fff;
+    }
+  }
+
+  // The default row: nothing chosen (the question the list answers).
+  .rec-dd-none {
+    color: #6b7280 !important;
+    font-size: 11.5px !important;
+
+    &.on {
+      background: #f3f4f6 !important;
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+  }
+
+  // The quick sound check before Record starts.
+  .rec-sound-note {
+    font-size: 12.5px;
+    margin-right: 6px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.checking {
+      color: #6b7280;
+    }
+
+    &.silent {
+      color: #b91c1c;
+      font-weight: 600;
+    }
+  }
+
+  // Opens the Record card (what is recorded, Private/Public, the input).
+  .recording-settings {
+    align-items: center;
+    background: #fff;
+    border: 1px solid #d1d5db !important;
+    border-radius: 50%;
+    color: #4b5563;
+    display: inline-flex;
+    font-size: 14px;
+    height: 26px;
+    justify-content: center;
+    width: 26px;
+
+    &:hover {
+      border-color: #1f2937 !important;
+      color: #1f2937;
+    }
+  }
+}
+
 @keyframes recording-pulse {
   0%,
   100% {
@@ -1029,8 +1179,7 @@ ul {
 
 // The workspace bar greys any div on hover (its tabs, every theme). The right end holds the
 // Record button and the mic chip, not tabs: never grey it.
-.workspace-bar .workspace-bar-right:hover,
-.workspace-bar .recording-controls:hover {
+.workspace-bar .workspace-bar-right:hover {
   background-color: transparent !important;
 }
 

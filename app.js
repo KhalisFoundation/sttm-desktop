@@ -121,7 +121,8 @@ const RECORDING_KINDS = [
   'raag_darbar',
   'paath',
   'sangat_paath',
-  'akhand_kirtan',
+  'akhand_kirtan', // AKJ: sangat sings together, many instruments
+  'dodra_kirtan', // Dodra: fewer instruments, more sangat singing
   'katha',
   'other',
 ];
@@ -245,7 +246,9 @@ function writeRecordingFiles() {
           // seconds from the last pangti going up to the end of this part's audio
           sinceLastPangtiS: Math.round((Date.now() - lastVerseAt) / 100) / 10,
         }),
-        // On the last part of a recording: why it ended ('stop' = Stop was pressed, 'app-closed').
+        // On the last part of a recording: why it ended ('stop' = Stop was pressed, 'app-closed',
+        // 'switch' = the kind, Private/Public or the input was changed while recording, and a new
+        // recording took over; "to" is its kind, when the audio carries on without a gap).
         // Auto-record adds 'idle' = no pangti went up for idleS seconds, so the diwan ended around
         // the last pangti; the audio after it is the tail (the last pangti being sung, then
         // whatever followed). A recording with no part that has "end" was cut short (power, crash)
@@ -287,6 +290,33 @@ function rollRecording() {
   }
 }
 
+// Another kind was picked on the record bar while recording, or Private/Public was changed in the
+// Record card: this recording ends here (its last part says so) and a new one starts at once with
+// the new answers. It rides on rollRecording, so the audio is not interrupted: the renderer
+// switches files between two samples, and the finished part uploads as usual. An Auto-record
+// recording stays one (it still ends by itself).
+function switchRecording({ kind = recordingKind, visibility = recordingVisibility } = {}) {
+  if (!isRecording) return;
+  if (!RECORDING_KINDS.includes(kind) || !RECORDING_VISIBILITY.includes(visibility)) return;
+  if (kind === recordingKind && visibility === recordingVisibility) return;
+  recordingEnd = { reason: 'switch', to: kind };
+  rollRecording(); // writes the last part (with end) and opens the next folder
+  recordingKind = kind;
+  recordingVisibility = visibility;
+  recordingSeries = recordingSessionId; // a new recording: its own series, from part 1
+  recordingPart = 1;
+  clearInterval(recordingPartTimer);
+  recordingPartTimer = setInterval(rollRecording, RECORDING_PART_MS);
+  trackRecording('recording-switched', { value: `${recordingKind}/${recordingVisibility}` });
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('recording-switched', {
+      kind: recordingKind,
+      visibility: recordingVisibility,
+      startedAt: recordingStartTime,
+    });
+  }
+}
+
 function sendArmed() {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('recording-arm', { armed: Boolean(autoArmed) });
@@ -297,10 +327,10 @@ function sendArmed() {
 // Record button. reason: why it ended.
 function toggleRecording(payload = {}, { auto = false, reason = 'stop' } = {}) {
   if (!recordingReady()) return;
-
   // Auto-record set up (the card in Settings) or STTM just opened with it on: remember the
-  // answers and wait for the first pangti. Nothing is recorded yet.
-  if (!isRecording && !auto && payload.always === true) {
+  // answers and wait for the first pangti. Nothing is recorded yet. Set up again while a recording
+  // runs: kept for the next one, and the recording carries on.
+  if (!auto && payload.always === true) {
     autoArmed = {
       kind: RECORDING_KINDS.includes(payload.kind) ? payload.kind : 'kirtan',
       visibility: RECORDING_VISIBILITY.includes(payload.visibility)
@@ -313,6 +343,9 @@ function toggleRecording(payload = {}, { auto = false, reason = 'stop' } = {}) {
     sendArmed();
     return;
   }
+
+  // Record pressed just as Auto-record's first pangti started a recording: not a Stop.
+  if (isRecording && payload.start === true) return;
 
   if (!isRecording) {
     isRecording = true;
@@ -1871,6 +1904,37 @@ ipcMain.on('save-overlay-settings', (event, overlayPrefs) => {
 
 ipcMain.on('toggle-recording', (_event, payload) => {
   toggleRecording(payload || {});
+});
+
+ipcMain.on('switch-recording', (_event, payload) => {
+  switchRecording(payload || {});
+});
+
+// The input was changed in the Record card while recording: another microphone has to be opened,
+// so this recording stops and a new one starts. Auto-record stays on, now with the new input.
+// The input was chosen in the Record card: Auto-record (waiting or recording) uses it from now on,
+// and writes it with its recordings.
+function setArmedInput({ mic, micLabel } = {}) {
+  if (!autoArmed) return;
+  autoArmed = {
+    ...autoArmed,
+    mic: MIC_SOURCES.includes(mic) ? mic : null,
+    micLabel: typeof micLabel === 'string' ? micLabel.slice(0, 120) : '',
+  };
+  store.set('recording.always', autoArmed);
+}
+
+ipcMain.on('set-recording-input', (_event, payload) => setArmedInput(payload || {}));
+
+ipcMain.on('restart-recording', (_event, payload) => {
+  if (!isRecording || !payload) return;
+  const auto = recordingAlways;
+  setArmedInput(payload);
+  const last = recordingEvents[recordingEvents.length - 1];
+  toggleRecording({}, { auto, reason: 'switch' });
+  toggleRecording(payload, { auto });
+  // What is on screen is still on screen in the new recording (as when the kind is switched).
+  if (isRecording && last) recordingEvents = [{ verseId: last.verseId, t: 0, carried: true }];
 });
 
 // The renderer's microphone really started: time the verse events from here, so the
