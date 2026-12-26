@@ -42,6 +42,11 @@ body {
   }
 }
 
+// The Blank slide is up: the box and the logo go too, not only the text.
+.overlay-off .overlay-wrapper {
+  visibility: hidden;
+}
+
 .gurmukhi {
   font-family: 'Gurbani Akhar';
 }

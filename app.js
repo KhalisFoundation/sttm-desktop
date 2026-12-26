@@ -1459,7 +1459,34 @@ ipcMain.on('deleteToken', () => {
   deleteToken();
 });
 
+// The Blank slide hides the Bani Overlay. When a pangti follows it, the pangti goes up first and
+// then the overlay comes back, so the one from before the Blank slide is not seen in between. Going
+// back to the same pangti sends no new line: after a moment the last one is sent again.
+const OVERLAY_BACK_MS = 300;
+let overlayBlank = false;
+let overlayBackTimer = null;
+
+const setOverlayBlank = (blank) => {
+  clearTimeout(overlayBackTimer);
+  overlayBackTimer = null;
+  overlayBlank = blank;
+  io.emit('overlay-blank', blank);
+};
+
+ipcMain.on('overlay-blank', (event, { blank, slideUp }) => {
+  if (blank || slideUp) {
+    setOverlayBlank(blank);
+  } else if (overlayBlank) {
+    clearTimeout(overlayBackTimer);
+    overlayBackTimer = setTimeout(() => {
+      if (lastLine) io.emit('show-line', lastLine);
+      setOverlayBlank(false);
+    }, OVERLAY_BACK_MS);
+  }
+});
+
 io.on('connection', (socket) => {
+  socket.emit('overlay-blank', overlayBlank);
   updateOverlayVars();
   if (lastLine) {
     showLine(lastLine, socket);
@@ -1477,6 +1504,7 @@ ipcMain.on('show-line', (event, arg) => {
     lastLine = linePayload;
     lastPresenterIpc = { channel: 'show-line', data: linePayload };
     showLine(linePayload);
+    if (overlayBackTimer) setOverlayBlank(false);
   }
   if (viewerWindow && !viewerWindow.isDestroyed()) {
     if (!isPaneSync) {
