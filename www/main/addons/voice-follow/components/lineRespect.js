@@ -22,7 +22,7 @@ const APP_WRITE_BURST_MS = 500;
 // (or keep moving forward from it) this long, in this many outputs in a row, each at
 // least this confident.
 const HOLD_MOVE_MS = 2500;
-const HOLD_MOVE_OUTPUTS = 6;
+const HOLD_MOVE_OUTPUTS = 3; // the Shabad follower answers about once a second
 const HOLD_MOVE_CONF = 0.6;
 // An app line change this soon after a sevadaar move is logged against it.
 const OVERRIDE_LOG_S = 10;

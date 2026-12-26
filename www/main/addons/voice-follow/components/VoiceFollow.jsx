@@ -24,7 +24,7 @@ const { slideStrings } = require('../../../common/constants/slidedb');
 // In-process native engine (onnxruntime-node): no Python sidecar, no websocket.
 const engine = require('../engine');
 const speechChoice = require('../engine/model-choice');
-const { Follower: AcousticFollower } = require('../engine/follower');
+const { ctcScore } = require('../engine/ctc-score');
 const { SP: AcousticSP } = require('../engine/sentencepiece');
 const { createRendererRetrieval } = require('../engine/retrieval/renderer-client');
 const { createWarmIndex } = require('./warmIndex');
@@ -315,7 +315,7 @@ const SWITCH_HYP_SLICE = 35; // chars of recent decoded audio to score (≈ the 
 const SWITCH_ACOUSTIC_MIN = 0.75; // candidate must match the recent audio at least this well
 // Ardas: the projector shows the Waheguru slide instead of a stale or wrong pangti while the
 // Ardas is said, and Autopilot holds there. Only Ardas, recognised by its own pangtis, puts the
-// slide up (NG_ARDAS_SHABADS); the Shabad heard again for NG_BACK_DECODES decodes in a row (so
+// slide up (NG_ARDAS_SHABADS); the Shabad heard again for NG_BACK_MS without a break (so
 // one quoted pangti does not bring it back) takes it down. A new Shabad starting is the switch
 // judge's (and its seeking slide's).
 const NG_FIT = 0.55; // a decode fits the Shabad on screen at this score (laptop-mic kirtan: 0.5-0.6)
@@ -440,7 +440,7 @@ const ngArdasMarker = (c) => {
   const span = NG_ARDAS_SHABADS[c.shabadId];
   return !span || c.verseId == null || (c.verseId >= span[0] && c.verseId <= span[1]);
 };
-const NG_BACK_DECODES = 8; // (about 4 s of decodes: longer than one quoted pangti)
+const NG_BACK_MS = 3500; // (8 decodes at the 0.5 s hop: longer than one quoted pangti)
 const NG_FOLLOW_CONF = 0.6; // a follower fix counts as Gurbani only when it moves on this surely
 const SWITCH_ACOUSTIC_MARGIN = 0.2; // ...and beat the current shabad by at least this much
 // Length-aware penalty applied to the CANDIDATE score only (the current shabad is
@@ -820,7 +820,7 @@ const RETURN_CONFIRM = 2;
 // A sevadaar tap is folded into the judge, not bolted beside it: the shabad the
 // sevadaar tapped AWAY from is vetoed as a switch candidate for a while, so the
 // same false evidence that put it on screen cannot pull it straight back.
-const TAP_VETO_DECODES = 120; // judged decodes (~1 min of kirtan) the left shabad stays vetoed
+const TAP_VETO_S = 60; // the left shabad stays vetoed this long
 // Bani follow: when two shabads of the same Bani are heard in recitation order
 // (the second within BANI_NEXT_MAX shabads of the first), the recitation is that
 // Bani, so follow the WHOLE Bani instead of shabad by shabad. One shabad alone
@@ -1129,7 +1129,7 @@ function baniPreference(index, recent) {
   return prefer;
 }
 const CORRECTION_SECONDS = 45; // audio kept before a sevadaar correction
-const RETURN_WINDOW_DECODES = 480; // ~2 min at the 0.5 s following hop
+const RETURN_WINDOW_S = 240; // (480 decodes at the 0.5 s hop; a Shabad is now heard about once a second)
 // Strong-win fast path: a win this decisive (far above the 0.60/0.20 confusion
 // zone, inside the >=0.67/>=0.33 zone real switches score) counts double, so a
 // clear new shabad commits in ~2 decodes (~1s) instead of ~3. Borderline matches
@@ -1158,10 +1158,10 @@ const JUDGE_SHORT_LETTERS = 0;
 // screen last fitted what was heard (NG_FIT, or a follower move) or came on screen. A Shabad that is being sung keeps the
 // span rule's protection against a quoted line; one that nobody has sung for this long has nothing to protect.
 const SWITCH_SPAN_UNHEARD_S = 0;
-// YOUNG_VOTE_SKIP_SIMRAN (Dec 20 2026, round 3; 0 = off, today's behaviour): 1 = a text search made while Waheguru Simran is
+// YOUNG_VOTE_SKIP_SIMRAN (Dec 20 2026, round 3; 0 = off): 1 = a text search made while Waheguru Simran is
 // heard (simranHeard) is not added to the search-vote window of YOUNG_VOTE_S: during Simran the search names the all-Waheguru
 // Shabads, which says nothing about a change of Shabad (as PC_FR_SKIP_SIMRAN for the fragment route).
-const YOUNG_VOTE_SKIP_SIMRAN = 0;
+const YOUNG_VOTE_SKIP_SIMRAN = 1;
 // JUDGE_SHORT_UNHEARD_S (Dec 20 2026, round 3; 0 = no such condition): > 0 = JUDGE_SHORT_LETTERS applies only once this many
 // seconds of heard singing have gone by with none of it fitting the Shabad or Bani on screen (counted as SWITCH_SPAN_UNHEARD_S).
 const JUDGE_SHORT_UNHEARD_S = 0;
@@ -1201,20 +1201,6 @@ const BANI_CUR_SPAN = 8;
 // any reasonably confident frame. (Kept modest so a freshly-switched follower, which
 // starts with low confidence, isn't frozen in place — that read as "stops working".)
 const UI_MOVE_CONF = 0.4;
-// Kirtan Shabad follower: the next pangti shows on one decode when the words heard fit it clearly
-// better than the pangti on screen; when they fit both (a phrase the two pangtis share) it waits for
-// a second decode (Renton, Nov 1: such a phrase moved the screen for 2-4 s, then it came back).
-// Benchmarks may override it (VF_KIRTAN_FOLLOW, JSON).
-const KIRTAN_FOLLOW = (() => {
-  try {
-    if (typeof process !== 'undefined' && process.env && process.env.VF_KIRTAN_FOLLOW) {
-      return JSON.parse(process.env.VF_KIRTAN_FOLLOW);
-    }
-  } catch (_) {
-    /* a bad override: the default below */
-  }
-  return { dwellAdv: 2, advSureGap: 0.15 };
-})();
 // Volume label lines (mic loudness as rms of the raw signal, 0..1; no gain control is applied):
 // below SILENT = no sound, below GOOD = low, below GREAT = good, above = great.
 // The label reads the louder moments (80th percentile of 250 ms windows over the last 4 s),
@@ -1961,7 +1947,7 @@ const VoiceFollow = () => {
 
   const [status, setStatus] = useState('idle'); // idle|connecting|listening|detecting|error|stopped
   const [autopilot] = useState(true); // hands-free: detect + follow + auto-switch, one press
-  const vetoRef = useRef(null); // { id, left }: shabad a tap just left, and judged decodes remaining
+  const vetoRef = useRef(null); // { id, until }: shabad a tap just left, and when the veto ends
   const kfSwitchRef = useRef({ cur: null, session: null, store: new Map(), last: '' }); // PANKTI_CUMULATION_SWITCH
   const fragRef = useRef({
     cur: null,
@@ -2054,6 +2040,7 @@ const VoiceFollow = () => {
     return span > 0 && words / span >= PAATH_SEQ_WPS;
   };
   const recentShabadsRef = useRef([]); // last RECENT_SHABADS plain shabads shown (see baniPreference)
+  const leftAtRef = useRef(new Map()); // when each of them left the screen (two-shabads-in-order rule)
   const autopilotLockRef = useRef(null);
   // Settings > Other Options > "Help Improve Voice-Follow" (on by default): keep the
   // audio before a sevadaar correction, on this computer only.
@@ -2226,6 +2213,7 @@ const VoiceFollow = () => {
 
   const followerRef = useRef(null); // Follower (track a known shabad/bani)
   const recognizerRef = useRef(null); // Recognizer (blind auto-detect)
+  const finderRef = useRef(null); // ShabadFinder (the Shabad found from the sound itself)
   const chainRef = useRef(Promise.resolve()); // serialize async inference per chunk
   // Audio captured but not yet handed to the engines (see AUDIO_BACKLOG_S).
   const backlogRef = useRef({ chunks: [], samples: 0, seconds: 0, peak: 0, merges: 0, notedAt: 0 });
@@ -2245,7 +2233,7 @@ const VoiceFollow = () => {
   const curLinesComparedRef = useRef([]);
   const curWordsComparedRef = useRef([]);
   const curProfileRef = useRef(null); // full profile of the current shabad (kept for a fast return)
-  const prevShabadRef = useRef(null); // { id, profile, decodesSince } — shabad we just switched away from
+  const prevShabadRef = useRef(null); // { id, profile, leftAt } — shabad we just switched away from
   const returnSlotRef = useRef(null); // { shabadId, wins, index, lastScore } — in-flight return evaluation
   const curCursorRef = useRef(null); // follower's current line index within the current shabad
   const [switchView, setSwitchView] = useState(null); // { cand, sCand, sCur, wins } for the following-phase UI
@@ -3188,11 +3176,12 @@ const VoiceFollow = () => {
         }
         if (ng.ours) {
           // Only the Shabad on screen heard again, decode after decode, takes the slide down.
-          ng.back = d.s >= NG_BACK_FIT ? ng.back + 1 : 0;
+          if (d.s < NG_BACK_FIT) ng.back = 0;
+          else if (!ng.back) ng.back = now; // since when
           // (Never while the Ardas hold is on: the Shabad on screen may be one the Ardas words
           // matched, and the pauri read aloud fits it, so the slide flickered. The hold ends
           // through sustained singing, a reading found twice, a pick, Stop or the cap.)
-          if (ng.back >= NG_BACK_DECODES && !ng.hold) ngTakeDown('gurbani');
+          if (ng.back && now - ng.back >= NG_BACK_MS && !ng.hold) ngTakeDown('gurbani');
         }
       } else if (d) {
         // The follower moved on through the Shabad: Gurbani. With no hold on, three such moves
@@ -3488,6 +3477,7 @@ const VoiceFollow = () => {
     srcRef.current = null;
     followerRef.current = null;
     recognizerRef.current = null;
+    finderRef.current = null;
     chainRef.current = Promise.resolve();
     backlogRef.current = { chunks: [], samples: 0, seconds: 0, peak: 0, merges: 0, notedAt: 0 };
     paceOffRef.current?.();
@@ -3866,7 +3856,7 @@ const VoiceFollow = () => {
             baniId: sundarGutkaBaniId,
             ...(SUNG_SKIP_DWELL > 0 ? { sungSkipDwell: SUNG_SKIP_DWELL } : {}),
           })
-        : await engine.createFollower(verses, { inputSr: sampleRate, ...KIRTAN_FOLLOW });
+        : await engine.createFollower(verses, { inputSr: sampleRate, newSession: true });
       if (session !== sessionRef.current) return;
       followerRef.current = follower;
     } catch (e) {
@@ -4477,7 +4467,6 @@ const VoiceFollow = () => {
                   })
                 : await engine.createFollower(profile.verses, {
                     inputSr: sampleRateRef.current,
-                    ...KIRTAN_FOLLOW,
                   });
         } catch (e) {
           if (session !== sessionRef.current) return;
@@ -4508,7 +4497,7 @@ const VoiceFollow = () => {
           prevShabadRef.current = {
             id: currentShabadIdRef.current,
             profile: curProfileRef.current,
-            decodesSince: 0,
+            leftAt: Date.now(),
           };
         } else if (!isSwitch || opts.promote) prevShabadRef.current = null;
         curBaniShabadsRef.current = baniId != null || seqWindow ? profile.shabadIds : null;
@@ -4547,7 +4536,7 @@ const VoiceFollow = () => {
             // The sevadaar said "not that one": no return slot back to it, and it
             // cannot win a switch for a while. Any OTHER shabad still can.
             prevShabadRef.current = null;
-            vetoRef.current = { id: from, left: TAP_VETO_DECODES };
+            vetoRef.current = { id: from, until: Date.now() + TAP_VETO_S * 1000 };
           }
           let kind = 'lock';
           if (seqWindow) kind = 'paath_seq';
@@ -4592,6 +4581,8 @@ const VoiceFollow = () => {
         bsWinsRef.current.clear();
         bsAdoptKeyRef.current = '';
         if (cand.shabadId !== currentShabadIdRef.current) {
+          if (typeof currentShabadIdRef.current === 'number')
+            leftAtRef.current.set(currentShabadIdRef.current, Date.now());
           currentShabadIdRef.current = cand.shabadId;
           curSinceRef.current = Date.now();
           if (typeof cand.shabadId === 'number') {
@@ -4743,7 +4734,7 @@ const VoiceFollow = () => {
       if (
         !opts.promote &&
         baniId == null &&
-        typeof fromId === 'number' &&
+        fromId != null &&
         fromId !== cand.shabadId &&
         session === sessionRef.current &&
         autopilotRef.current &&
@@ -4762,11 +4753,34 @@ const VoiceFollow = () => {
           !lockingRef.current
         ) {
           const prefer = baniPreference(index, recentShabadsRef.current.slice(0, -1));
-          let bani = findBaniSequence(index, fromId, cand.shabadId, prefer);
+          let bani =
+            typeof fromId === 'number'
+              ? findBaniSequence(index, fromId, cand.shabadId, prefer)
+              : null;
+          // Another Shabad in between (a wrong hop, or a line of an earlier piece) does not break the
+          // order: the Shabads that left the screen within SWITCH_SPAN_BANI_AFTER_S count too, the
+          // newest first. Never back to the Bani page just left.
+          if (bani == null)
+            recentShabadsRef.current
+              .slice(0, -1)
+              .reverse()
+              .some((c) => {
+                if (
+                  c === fromId ||
+                  c === cand.shabadId ||
+                  Date.now() - (leftAtRef.current.get(c) || 0) > SWITCH_SPAN_BANI_AFTER_S * 1000
+                )
+                  return false;
+                bani = findBaniSequence(index, c, cand.shabadId, prefer);
+                if (bani === baniIdOf(fromId)) bani = null;
+                if (bani != null) lockRouteRef.current = 'order-past-one'; // bench trace only
+                return bani != null;
+              });
           // The previous shabad may have been locked as the other Bani's copy of the
           // same Gurbani (Sohila's Gagan mai thaal before Aarti's next shabad).
           if (
             bani == null &&
+            typeof fromId === 'number' &&
             (index.byShabad.get(fromId) || []).some((x) => PAATH_READ_BANIS.includes(x.bani))
           ) {
             let copies = null;
@@ -4824,6 +4838,42 @@ const VoiceFollow = () => {
     ],
   );
   autopilotLockRef.current = autopilotLock;
+
+  // The Shabad the sound itself is sure of (engine/shabad-finder), next to the rules below, which
+  // read the recognised text. Left to those rules alone: Banis, Akhand Paath, and katha or Ardas
+  // (our Waheguru slide is up).
+  const findBySound = useCallback(async () => {
+    const finder = finderRef.current;
+    if (!finder || !autopilotRef.current || lockingRef.current) return;
+    const session = sessionRef.current;
+    let onScreen = currentShabadIdRef.current;
+    if (ngRef.current.hold) onScreen = 'other';
+    else if (phaseRef.current === 'searching') onScreen = null;
+    else if (paathSeqRef.current.on) onScreen = 'other';
+    try {
+      const found = await finder.look(onScreen);
+      // Never back to the Shabad the sevadaar just left by hand.
+      if (!found || (vetoRef.current && vetoRef.current.id === found.shabadId)) return;
+      const profile = await loadShabadProfile(found.shabadId);
+      if (
+        session !== sessionRef.current ||
+        !autopilotRef.current ||
+        lockingRef.current ||
+        finderRef.current !== finder ||
+        (phaseRef.current !== 'searching' && currentShabadIdRef.current !== onScreen)
+      )
+        return;
+      const at = profile.verses.findIndex((v) => v.verseId === found.verseId);
+      lockRouteRef.current = 'sound'; // bench trace only
+      autopilotLock({
+        shabadId: found.shabadId,
+        verseId: found.verseId,
+        verse: profile.rawLines[at],
+      });
+    } catch (_) {
+      // the rules below go on without it
+    }
+  }, [autopilotLock, loadShabadProfile]);
 
   // Akhand Paath: the reading crossed into Shabad `sid` of the window (follower output
   // `out`, a pangti of it). Open it on the screen at that pangti, the way a lock does, but
@@ -5076,7 +5126,7 @@ const VoiceFollow = () => {
           );
         if (hyp.length >= 8) {
           const acousticRecognizer = recognizerRef.current;
-          const acousticPcm = acousticRecognizer?.buf;
+          const heardScores = acousticRecognizer?.scores; // what this text was read from
           transcriptAbortRef.current?.abort();
           const request = new AbortController();
           transcriptAbortRef.current = request;
@@ -5219,11 +5269,10 @@ const VoiceFollow = () => {
             top.score >= FIND_PAATH_TEXT_MIN &&
             margin >= AP_LOCK_TEXT_MARGIN &&
             leaders.length >= 3 &&
-            acousticPcm?.length
+            heardScores
           ) {
             try {
               const profiles = await Promise.all(leaders.map((c) => loadShabadProfile(c.shabadId)));
-              const emissions = await acousticRecognizer.infer.emissions(acousticPcm);
               if (
                 session !== sessionRef.current ||
                 !recognizingRef.current ||
@@ -5245,14 +5294,7 @@ const VoiceFollow = () => {
                       const tokens = pangtiPieces(line).flatMap((piece) =>
                         memory.acousticSP.encode(piece),
                       );
-                      // Reuse the follower scorer so acquisition uses the same audio evidence.
-                      return tokens.length
-                        ? // eslint-disable-next-line no-underscore-dangle
-                          AcousticFollower.prototype._ctcScore(emissions, tokens, [
-                            0,
-                            emissions.frames,
-                          ])
-                        : -Infinity;
+                      return tokens.length ? ctcScore(heardScores, tokens) : -Infinity;
                     }),
                   ),
                 }))
@@ -6820,8 +6862,7 @@ const VoiceFollow = () => {
             prev.profile &&
             prev.profile.linesCompared
           ) {
-            prev.decodesSince += 1;
-            if (prev.decodesSince > RETURN_WINDOW_DECODES) {
+            if (Date.now() - prev.leftAt > RETURN_WINDOW_S * 1000) {
               prevShabadRef.current = null;
               returnSlotRef.current = null;
             } else {
@@ -6878,10 +6919,7 @@ const VoiceFollow = () => {
 
         // --- Panel feed: every candidate the judge scored this decode. ---
         {
-          if (vetoRef.current) {
-            vetoRef.current.left -= 1;
-            if (vetoRef.current.left <= 0) vetoRef.current = null;
-          }
+          if (vetoRef.current && Date.now() >= vetoRef.current.until) vetoRef.current = null;
           const live = [];
           const sc = switchCandRef.current;
           const bsl = backstopRef.current;
@@ -7318,7 +7356,10 @@ const VoiceFollow = () => {
 
     if (session !== sessionRef.current) return;
     try {
-      const recognizer = await engine.createRecognizer({ inputSr: sampleRate });
+      const recognizer = await engine.createRecognizer({
+        newSession: true,
+        inputSr: sampleRate,
+      });
       if (session !== sessionRef.current) return;
       recognizerRef.current = recognizer;
     } catch (e) {
@@ -7483,6 +7524,7 @@ const VoiceFollow = () => {
         const r = recognizerRef.current;
         if (r) {
           const rout = await r.push(pcm);
+          await findBySound();
           if (session !== sessionRef.current || recognizerRef.current !== r) return;
           if (rout && rout.text) {
             noteHeard(rout.text, rout.confidence);
@@ -7816,12 +7858,23 @@ const VoiceFollow = () => {
 
     try {
       const recognizer = await engine.createRecognizer({
+        newSession: true,
         inputSr: sampleRate,
         windowS: AP_SEARCH_WIN_S, // starts in the searching phase
         hopS: AP_REC_HOP_S,
       });
       if (session !== sessionRef.current) return;
       recognizerRef.current = recognizer;
+      finderRef.current = recognizer.createFinder({
+        search: async (text, n) => {
+          const client = warmIndex.get();
+          if (client) return client.search(text, n);
+          ensureFlIndex(); // still being built: the sound does not wait for it
+          return null;
+        },
+        load: loadShabadProfile,
+        same: isSameGurbani,
+      });
       if (!shadowing()) vfRunReady();
     } catch (e) {
       if (session !== sessionRef.current) return;

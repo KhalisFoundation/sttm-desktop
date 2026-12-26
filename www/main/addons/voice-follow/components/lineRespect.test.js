@@ -194,17 +194,12 @@ describe('follower seek (adopt)', () => {
     text: words[0],
   }));
   it('the line follower moves to the line and forgets the old line’s score', () => {
-    const sp = { encode: () => [1] };
-    const f = new Follower({}, sp, lines, { inputSr: 16000 });
-    f.cur = 1;
-    f.score[1] = 0;
-    f.score[3] = -2;
+    const f = new Follower({}, null, lines, { inputSr: 16000 });
+    f.seek(1);
     const wrapped = Object.create(f); // as the replay harness wraps it
     assert.equal(wrapped.seek(3), true);
     assert.equal(f.cur, 3);
-    assert.equal(f.score[3], 0);
-    assert.ok(f.score[1] < 0);
-    assert.equal(f.challenger, null);
+    assert.ok(f.tracker.held[3] > f.tracker.held[1]);
     assert.equal(f.seek(99), false);
   });
   it('the paath follower moves to the line', () => {

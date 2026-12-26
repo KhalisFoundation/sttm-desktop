@@ -103,6 +103,7 @@ async function createDriver({
       }
       const rec = new Recognizer(recInfer, opts);
       return {
+        createFinder: (ask) => rec.createFinder(ask),
         push: async (pcm) => {
           const before = performance.now();
           const out = await rec.push(pcm);
@@ -122,7 +123,18 @@ async function createDriver({
       };
     },
   };
-  const engine = engineOverride ? { norm, partialRatio, ...engineOverride } : nativeEngine;
+  const engine = engineOverride
+    ? {
+        norm,
+        partialRatio,
+        ...engineOverride,
+        // a test's own recognizer finds nothing by sound unless it says otherwise
+        createRecognizer: async (...args) => {
+          const rec = await engineOverride.createRecognizer(...args);
+          return rec && { createFinder: () => ({ look: async () => null }), ...rec };
+        },
+      }
+    : nativeEngine;
   class AudioContext {
     constructor() {
       this.sampleRate = sampleRate;
