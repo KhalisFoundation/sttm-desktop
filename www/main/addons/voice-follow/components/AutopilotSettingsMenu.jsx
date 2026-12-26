@@ -107,6 +107,7 @@ const AutopilotSettingsMenu = () => {
     autopilotEnglish,
     networkControlApi,
     akhandpatt,
+    scrollCenter,
     autopilotPaathEarly,
   } = useStoreState((state) => state.userSettings);
   const {
@@ -114,6 +115,7 @@ const AutopilotSettingsMenu = () => {
     setAutopilotEnglish,
     setNetworkControlApi,
     setAkhandpatt,
+    setScrollCenter,
     setAutopilotPaathEarly,
   } = useStoreActions((actions) => actions.userSettings);
 
@@ -170,13 +172,14 @@ const AutopilotSettingsMenu = () => {
     !!autopilotTransliteration ||
     !!autopilotEnglish ||
     !!networkControlApi ||
+    !!scrollCenter ||
     paathEarly > 0 ||
     (twoModels && speechPick !== 'auto');
   const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
   const paathEarlyText = paathEarly
     ? t('PAATH_EARLY_SOONER', { seconds: PAATH_EARLY_SECONDS[paathEarly] })
     : t('PAATH_EARLY_NAME_0');
-  const showAdvanced = advancedOpen || !!networkControlApi;
+  const showAdvanced = advancedOpen || !!networkControlApi || !!scrollCenter;
 
   return (
     <div className="vf-menu" ref={ref}>
@@ -301,13 +304,22 @@ const AutopilotSettingsMenu = () => {
             {t('ADVANCED')}
           </button>
           {showAdvanced && (
-            <Row
-              id="vf-opt-network"
-              label={t('NETWORK')}
-              tip={t('NETWORK_TIP')}
-              on={!!networkControlApi}
-              onChange={setNetworkControlApi}
-            />
+            <>
+              <Row
+                id="vf-opt-scroll-center"
+                label={t('SCROLL_CENTER')}
+                tip={t('SCROLL_CENTER_TIP')}
+                on={!!scrollCenter}
+                onChange={setScrollCenter}
+              />
+              <Row
+                id="vf-opt-network"
+                label={t('NETWORK')}
+                tip={t('NETWORK_TIP')}
+                on={!!networkControlApi}
+                onChange={setNetworkControlApi}
+              />
+            </>
           )}
           {appInfo && (
             <>

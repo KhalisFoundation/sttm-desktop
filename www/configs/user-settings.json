@@ -425,6 +425,11 @@
       "dontApplyClass": true,
       "initialValue": 0
     },
+    "scroll-center": {
+      "title": "SCROLL_CENTER",
+      "dontApplyClass": true,
+      "initialValue": false
+    },
     "shadow-recording": {
       "title": "SHADOW_RECORDING",
       "dontApplyClass": true,

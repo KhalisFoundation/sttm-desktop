@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { topOfScreen, isFar, ease } = require('./verse-scroll');
+const { topOfScreen, centerOfScreen, isFar, ease } = require('./verse-scroll');
 
 const box = { boxHeight: 800, scrollTop: 1000, maxTop: 5000, offset: 20 };
 
@@ -31,6 +31,14 @@ test('a pangti that does not fit under the space above it moves up, never past t
   assert.strictEqual(1000 + 300 - nearly, 50);
   const taller = topOfScreen({ ...box, offset: 100, rowTop: 300, rowHeight: 900 });
   assert.strictEqual(1000 + 300 - taller, 0);
+});
+
+test('center: the Gurbani line is in the middle; the ends of the list and a tall line hold', () => {
+  const line = { ...box, lineTop: 700, lineHeight: 100 };
+  assert.strictEqual(centerOfScreen(line), 1350); // its top is then 350 down: (800 - 100) / 2
+  assert.strictEqual(centerOfScreen({ ...line, scrollTop: 0, lineTop: 20 }), 0);
+  assert.strictEqual(centerOfScreen({ ...line, scrollTop: 4900 }), 5000);
+  assert.strictEqual(centerOfScreen({ ...line, lineTop: 300, lineHeight: 900 }), 1300);
 });
 
 test('a step glides, a jump of more than a screen and a half does not', () => {
