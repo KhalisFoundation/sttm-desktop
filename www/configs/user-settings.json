@@ -18,7 +18,7 @@
         "display-vishraams",
         "vishraam-type",
         "vishraam-source",
-        "slide-transitions",
+        "slide-change",
         "reset-padding"
       ]
     },
@@ -224,9 +224,15 @@
       },
       "initialValue": "sttm2"
     },
-    "slide-transitions": {
+    "slide-change": {
       "title": "SLIDE_TRANSITIONS",
-      "initialValue": true
+      "type": "dropdown",
+      "options": {
+        "instant": "SLIDE_CHANGE_INSTANT",
+        "cross-fade": "SLIDE_CHANGE_CROSS_FADE",
+        "fade-out-in": "SLIDE_CHANGE_FADE_OUT_IN"
+      },
+      "initialValue": "instant"
     },
     "shabad-info": {
       "title": "SHABAD_INFO",

@@ -248,18 +248,27 @@
     transition: opacity 300ms linear;
   }
 
-  // The pangti that is leaving lies over the same place while the next one comes in.
+  // The pangti that is leaving lies over the same place while the next one comes in. It fades
+  // from where it is: on a quick step it may not have come in fully yet.
   .fade-exit {
     left: 0;
-    opacity: 1;
     position: absolute;
     right: 0;
     top: 0;
-    transition: none;
   }
 
   .fade-exit-active {
     opacity: 0;
     transition: opacity 300ms linear;
+  }
+
+  .slide-change-fade-out-in {
+    .fade-enter-active {
+      transition: opacity 250ms linear 250ms;
+    }
+
+    .fade-exit-active {
+      transition: opacity 250ms linear;
+    }
   }
 }

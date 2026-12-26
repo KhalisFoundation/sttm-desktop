@@ -34,6 +34,12 @@ const getTranslationsWithPSS = (verseObj, source) => {
   return translations;
 };
 
+const FADE_TIMEOUTS = {
+  'cross-fade': { enter: 300, exit: 300 },
+  // the next pangti waits until the one before it has gone
+  'fade-out-in': { enter: 500, exit: 250 },
+};
+
 const Slide = React.memo((props) => {
   const { verseObj, nextLineObj, isMiscSlide, continuousView, updateVerseRef } = props;
   const {
@@ -51,7 +57,7 @@ const Slide = React.memo((props) => {
     content2Visibility,
     content3Visibility,
     akhandpatt,
-    slideTransitions,
+    slideChange,
     translationEnglishSource,
   } = useStoreState((state) => state.userSettings);
 
@@ -220,9 +226,9 @@ const Slide = React.memo((props) => {
     </div>
   );
 
-  // The next pangti fades in while the one before it fades out, so the screen is never blank
-  // in between. With Slide Transitions off the pangti is simply replaced.
-  const crossFades = slideTransitions && !showContinuousVerses;
+  // How the next pangti comes up (Settings, Slide Transitions). Instant: it replaces the one
+  // before it. The other two fade; the timings match .fade-* in _verse-slide.scss.
+  const fadeTimeout = showContinuousVerses ? undefined : FADE_TIMEOUTS[slideChange];
 
   return isMiscSlide ? (
     <div className="verse-slide-wrapper">
@@ -231,16 +237,16 @@ const Slide = React.memo((props) => {
   ) : (
     verseObj && (
       <div
-        className={showContinuousVerses ? '' : 'verse-slide-wrapper'}
+        className={showContinuousVerses ? '' : `verse-slide-wrapper slide-change-${slideChange}`}
         id={`verse-${verseObj.ID}`}
         ref={(el) => {
           updateVerseRef(verseObj.ID, el);
         }}
         data-verseid={verseObj.ID}
       >
-        {crossFades ? (
+        {fadeTimeout ? (
           <TransitionGroup component={null}>
-            <CSSTransition key={verseObj.ID} timeout={300} classNames="fade">
+            <CSSTransition key={verseObj.ID} timeout={fadeTimeout} classNames="fade">
               {slide}
             </CSSTransition>
           </TransitionGroup>
