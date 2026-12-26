@@ -105,6 +105,23 @@ const voiceFollowRetrieval = registerRetrievalService({
   isAllowed: (sender) =>
     !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents,
 });
+// Window lifecycle lines go to main.log and to the Voice Autopilot errors.log, which uploads
+// with the session data, so a closed window in the field can be explained from the dashboard.
+let quitRequested = false;
+app.on('before-quit', () => {
+  quitRequested = true;
+});
+const lifeLog = (line) => {
+  log.warn(`[lifecycle] ${line}`);
+  try {
+    const dir = path.join(app.getPath('userData'), 'voice-follow', 'shadow');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'errors.log'), `${new Date().toISOString()} ${line}\n`);
+  } catch (_) {
+    /* never let logging break the app */
+  }
+};
+
 app.once('will-quit', () => {
   voiceFollowRetrieval.dispose().catch(() => {});
 });
@@ -1653,6 +1670,58 @@ app.on('ready', () => {
   });
   mainWindow.webContents.on('render-process-gone', (_e, details) => {
     log.error(`[renderer] gone: ${JSON.stringify(details)}`);
+    lifeLog(`main window renderer gone: ${JSON.stringify(details)}`);
+  });
+  // Why a window went away mid-diwan (Leicester, Dec 2026: the main window closed and nothing
+  // said why): a freeze, a crash, Windows logging off/shutting down, or someone closing it.
+  let frozenAt = 0;
+  mainWindow.on('unresponsive', () => {
+    if (frozenAt) return;
+    frozenAt = Date.now();
+    lifeLog('main window not responding');
+  });
+  mainWindow.on('responsive', () => {
+    if (!frozenAt) return;
+    lifeLog(`main window responding again after ${((Date.now() - frozenAt) / 1000).toFixed(1)} s`);
+    frozenAt = 0;
+  });
+  // Heartbeat: Windows' "not responding" only fires when input waits on the page, so also ask
+  // the page every 10 s; no answer in 15 s is a freeze (logged once, and its end).
+  const heartbeat = setInterval(() => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) {
+      clearInterval(heartbeat);
+      return;
+    }
+    const asked = Date.now();
+    let answered = false;
+    const late = setTimeout(() => {
+      if (!answered && !frozenAt) {
+        frozenAt = asked;
+        lifeLog('main window not responding (no heartbeat for 15 s)');
+      }
+    }, 15000);
+    mainWindow.webContents
+      .executeJavaScript('1', true)
+      .then(() => {
+        answered = true;
+        clearTimeout(late);
+        if (frozenAt) {
+          lifeLog(
+            `main window responding again after ${((Date.now() - frozenAt) / 1000).toFixed(1)} s`,
+          );
+          frozenAt = 0;
+        }
+      })
+      .catch(() => {});
+  }, 10000);
+  mainWindow.on('session-end', () => lifeLog('Windows is logging off or shutting down'));
+  mainWindow.on('close', () => {
+    let how = 'window closed (title bar, Alt+F4 or the taskbar)';
+    if (quitRequested) how = 'app quit (menu, Ctrl+Q or an update)';
+    if (frozenAt) {
+      how += `, while not responding for ${((Date.now() - frozenAt) / 1000).toFixed(1)} s`;
+    }
+    lifeLog(`main window closing: ${how}`);
   });
   mainWindow.webContents.on('did-fail-load', (_e, code, description, url) => {
     log.error(`[renderer] failed to load ${url}: ${code} ${description}`);
