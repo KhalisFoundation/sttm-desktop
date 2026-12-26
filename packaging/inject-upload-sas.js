@@ -64,12 +64,19 @@ if (/['\\\n\r]/.test(sas)) {
   console.error('inject-upload-sas: the SAS contains characters that cannot be injected');
   process.exit(3);
 }
-let out = src.replace(PLACEHOLDER, sas);
-// Optional: a Hugging Face write token for the second copy (never required).
-const hf = (process.env.VF_HF_TOKEN || '').trim();
-if (hf && !/['\\\n\r]/.test(hf) && out.includes('__VF_HF_TOKEN__')) {
-  out = out.replace('__VF_HF_TOKEN__', hf);
-  console.log('inject-upload-sas: Hugging Face token injected');
+// The key ships inside every installer, so anyone can read it there. It may only add files:
+// create and write, nothing else. A key that can read, list or delete would let anyone with
+// an installer fetch or remove the recordings, so such a key fails the build.
+const allowed = (new URLSearchParams(sas.replace(/^\?/, '')).get('sp') || '').split('');
+const extra = allowed.filter((p) => p !== 'c' && p !== 'w');
+if (!allowed.length || extra.length) {
+  console.error(
+    `inject-upload-sas: the SAS must allow create and write only (sp=cw); this one has sp=${allowed.join('') || '(none)'}. Not injected.`,
+  );
+  process.exit(4);
 }
+const out = src.replace(PLACEHOLDER, sas);
+// No Hugging Face token is ever put into a build: a Hugging Face write token can also read,
+// and an installer is public. The second copy on Hugging Face is made from Azure by the team.
 fs.writeFileSync(file, out);
 console.log('inject-upload-sas: upload SAS injected');

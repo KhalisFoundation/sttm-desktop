@@ -1,5 +1,5 @@
 // STTM Data recordings go to Khalis's Azure Blob storage, the same container and append-only
-// key (create, write and list; no read or delete) the Voice Autopilot Shadower uses, but in a
+// key (create and write; no read, list or delete) the Voice Autopilot Shadower uses, but in a
 // folder of their own so the source is always clear:
 //
 //   sttm-data/<private|public>/<kirtan|paath|akhand_kirtan>/<gurdwara>/<recording id>/
