@@ -1,7 +1,8 @@
 // Scrolling for the Akhand Paath view (every pangti of the Shabad in one list).
 //
 // One place decides how the list moves, so each step looks the same:
-//   - the next pangti glides to the middle of the screen, the same ease every time;
+//   - the next pangti glides to the top of the screen, the same ease every time, so the
+//     pangtis that follow are on screen below it;
 //   - a new Shabad (a new list) is shown at its place at once. Gliding there showed the
 //     new Shabad at the old Shabad's scroll position first, then travelled up to the top;
 //   - a far move inside one list (a jump of more than a screen and a half) is also at once.
@@ -16,14 +17,13 @@ const SETTLE_MS = 1500;
 // Slow start, slow stop.
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-// The scroll position that puts the pangti in the middle of the box. A pangti taller than
-// the box starts at the top of it. Kept inside what the box can scroll.
-const centredTop = ({ lineTop, lineHeight, boxHeight, scrollTop, maxTop }) => {
-  const want =
-    lineHeight >= boxHeight
-      ? scrollTop + lineTop
-      : scrollTop + lineTop - (boxHeight - lineHeight) / 2;
-  return Math.max(0, Math.min(maxTop, Math.round(want)));
+// The scroll position that puts the pangti at the top of the box, `offset` px down: where the
+// first pangti of the list sits before any scrolling, so the space the sevadaar set above it is
+// kept. A pangti that would run past the bottom from there moves up, as far as the top edge.
+// Kept inside what the box can scroll, so the last pangtis stay at the end of the list.
+const topOfScreen = ({ rowTop, rowHeight, offset, boxHeight, scrollTop, maxTop }) => {
+  const at = Math.max(0, Math.min(offset, boxHeight - rowHeight));
+  return Math.max(0, Math.min(maxTop, Math.round(scrollTop + rowTop - at)));
 };
 
 const isFar = (from, to, boxHeight) => Math.abs(to - from) > boxHeight * FAR_SCREENS;
@@ -49,9 +49,12 @@ const measure = (el, box) => {
   const isPage = box === page;
   const boxTop = isPage ? 0 : box.getBoundingClientRect().top;
   const boxHeight = isPage ? window.innerHeight : box.clientHeight;
+  // The rows are siblings: the first one shows where the list starts.
+  const firstTop = el.parentElement.firstElementChild.getBoundingClientRect().top;
   return {
-    lineTop: rect.top - boxTop,
-    lineHeight: rect.height,
+    rowTop: rect.top - boxTop,
+    rowHeight: rect.height,
+    offset: firstTop - boxTop + box.scrollTop,
     boxHeight,
     scrollTop: box.scrollTop,
     maxTop: Math.max(0, box.scrollHeight - boxHeight),
@@ -82,7 +85,7 @@ const createVerseScroller = () => {
       if (!el.isConnected) return;
       const box = scrollBox(el);
       const m = measure(el, box);
-      const to = centredTop(m);
+      const to = topOfScreen(m);
       if (to !== m.scrollTop) place(box, to);
     };
     put();
@@ -117,7 +120,7 @@ const createVerseScroller = () => {
     const box = scrollBox(el);
     const m = measure(el, box);
     const from = m.scrollTop;
-    const to = centredTop(m);
+    const to = topOfScreen(m);
     if (to === from) return;
     const still =
       window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -132,7 +135,7 @@ const createVerseScroller = () => {
       if (!start) start = now;
       const t = Math.min(1, (now - start) / GLIDE_MS);
       // Aim at where the pangti is now, in case the list changed size under the glide.
-      const aim = el.isConnected ? centredTop(measure(el, box)) : to;
+      const aim = el.isConnected ? topOfScreen(measure(el, box)) : to;
       place(box, from + (aim - from) * ease(t));
       if (t < 1) {
         frame = requestAnimationFrame(step);
@@ -144,11 +147,11 @@ const createVerseScroller = () => {
     // If the frames stop part-way (the window was covered or minimised), still arrive.
     settle = setTimeout(() => {
       stop();
-      place(box, el.isConnected ? centredTop(measure(el, box)) : to);
+      place(box, el.isConnected ? topOfScreen(measure(el, box)) : to);
     }, GLIDE_MS + 250);
   };
 
   return { jump, glide, stop };
 };
 
-module.exports = { createVerseScroller, centredTop, isFar, ease, GLIDE_MS, FAR_SCREENS };
+module.exports = { createVerseScroller, topOfScreen, isFar, ease, GLIDE_MS, FAR_SCREENS };
