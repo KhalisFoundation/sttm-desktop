@@ -1,0 +1,16 @@
+{
+  "kirtan": {
+    "rightShabadPct": 96.3,
+    "wrongShabadS": 0,
+    "blankS": 6.7,
+    "slowestFindS": 6.7
+  },
+  "akhand-paath": {
+    "rightShabadPct": 93.3,
+    "wrongShabadS": 3.9,
+    "blankS": 3.6,
+    "slowestFindS": 3.9,
+    "rightPangtiPct": 83.2,
+    "pangtiLateS": 0.6
+  }
+}

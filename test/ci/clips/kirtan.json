@@ -1,0 +1,24 @@
+{
+ "name": "Kirtan, 3 minutes",
+ "audio": "https://huggingface.co/datasets/khalisfoundation/GurbaniAutopilotBench-Train/resolve/852b4ead74f2b298bd9b57b3d1ef49b17cd2b387/1-kirtan-shabad/rn34/audio.wav",
+ "sha256": "6a80cc5d08bf86f453a34756e3682ec6e645a9110d8bdcfcd3fa428e58981c13",
+ "seconds": 180,
+ "shabads": [
+  {
+   "ids": [
+    1450,
+    3724
+   ],
+   "start": 0,
+   "end": 30
+  },
+  {
+   "ids": [
+    297,
+    3724
+   ],
+   "start": 30,
+   "end": 180
+  }
+ ]
+}

@@ -13,6 +13,18 @@ const DRIVER_SHA256 = require('crypto')
   .digest('hex');
 
 const ROOT = path.resolve(__dirname, '../..');
+const REPLAY_START = Date.UTC(2026, 0, 1);
+// What the component imports only to draw (a replay has no screen).
+const isDrawingOnly = (id) =>
+  /\/(common\/sttm-ui|results-translit)$/.test(id) ||
+  /^(react-dom|\.\/(autopilotSlot|AudioCaptureIcon|HwCheck|HelpLinks|MicAdvice|phoneLink|PhoneMic)(\.jsx)?)$/.test(
+    id,
+  );
+const drawnNothing = new Proxy(() => null, {
+  get: (t, k) => (k === '__esModule' ? true : k === 'then' ? undefined : () => null),
+});
+// Opening content in a navigator pane: nothing to show it in.
+const noPane = { __esModule: true, default: () => () => {} };
 const COMPONENT = path.join(ROOT, 'www/main/addons/voice-follow/components/VoiceFollow.jsx');
 
 async function createDriver({
@@ -29,13 +41,16 @@ async function createDriver({
   retrievalHooks = {},
   eventClock,
   traceRecognizerInputs = false,
+  // A whole recording through the real engine, the same on every run (test/ci): the component's clock
+  // is the audio's, and each piece of audio waits until all the work it started is done.
+  replay = false,
 } = {}) {
   const { Infer, norm } = require('../../www/main/addons/voice-follow/engine/infer');
   const { Recognizer } = require('../../www/main/addons/voice-follow/engine/recognizer');
   const { Follower } = require('../../www/main/addons/voice-follow/engine/follower');
   const { SP } = require('../../www/main/addons/voice-follow/engine/sentencepiece');
   const { partialRatio } = require('../../www/main/addons/voice-follow/engine/fuzz');
-  const infer = engineOverride ? null : await Infer.create(model);
+  const infer = engineOverride || replay ? null : await Infer.create(model);
   const sp = SP.load();
   const modules = new Map();
   const realmHandles = new Set();
@@ -69,7 +84,16 @@ async function createDriver({
       setMiscSlideText: () => {},
     },
     app: { setOverlayScreen: () => {} },
+    userSettings: {},
   };
+  if (replay) {
+    // A Bani opens as in Sundar Gutka: reported as content 'bani:<id>'. Any other store action the
+    // component calls changes nothing that a replay looks at.
+    actions.navigator.setSundarGutkaBaniId = (id) => emit('shabad', { shabadId: `bani:${id}` });
+    Object.keys(actions).forEach((group) => {
+      actions[group] = new Proxy(actions[group], { get: (t, k) => t[k] || (() => {}) });
+    });
+  }
   const state = { navigator: initialNavigator, userSettings: { baniLength: 'short' } };
   const react = {
     useState: (value) => [value, onState],
@@ -123,7 +147,8 @@ async function createDriver({
       };
     },
   };
-  const engine = engineOverride
+  const appEngine = () => require('../../www/main/addons/voice-follow/engine');
+  const testEngine = engineOverride
     ? {
         norm,
         partialRatio,
@@ -135,14 +160,17 @@ async function createDriver({
         },
       }
     : nativeEngine;
+  const engine = replay ? appEngine() : testEngine;
   class AudioContext {
     constructor() {
       this.sampleRate = sampleRate;
       this.audioWorklet = { addModule: audioHooks.addModule || (async () => {}) };
     }
+
     createMediaStreamSource() {
       return { connect() {}, disconnect() {} };
     }
+
     close() {
       audioHooks.onContextClosed?.();
     }
@@ -153,8 +181,37 @@ async function createDriver({
       port = this.port;
       audioHooks.onNodeCreated?.();
     }
+
     disconnect() {}
   }
+  class AudioDate extends Date {
+    constructor(...args) {
+      if (args.length) super(...args);
+      else super(AudioDate.now());
+    }
+
+    static now() {
+      return REPLAY_START + Math.round(now * 1000);
+    }
+  }
+  const memory = new Map();
+  const localStorage = {
+    getItem: (k) => (memory.has(k) ? memory.get(k) : null),
+    setItem: (k, v) => memory.set(k, String(v)),
+    removeItem: (k) => memory.delete(k),
+  };
+  const events = { addEventListener() {}, removeEventListener() {} };
+  const replayGlobals = {
+    Date: AudioDate,
+    window: { AudioContext, localStorage, matchMedia: () => ({ matches: false }), ...events },
+    document: { hidden: false, visibilityState: 'visible', querySelector: () => null, ...events },
+    localStorage,
+    process,
+    setInterval: () => 0,
+    clearInterval() {},
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame() {},
+  };
   const context = vm.createContext({
     console,
     Buffer,
@@ -184,6 +241,7 @@ async function createDriver({
     __recordSwitch: (value) => emit('switch-comparison', value),
     __recordBackstop: (value) => emit('backstop-diagnostic', value),
     __trackDecision: (promise) => track(promise),
+    ...(replay ? replayGlobals : {}),
   });
   function load(file, componentSource) {
     if (modules.has(file)) return modules.get(file).exports;
@@ -204,10 +262,30 @@ async function createDriver({
       if (id === 'react') return react;
       if (id === 'easy-peasy')
         return { useStoreState: (f) => f(state), useStoreActions: (f) => f(actions) };
+      if (replay && (id === 'electron' || id === '@electron/remote')) return localRequire(id);
       if (id === 'electron') return { app: { getPath: () => userData } };
       if (id.endsWith('/hooks/use-new-shabad'))
         return { useNewShabad: () => (shabadId, verseId) => emit('shabad', { shabadId, verseId }) };
+      if (replay && id.endsWith('/utils/load-bani')) {
+        // The Bani's rows from the database, as navigator/utils/load-bani.js returns them.
+        const db = () => load(path.join(ROOT, 'www/main/banidb/index.js'));
+        return {
+          loadBani: (baniId, baniLength) =>
+            track(
+              db()
+                .loadBani(baniId, baniLength)
+                .then((rows) =>
+                  Array.from(rows)
+                    .filter((row) => row.MangalPosition !== 'above')
+                    .map((row) => row.Custom || row.Verse || row)
+                    .filter(Boolean),
+                ),
+            ),
+        };
+      }
       if (id.endsWith('/utils/load-bani')) return { loadBani: async () => [] };
+      if (replay && id.endsWith('/update-multipane')) return noPane;
+      if (replay && isDrawingOnly(id)) return drawnNothing;
       if (id.endsWith('/constants/slidedb')) return { slideStrings: { waheguru: '' } };
       if (id.endsWith('/common/i18n')) return { i18n: { t: (key) => key } };
       if (id === '../engine') return engine;
@@ -297,7 +375,7 @@ async function createDriver({
     }
     let code = componentSource || fs.readFileSync(file, 'utf8');
     if (file === COMPONENT) {
-      if (eventClock) {
+      if (eventClock || replay) {
         // Tracking only affects final draining; live delivery never awaits it.
         code = code.replace(
           /handleTranscript\((r?out\.text)\)/g,
@@ -320,7 +398,7 @@ ${comparisonMarker}`,
       code = code.replace(
         marker,
         `
-        __capture({ start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
+        __capture({ visibleRef, start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
@@ -368,6 +446,7 @@ ${comparisonMarker}`,
         mode
       ](),
     start: async () => {
+      if (replay) bridge.visibleRef.current = true; // Start was pressed in the panel
       await bridge.startAutopilot();
       await settle();
       if (!port?.onmessage) throw new Error('No audio handler');
