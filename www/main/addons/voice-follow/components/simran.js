@@ -87,6 +87,60 @@ function fatehIn(text) {
   return false;
 }
 
+// A call of the sangat: the Jaikara (ਬੋਲੇ ਸੋ ਨਿਹਾਲ, ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ) or the Fateh, whole or only the part
+// heard so far. No pangti in the database has the Jaikara, and only headings have the Fateh, so these
+// words never say which pangti is sung. The single words (ਨਿਹਾਲ, ਅਕਾਲ, ਬੋਲੇ) are in many pangtis: only
+// the whole phrase counts.
+// satkar-ok: heard side only (model output): a letter or vowel sign the model lost, words run together
+const CALLS_HEARD = [
+  /ਵ\s*ਾ?\s*ਹ\s*[ਿੇ]?\s*ਗ\s*ੁ?\s*ਰ\s*ੂ?\s*[ਜਚ]\s*ੀ\s*ਕ/g, // ਵਾਹਿਗੁਰੂ ਜੀ ਕਾ / ਕੀ
+  /[ਜਚ]\s*ੀ\s*ਕ\s*ਾ?\s*[ਖ\u0A59]\s*਼?\s*ਾ?\s*ਲ\s*ਸ\s*ਾ?/g, // ਜੀ ਕਾ ਖ਼ਾਲਸਾ
+  /[ਜਚ]\s*ੀ\s*ਕ\s*ੀ\s*[ਫ\u0A5E]\s*਼?\s*ਤ\s*ਿ?\s*ਹ?\s*ਿ?/g, // ਜੀ ਕੀ ਫ਼ਤਿਹ
+  /ਬ\s*[ੋੁ]\s*ਲ\s*੍?\s*ਹ?\s*[ੇੈੋਿੀ]*\s*(?:ਜ\s*ੀ|ਹ\s*ੀ)?\s*[ਸਛ]\s*[ੋੁਉ]?\s*ਰ?\s*ਨ\s*[ਿੀੇ]?\s*ਹ\s*ਾ?\s*ਲ\s*ੁ?/g, // ਬੋਲੇ ਸੋ ਨਿਹਾਲ
+  /ਸ\s*ਤ\s*[ਿੁ]?\s*ਸ\s*(?:੍\s*ਰ|ਿ\s*ਰ|ਰ)\s*ੀ\s*[ਾਅਆ]?\s*ਕ\s*ਾ?\s*ਲ\s*ੁ?/g, // ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ
+];
+// The second half of the Jaikara, or its first half without its first word: a call only this soon
+// after the rest of it was heard (the pauses in a Jaikara are longer than one transcript).
+const JAIKARA_PARTS_HEARD = [
+  /ਸ\s*ੋ\s*ਨ\s*[ਿੀੇ]?\s*ਹ\s*ਾ?\s*ਲ\s*ੁ?/g, // ਸੋ ਨਿਹਾਲ
+  /ਸ\s*(?:੍\s*ਰ|ਿ\s*ਰ|ਰ)\s*ੀ\s*[ਾਅਆ]\s*ਕ\s*ਾ?\s*ਲ\s*ੁ?/g, // ਸ੍ਰੀ ਅਕਾਲ
+];
+const BOLE_HEARD = /(?:^|\s)ਬ\s*ੋ\s*ਲ\s*[ੇੋ]\s*$/; // ਬੋਲੇ, nothing after it yet
+const JAIKARA_PART_MS = 6000;
+const CALL_KEEP_MS = 5000; // a call goes on being heard this long after its last transcript
+const has1 = (res, text) => res.some((re) => text.search(re) >= 0);
+
+// Does this heard text have a call? recent: a part of a Jaikara was heard just before.
+const callIn = (text, recent = false) =>
+  has1(CALLS_HEARD, String(text || '')) ||
+  (recent && has1(JAIKARA_PARTS_HEARD, String(text || '')));
+
+// The heard text with the call's own words left out: what else was heard. Heard text only.
+const besideCall = (text) =>
+  CALLS_HEARD.concat(JAIKARA_PARTS_HEARD).reduce(
+    (t, re) => t.replace(re, ' '), // satkar-ok: heard side only (model output)
+    String(text || ''),
+  );
+
+// A call heard now, or a moment ago.
+const callNow = (s, now) => !!s.callAt && now - s.callAt <= CALL_KEEP_MS;
+
+// A pangti that has the Fateh in it as written (the headings of the Dasam Bani, a Dohra): the one
+// case where the call's words are Bani. Read in place, every letter and lagan matra as written.
+const FATEH_WRITTEN = ['ਵਾਹਿਗੁਰੂਜੀਕੀ', 'ਵਾਹਿਗੁਰੂਜੀਕਾ', 'ਵਾਹਗੁਰੂਜੀਕੀ', 'ਜੀਕਾਖਾਲਸਾ']; // as the database writes it
+function fatehLine(text) {
+  const w = String(text || '');
+  const at = letterAt(w);
+  return FATEH_WRITTEN.some((t) => {
+    for (let i = 0; i + t.length <= at.length; i += 1) {
+      let k = 0;
+      while (k < t.length && w[at[i + k]] === t[k]) k += 1;
+      if (k === t.length) return true;
+    }
+    return false;
+  });
+}
+
 // A pangti that is mostly ਵਾਹਿਗੁਰੂ (the Bhatt Swaiye's refrain): heard during Simran, it says
 // nothing about which Shabad is being sung. Gurbani is compared exactly as written, every letter
 // and lagan matra (only dandas, numbers and spaces are skipped); the speech-model leniency of
@@ -110,7 +164,15 @@ function waheguruLine(text) {
   return words.length > 0 && hits * 2 >= words.length;
 }
 
-const createSimran = () => ({ heard: [], onSince: null, offSince: null, on: false, fatehAt: 0 });
+const createSimran = () => ({
+  heard: [],
+  onSince: null,
+  offSince: null,
+  on: false,
+  fatehAt: 0,
+  callAt: 0, // a Jaikara or Fateh last heard
+  boleAt: 0, // ਬੋਲੇ last heard on its own: a Jaikara may be starting
+});
 
 // A recognizer transcript (its last few seconds of audio). Words the model hears imperfectly
 // and other words in between are common, so what counts is how many transcripts have a
@@ -123,7 +185,11 @@ function noteHeard(s, now, text, joined = false) {
   );
   // satkar-ok: heard side only (model output): Waheguru the model wrote joined to another heard word still counts as heard
   const has = hits > 0 || (joined && String(text || '').includes(WAHEGURU));
-  s.heard.push({ t: now, has });
+  const part = Math.max(s.callAt || 0, s.boleAt || 0);
+  const call = callIn(text, part > 0 && now - part <= JAIKARA_PART_MS);
+  if (call) s.callAt = now;
+  else if (BOLE_HEARD.test(String(text || ''))) s.boleAt = now;
+  s.heard.push({ t: now, has, call });
   if (fatehIn(text)) s.fatehAt = now;
   while (s.heard.length && now - s.heard[0].t > SIMRAN_W) s.heard.shift();
 }
@@ -132,7 +198,7 @@ function noteHeard(s, now, text, joined = false) {
 function heardNow(s, now) {
   const w = s.heard.filter((x) => now - x.t <= SIMRAN_W);
   if (w.length < SIMRAN_MIN_HEARD) return 'off';
-  const share = w.filter((x) => x.has).length / w.length;
+  const share = w.filter((x) => x.has && !x.call).length / w.length; // the Fateh is not Simran
   if (share >= SIMRAN_ON) return 'on';
   return share < SIMRAN_OFF ? 'off' : null;
 }
@@ -186,6 +252,10 @@ module.exports = {
   isWaheguru,
   countSimran,
   fatehIn,
+  callIn,
+  besideCall,
+  callNow,
+  fatehLine,
   waheguruLine,
   createSimran,
   noteHeard,

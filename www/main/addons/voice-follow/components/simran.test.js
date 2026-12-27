@@ -5,6 +5,10 @@ const {
   isWaheguru,
   countSimran,
   fatehIn,
+  callIn,
+  besideCall,
+  callNow,
+  fatehLine,
   waheguruLine,
   createSimran,
   noteHeard,
@@ -196,4 +200,55 @@ test('a pangti that is mostly Waheguru (the Bhatt Swaiye refrain) says nothing d
   assert.strictEqual(waheguruLine(SINGING), false);
   assert.strictEqual(waheguruLine(`${W} ${SINGING}`), false);
   assert.strictEqual(waheguruLine(''), false);
+});
+
+// A Jaikara or the Fateh: the screen stays on its pangti (CALL_HOLD in VoiceFollow.jsx).
+const JAIKARA = 'ਬੋਲੇ ਸੋ ਨਿਹਾਲ';
+const ANSWER = 'ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ';
+const FATEH = `${W} ਜੀ ਕਾ ਖ਼ਾਲਸਾ ${W} ਜੀ ਕੀ ਫ਼ਤਿਹ`;
+
+test('a Jaikara and the Fateh are calls, whole or in part', () => {
+  [
+    JAIKARA,
+    ANSWER,
+    FATEH,
+    `${W} ਜੀ ਕਾ`, // only the beginning heard so far
+    'ਜੀ ਕਾ ਖਾਲਸਾ', // only the end left in the transcript
+    'ਜੀ ਕੀ ਫਤਹ',
+    JAIKARA.replace(/ /g, ''), // words run together by the speech model
+  ].forEach((t) => assert.ok(callIn(t), t));
+});
+
+test('one word of a call is not a call: those words are in many pangtis', () => {
+  ['ਨਿਹਾਲ', 'ਅਕਾਲ', 'ਬੋਲੇ', 'ਸੋ ਨਿਹਾਲ', 'ਸ੍ਰੀ ਅਕਾਲ', W, `${W} ${W} ${W}`, SINGING].forEach((t) =>
+    assert.ok(!callIn(t), t),
+  );
+  assert.ok(callIn('ਸੋ ਨਿਹਾਲ', true)); // right after the rest of the Jaikara
+});
+
+test('a Jaikara heard in pieces, with its pauses, is one call', () => {
+  const s = createSimran();
+  noteHeard(s, 1000, 'ਬੋਲੇ');
+  assert.ok(!callNow(s, 1000));
+  noteHeard(s, 4000, 'ਸੋ ਨਿਹਾਲ');
+  assert.ok(callNow(s, 4000));
+  noteHeard(s, 8000, 'ਸ੍ਰੀ ਅਕਾਲ');
+  assert.ok(callNow(s, 13000));
+  assert.ok(!callNow(s, 13500));
+});
+
+test('what was heard beside the call is kept, the call is left out', () => {
+  assert.strictEqual(besideCall(`${ANSWER} ${SINGING}`).trim(), SINGING);
+  assert.strictEqual(besideCall(SINGING), SINGING);
+});
+
+test('the Fateh said over and over is not Simran', () => {
+  const s = createSimran();
+  assert.strictEqual(hear(s, 0, 20, FATEH).steps.length, 0);
+});
+
+test('a pangti with the Fateh is known only as written', () => {
+  assert.ok(fatehLine(`${W} ਜੀ ਕੀ ਫਤਹ ॥`));
+  assert.ok(!fatehLine(`${W} ${W}`));
+  assert.ok(!fatehLine(`${lost(W, 'ੂ')} ਜੀ ਕੀ`));
 });
