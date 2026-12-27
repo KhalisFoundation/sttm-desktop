@@ -1043,6 +1043,7 @@ $vf2-yellow-bar: #f2c200;
 // "Changing to", at the right of the head, over the tinted first row.
 .vf2-change-tag {
   display: inline-flex;
+  align-self: center; // on the baseline its dot made the head taller
   align-items: center;
   gap: 6px;
   margin-left: auto;
