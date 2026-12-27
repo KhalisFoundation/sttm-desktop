@@ -1,0 +1,192 @@
+name: Continuous Deployment tests
+
+# What every pull request into experimental-release has to pass, in 2 to 3 minutes:
+#   lint, unit tests
+#   accuracy  Voice Autopilot on 3 minutes of Kirtan: no number may get worse (test/ci/baseline.json)
+#   screens   the real app: the slide, scroll mode, Next Line, overview, and Autopilot listening
+# Then Claude reviews the change, and can approve it (never merge).
+# Only for experimental-release: this file is on no other branch.
+# How it works and what to do when it fails: test/ci/README.md
+
+on:
+  pull_request:
+    branches: [experimental-release]
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [experimental-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: continuous-deployment-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and component tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - run: npm run test:lint:html && node test/ci/lint.js
+      - run: npm run test:voice-follow
+        if: ${{ !cancelled() }}
+
+  tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - run: npm run test:unit
+      - run: node --test test/ci/score.test.js .github/claude-review/post.test.js
+        if: ${{ !cancelled() }}
+
+  accuracy:
+    name: Accuracy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Can this pull request have the recordings?
+        if: github.event.pull_request.head.repo.fork
+        run: |
+          echo "::error::Accuracy was not measured: the recordings are not given to forks. Push the branch to KhalisFoundation/sttm-desktop and open the pull request from there."
+          exit 1
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+        with: { models: true }
+      - run: test/ci/fetch.sh clip kirtan
+        env: { VF_HF_TOKEN: '${{ secrets.VF_HF_TOKEN }}' }
+      - name: Play the recording through Voice Autopilot
+        env:
+          VF_BANIDB_USER_DATA: ${{ github.workspace }}/.ci/user-data
+          VF_SPEECH_MODEL: build-resources/voice-follow/speech-pack
+        run: node test/ci/replay.js .ci/kirtan.wav test/ci/clips/kirtan.json .ci/out/kirtan.json
+      - name: Compare with the known numbers
+        run: node test/ci/check.js kirtan .ci/out/kirtan.json
+
+  screens:
+    name: Screens
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      FORK: ${{ github.event.pull_request.head.repo.fork }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+        with: { models: true, app: true }
+      - run: test/ci/fetch.sh clip kirtan
+        if: env.FORK != 'true'
+        env: { VF_HF_TOKEN: '${{ secrets.VF_HF_TOKEN }}' }
+      - run: npm run build-css && npm run build-js
+      - name: Use the app
+        run: |
+          recording=(.ci/kirtan.wav test/ci/clips/kirtan.json)
+          if [ "$FORK" = true ]; then recording=(); fi
+          xvfb-run -a node test/ci/screens.js .ci/user-data "${recording[@]}"
+
+  # Claude reads the change and gives a verdict. It has read-only tools and no access to GitHub, and
+  # nothing from the change is run here. Does nothing without a key.
+  review:
+    name: Claude review
+    needs: [lint, tests, accuracy, screens]
+    if: >-
+      !cancelled() && github.event_name == 'pull_request' &&
+      !github.event.pull_request.draft && !github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      review: ${{ steps.claude.outputs.review }}
+    steps:
+      # The reviewer's own files come from experimental-release, not from the change it reviews.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Is Claude set up?
+        id: ready
+        env:
+          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN || secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret, so there is no Claude review."
+          elif [ ! -f .github/claude-review/prompt.md ]; then echo "::notice::The reviewer is not on experimental-release yet."
+          else echo "yes=1" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.yes
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: work/pr
+          persist-credentials: false
+      - name: What to read
+        if: steps.ready.outputs.yes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          CHECKS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p work/review
+          gh pr view "$PR" --json number,title,body,author,baseRefName,files > work/review/pr.json
+          gh pr diff "$PR" > work/review/diff.patch
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$CHECKS" > work/review/checks.txt
+          # a link in the change could lead out of the folder
+          find work/pr -type l -delete
+          rm -rf work/pr/.git
+      - name: Review
+        id: claude
+        if: steps.ready.outputs.yes
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ !secrets.CLAUDE_CODE_OAUTH_TOKEN && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          npm install --silent --global @anthropic-ai/claude-code@2.1.358
+          cd work
+          claude --print --restricted --strict-mcp-config --no-session-persistence \
+            --tools "Read,Grep,Glob" --model claude-opus-5-6 --max-budget-usd 5 \
+            --output-format json --json-schema "$(cat ../.github/claude-review/schema.json)" \
+            < ../.github/claude-review/prompt.md > ../out.json || { jq -r '.result // "no answer"' ../out.json; exit 1; }
+          cd ..
+          jq -e '.structured_output.verdict' out.json > /dev/null
+          { echo 'review<<END_OF_REVIEW_7f3a'; jq -c '.structured_output' out.json; echo 'END_OF_REVIEW_7f3a'; } >> "$GITHUB_OUTPUT"
+
+  # Fixed rules (.github/claude-review/post.js) decide whether the verdict may count as an approval.
+  post:
+    name: Post the review
+    needs: [lint, tests, accuracy, screens, review]
+    if: ${{ !cancelled() && needs.review.outputs.review }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      REVIEW: ${{ needs.review.outputs.review }}
+      GREEN: ${{ needs.lint.result == 'success' && needs.tests.result == 'success' && needs.accuracy.result == 'success' && needs.screens.result == 'success' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const { number, head } = context.payload.pull_request;
+            await require('./.github/claude-review/post.js')({
+              github, context, core,
+              review: JSON.parse(process.env.REVIEW),
+              pr: number,
+              sha: head.sha,
+              checksPassed: process.env.GREEN === 'true',
+            });

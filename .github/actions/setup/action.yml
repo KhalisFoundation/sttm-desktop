@@ -1,0 +1,56 @@
+name: Set up the app for checks
+description: Node, the app's packages (from the cache when package-lock.json has not changed) and, if asked, the speech models and the Gurbani database
+
+inputs:
+  app:
+    description: The app itself will be opened
+    default: 'false'
+  models:
+    description: Also get the speech models and the Gurbani database
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '18.18.0'
+    - id: packages
+      uses: actions/cache@v4
+      with:
+        path: |
+          node_modules
+          ~/.cache/electron
+        key: packages-${{ runner.os }}-node18-${{ hashFiles('package-lock.json') }}
+    - name: Bonjour library (used by the phone controller)
+      if: steps.packages.outputs.cache-hit != 'true' || inputs.app == 'true'
+      shell: bash
+      run: |
+        sudo apt-get install -y --no-install-recommends libavahi-compat-libdnssd-dev ||
+          { sudo apt-get update && sudo apt-get install -y --no-install-recommends libavahi-compat-libdnssd-dev; }
+    - if: steps.packages.outputs.cache-hit != 'true'
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - if: steps.packages.outputs.cache-hit != 'true'
+      shell: bash
+      run: npm ci --legacy-peer-deps --no-audit --no-fund
+    - if: inputs.models == 'true'
+      uses: actions/cache@v4
+      with:
+        path: build-resources/voice-follow
+        key: public-speech-models-${{ hashFiles('test/ci/models.txt') }}
+    - if: inputs.models == 'true'
+      id: database
+      shell: bash
+      run: echo "md5=$(curl -fsSL --retry 3 https://banidb.blob.core.windows.net/database/sttmdesktop-evergreen-v2.md5 | grep -oE '[0-9a-f]{32}')" >> "$GITHUB_OUTPUT"
+    - if: inputs.models == 'true'
+      uses: actions/cache@v4
+      with:
+        path: .ci/user-data
+        key: gurbani-database-${{ steps.database.outputs.md5 }}
+    - if: inputs.models == 'true'
+      shell: bash
+      run: |
+        python3 test/ci/fetch_models.py
+        test/ci/fetch.sh database .ci/user-data

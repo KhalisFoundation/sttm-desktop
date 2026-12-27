@@ -17,3 +17,7 @@ venv/
 dist/
 # AI translations database, downloaded at runtime from Azure
 www/assets/ai-translations.*
+
+# Files the checks download (test/ci)
+.ci/
+/build-resources/

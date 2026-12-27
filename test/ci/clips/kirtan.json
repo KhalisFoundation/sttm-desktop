@@ -1,0 +1,66 @@
+{
+ "name": "Kirtan, 3 minutes",
+ "audio": "https://huggingface.co/datasets/khalisfoundation/GurbaniAutopilotBench-Train/resolve/852b4ead74f2b298bd9b57b3d1ef49b17cd2b387/1-kirtan-shabad/rn34/audio.wav",
+ "sha256": "6a80cc5d08bf86f453a34756e3682ec6e645a9110d8bdcfcd3fa428e58981c13",
+ "seconds": 180,
+ "shabads": [
+  {
+   "ids": [
+    1450,
+    3724
+   ],
+   "start": 0,
+   "end": 30
+  },
+  {
+   "ids": [
+    297,
+    3724
+   ],
+   "start": 30,
+   "end": 180
+  }
+ ],
+ "lines": [
+  {
+   "verseId": 43179,
+   "start": 2.6,
+   "end": 22.7
+  },
+  {
+   "verseId": 43178,
+   "start": 36.7,
+   "end": 59.1
+  },
+  {
+   "verseId": 43180,
+   "start": 71.2,
+   "end": 89.2
+  },
+  {
+   "verseId": 43181,
+   "start": 92.3,
+   "end": 110.5
+  },
+  {
+   "verseId": 43178,
+   "start": 112.5,
+   "end": 114.6
+  },
+  {
+   "verseId": 43178,
+   "start": 117.8,
+   "end": 119.8
+  },
+  {
+   "verseId": 43179,
+   "start": 132.8,
+   "end": 149.3
+  },
+  {
+   "verseId": 43182,
+   "start": 175.7,
+   "end": 180
+  }
+ ]
+}

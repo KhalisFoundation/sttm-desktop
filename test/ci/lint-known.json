@@ -1,0 +1,12 @@
+{
+  "app.js": 6,
+  "packaging/after-pack-vc-runtime.js": 2,
+  "packaging/inject-upload-sas.js": 2,
+  "www/main/addons/voice-follow/components/fragmentConfirm.js": 2,
+  "www/main/addons/voice-follow/components/liveBoard.fragments.test.js": 2,
+  "www/main/addons/voice-follow/engine/compared.js": 1,
+  "www/main/addons/voice-follow/engine/infer.js": 6,
+  "www/main/addons/voice-follow/engine/sentencepiece.js": 11,
+  "www/main/addons/voice-follow/shadow/score.js": 2,
+  "www/main/banidb/constants.js": 3
+}
