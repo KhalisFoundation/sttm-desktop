@@ -165,8 +165,12 @@ module.exports = {
           fs.renameSync(newDBSchema, dbSchema);
         }
         store.set('curDBHash', pendingDBHash);
+        diag('db: the database downloaded before this start is now in place');
+      } else {
+        diag('db: the downloaded database is missing; it will be downloaded again');
       }
     } catch (err) {
+      diag(`db: putting the downloaded database in place FAILED ${errText(err)}`);
       /* eslint-disable-next-line no-console */
       console.log(`Could not install downloaded database: ${err}`);
     }

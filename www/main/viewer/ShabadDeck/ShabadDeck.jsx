@@ -315,7 +315,7 @@ function ShabadDeck() {
     // No list on screen (another view, or a slide such as the Waheguru slide is up): the
     // list is drawn afresh when it comes back, so it is placed at once then, not glided to
     // from the top.
-    if (!activeVerseId || !showContinuousVerses || !listKey) {
+    if (!activeVerseId || !showContinuousVerses || !listKey || showsOverview) {
       scrolledListRef.current = '';
       return;
     }
@@ -326,7 +326,7 @@ function ShabadDeck() {
     scrolledListRef.current = listKey;
     if (isNewList) scrollerRef.current.jump(verseDOM, !!scrollCenter);
     else scrollerRef.current.glide(verseDOM, !!scrollCenter);
-  }, [activeVerseId, showContinuousVerses, listKey, scrollCenter]);
+  }, [activeVerseId, showContinuousVerses, listKey, scrollCenter, showsOverview]);
 
   useEffect(() => () => scrollerRef.current.stop(), []);
 
