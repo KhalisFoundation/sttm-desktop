@@ -1,4 +1,4 @@
-name: PR checks
+name: Continuous Deployment tests
 
 # What every pull request into experimental-release has to pass, in 2 to 3 minutes:
 #   lint, unit tests
@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  group: continuous-deployment-tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -27,7 +27,7 @@ test('a blocking finding wins over an approving verdict', () => {
 
 test('files that decide what runs or what is checked need a person', () => {
   [
-    '.github/workflows/pr-checks.yml',
+    '.github/workflows/continuous-deployment-tests.yml',
     'test/ci/baseline.json',
     'package.json',
     'package-lock.json',

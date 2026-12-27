@@ -16,7 +16,7 @@ function decide({ review, checksPassed, files, authorCanWrite, fromFork }) {
   const blocking = review.findings.filter((f) => f.blocking);
   if (blocking.length) reasons.push(`${blocking.length} blocking finding(s)`);
   if (review.verdict !== 'approve' && !blocking.length) reasons.push('Claude asks for a person');
-  if (!checksPassed) reasons.push('the PR checks did not pass');
+  if (!checksPassed) reasons.push('the Continuous Deployment tests did not pass');
   // the recordings may not leave the foundation, so a fork's accuracy cannot be measured
   if (fromFork) reasons.push('it comes from a fork, so accuracy was not measured');
   if (!authorCanWrite) reasons.push('the author is not a member of this repository');

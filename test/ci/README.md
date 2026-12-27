@@ -1,7 +1,7 @@
-# PR checks
+# Continuous Deployment tests
 
 Every pull request into `experimental-release` gets a sanity check of 2 to 3 minutes
-(`.github/workflows/pr-checks.yml`). The results are on the pull request, under Checks.
+(`.github/workflows/continuous-deployment-tests.yml`). The results are on the pull request, under Checks.
 
 | Check | What it does | Fails when |
 |---|---|---|
