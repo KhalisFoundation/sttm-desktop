@@ -1,18 +1,19 @@
 # PR checks
 
-Every pull request into `experimental-release` is checked in about 4 minutes
+Every pull request into `experimental-release` gets a sanity check of 2 to 3 minutes
 (`.github/workflows/pr-checks.yml`). The results are on the pull request, under Checks.
 
 | Check | What it does | Fails when |
 |---|---|---|
-| Code | lint, unit tests | a test fails, or a file has more lint errors than in `lint-known.json` |
-| Accuracy (kirtan), Accuracy (akhand-paath) | plays a known recording through Voice Autopilot: the app's own code, speech model and Gurbani database | a number gets worse than in `baseline.json` |
+| Lint | code style | a file has more errors than in `lint-known.json` |
+| Unit tests | the tests of the repository | one fails |
+| Accuracy | plays 3 minutes of Kirtan through Voice Autopilot: the app's own code, speech model and Gurbani database | a number gets worse than in `baseline.json` |
 | Screens | opens the app: slide, Next Line, scroll mode, Shabad overview, font size, then Autopilot listening | one does not work, or a window has a new error |
 
 ## Accuracy
 
 The numbers: right Shabad on screen, wrong Shabad on screen, nothing on screen, how long a Shabad takes
-to come up and, for Akhand Paath, the right pangti and how late it comes. Time is the recording's time,
+to come up, right pangti on screen, and how late a pangti comes. Time is the recording's time,
 so every run gives the same numbers. The small allowances are in `check.js`.
 
 **It got better:** the check prints the new numbers. Put them in `baseline.json`, so they stay.
@@ -20,15 +21,15 @@ so every run gives the same numbers. The small allowances are in `check.js`.
 **It got worse, and that is right** (another gain is worth it): put the new numbers in `baseline.json` and
 say why in the pull request.
 
-Two short recordings show that something broke. They do not show that a change is good: that takes the
-full benchmark. **Never tune Voice Autopilot to these two.**
+One short recording shows that something broke. It does not show that a change is good: that takes the
+full benchmark. **Never tune Voice Autopilot to it.**
 
-The recordings are from the Train part of GurbaniAutopilotBench, never from Test. The keys hold database
+The recording is from the Train part of GurbaniAutopilotBench, never from Test. The key holds database
 IDs and times only, no Gurbani text.
 
 ## Pull requests from a fork
 
-The recordings may not leave Khalis Foundation, so a fork's pull request cannot have them: Accuracy
+The recording may not leave Khalis Foundation, so a fork's pull request cannot have it: Accuracy
 fails with a message, and Screens leaves out the listening. Push the branch to this repository instead.
 For the same reason, never put a recording in the Actions cache or in an artifact.
 

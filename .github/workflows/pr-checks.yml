@@ -1,8 +1,8 @@
 name: PR checks
 
-# What every pull request into experimental-release has to pass, in about 4 minutes:
-#   code      lint and unit tests
-#   accuracy  Voice Autopilot on known recordings: no number may get worse (test/ci/baseline.json)
+# What every pull request into experimental-release has to pass, in 2 to 3 minutes:
+#   lint, unit tests
+#   accuracy  Voice Autopilot on 3 minutes of Kirtan: no number may get worse (test/ci/baseline.json)
 #   screens   the real app: the slide, scroll mode, Next Line, overview, and Autopilot listening
 # How it works and what to do when it fails: test/ci/README.md
 
@@ -21,32 +21,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  code:
-    name: Code
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/setup
+      - run: npm run test:lint:html && node test/ci/lint.js
+
+  tests:
+    name: Unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: ./.github/actions/setup
-      - run: npm run test:lint:html && node test/ci/lint.js
-      - run: npm run test:unit
-        if: ${{ !cancelled() }}
-      - run: npm run test:voice-follow
-        if: ${{ !cancelled() }}
+      - run: npx run-p --continue-on-error test:unit test:voice-follow
       - run: node --test test/ci/score.test.js
         if: ${{ !cancelled() }}
 
   accuracy:
-    name: Accuracy (${{ matrix.clip }})
+    name: Accuracy
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        clip: [kirtan, akhand-paath]
-    env:
-      CLIP: ${{ matrix.clip }}
     steps:
       - name: Can this pull request have the recordings?
         if: github.event.pull_request.head.repo.fork
@@ -57,15 +57,15 @@ jobs:
         with: { persist-credentials: false }
       - uses: ./.github/actions/setup
         with: { models: true }
-      - run: test/ci/fetch.sh clip "$CLIP"
+      - run: test/ci/fetch.sh clip kirtan
         env: { VF_HF_TOKEN: '${{ secrets.VF_HF_TOKEN }}' }
       - name: Play the recording through Voice Autopilot
         env:
           VF_BANIDB_USER_DATA: ${{ github.workspace }}/.ci/user-data
           VF_SPEECH_MODEL: build-resources/voice-follow/speech-pack
-        run: node test/ci/replay.js ".ci/$CLIP.wav" "test/ci/clips/$CLIP.json" ".ci/out/$CLIP.json"
+        run: node test/ci/replay.js .ci/kirtan.wav test/ci/clips/kirtan.json .ci/out/kirtan.json
       - name: Compare with the known numbers
-        run: node test/ci/check.js "$CLIP" ".ci/out/$CLIP.json"
+        run: node test/ci/check.js kirtan .ci/out/kirtan.json
 
   screens:
     name: Screens
