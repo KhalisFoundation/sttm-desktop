@@ -47,7 +47,7 @@ const {
   labelOf: screenLabelOf,
 } = require('../shadow/source');
 const recordingAsk = require('../shadow/recording');
-const useAbTest = require('./useAbTest').default;
+const { ab } = require('../shadow/ab');
 // This harness's own changes to the screen, credited to the model it runs (shadow/source.js).
 const asPanel = (fn) => asEngine(shadowBus.panelName(), fn);
 const { diag } = require('../shadow/diag');
@@ -8829,25 +8829,25 @@ const VoiceFollow = () => {
     }, 30000);
     return () => clearInterval(timer);
   }, []);
-  // Tester builds: which model Start hands the screen to (A or B); the other listens.
-  const { strip: abStrip, ...abTest } = useAbTest({
-    running: SHADOW_BUILD && visibleRef.current,
-    locked: searchRecording,
-    inSecond: audioFeed.isSecond(),
-  });
+  // Tester builds: the model whose turn it is drives, the other listens (shadow/ab.js, started here).
+  // The hidden second window has one model.
+  const abTest = SHADOW_BUILD && !audioFeed.isSecond() ? ab() : null;
   const startPressedRef = useRef(false);
   const takeOver = async () => {
     // One recording at a time: a Search tab recording (A/B/C) is stopped there first.
     if (SHADOW_BUILD && recordingAsk.state().search) return;
-    if (abTest.changing) {
-      // A or B was chosen a moment ago: Start waits for that model.
+    if (abTest) {
+      // The app has just opened, or Stop was pressed a moment ago: Start waits for the model that drives.
       if (startPressedRef.current) return;
       startPressedRef.current = true;
-      await abTest.settled();
+      await abTest.prepare();
       startPressedRef.current = false;
       if (recordingAsk.state().search || visibleRef.current) return;
     }
-    shadowBus.setPanel(abTest.engine());
+    if (abTest) {
+      shadowBus.setPanel(abTest.main());
+      abTest.started();
+    }
     vfPressesRef.current += 1;
     clearTimeout(ratingTimerRef.current);
     setAskRating(false);
@@ -9271,7 +9271,6 @@ const VoiceFollow = () => {
           guide={connectGuide}
         />
       )}
-      {SHADOW_BUILD && abStrip}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">

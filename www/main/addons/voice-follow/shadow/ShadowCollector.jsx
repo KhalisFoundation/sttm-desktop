@@ -10,7 +10,6 @@ const remote = require('@electron/remote');
 const bus = require('./bus');
 const source = require('./source');
 const second = require('../second/client');
-const { slots } = require('./slots');
 const { ab } = require('./ab');
 const uploader = require('./uploader');
 const hf = require('./hf');
@@ -32,7 +31,7 @@ const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
 const { vfAnalytics } = require('../components/vfAnalytics');
 
-// A session records from Start in Voice Autopilot (a model drives: A/B) or Record on the Search
+// A session records from Start in Voice Autopilot (a model drives, by turns: A/B) or Record on the Search
 // tab (the sevadaar drives, both models listen: A/B/C) until both are off (recording.js), then
 // uploads. One folder per session under <userData>/voice-follow/shadow/<id>/:
 //   audio-000.wav ...  - what the microphone heard (16 kHz mono WAV), one per SHADOW_SEGMENT_MS
@@ -328,7 +327,7 @@ const ShadowCollector = () => {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        // A or B was chosen a moment ago: the recording begins with the model asked for.
+        // The panel's model is being changed: the recording begins with the new one.
         if (ab().state().changing) await ab().settled();
         if (stopped) {
           stream.getTracks().forEach((t) => t.stop());
@@ -388,8 +387,6 @@ const ShadowCollector = () => {
               platform: process.platform,
               microphone: micName,
               startedBy: startedByRef.current,
-              // Blind A/B: which model the tester saw as A and as B (shadow/slots.js).
-              slots: slots(),
               // The model in the panel by the name of what really ran (Zipformer v1 may be its
               // streaming export); the second window's is filled in when it is up. Why there is none:
               // `ab`.

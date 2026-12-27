@@ -1,36 +1,37 @@
-// Blind A/B: the two full speech models, each in the same harness (VoiceFollow.jsx), under the labels
-// A and B. Which one is A is drawn once per computer and kept, so a tester's feedback on "A" is always
-// about the same model; nothing on screen names a model. Each session records the mapping
-// (session.json `slots`), so results are read back per model.
+// A/B: the two full speech models, each in the same harness (VoiceFollow.jsx). They take turns: each
+// Start of Voice Autopilot gives the screen to the one that did not drive the last time, after a Stop
+// as after a restart of the app, and the other listens in the hidden window. The first is drawn by
+// lot. Nothing on screen names a model or offers a choice.
 //   zipformer - the app's own Zipformer v1
 //   sidak     - sidak-zip-v1, the same network with other weights (PR builds only)
 const PACKS = { zipformer: 'speech-pack', sidak: 'speech-pack-sidak' }; // folders in voice-follow/
 const BUNDLES = Object.keys(PACKS);
-const KEY = 'vf-ab-slots';
+const KEY = 'vf-ab-drove'; // the model that drove last
+const other = (bundle) => BUNDLES.find((b) => b !== bundle);
 
-let cached = null;
+let last = null;
 
-function slots() {
-  if (cached) return cached;
+// A model drives from now on: the next turn is the other's.
+function drove(bundle) {
+  last = bundle;
   try {
-    const kept = JSON.parse(window.localStorage.getItem(KEY) || 'null');
-    if (kept && BUNDLES.includes(kept.A) && BUNDLES.includes(kept.B) && kept.A !== kept.B) {
-      cached = kept;
-      return cached;
-    }
-  } catch (_) {
-    /* drawn again below */
-  }
-  const [A, B] = Math.random() < 0.5 ? BUNDLES : [...BUNDLES].reverse();
-  cached = { A, B };
-  try {
-    window.localStorage.setItem(KEY, JSON.stringify(cached));
+    window.localStorage.setItem(KEY, bundle);
   } catch (_) {
     /* kept for this run */
   }
-  return cached;
 }
 
-const other = (bundle) => BUNDLES.find((b) => b !== bundle);
+// The model that drives at the next Start (main window only).
+function turn() {
+  if (!last) {
+    try {
+      last = window.localStorage.getItem(KEY);
+    } catch (_) {
+      /* drawn below */
+    }
+    if (!BUNDLES.includes(last)) drove(BUNDLES[Math.random() < 0.5 ? 0 : 1]);
+  }
+  return other(last);
+}
 
-module.exports = { PACKS, BUNDLES, slots, other };
+module.exports = { PACKS, BUNDLES, KEY, turn, drove, other };

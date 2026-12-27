@@ -113,16 +113,16 @@ On a fresh clone with no `node_modules`, run `node packaging/pr-build.js` instea
 - The app is named `SikhiToTheMax PR <n>` with its own app id and settings, so it installs next to the official STTM, not over it, and it never auto-updates.
 - Windows: `builds\pr<n>\SikhiToTheMaxSetup-<version>.exe` installs it; `builds\pr<n>\win-unpacked\` runs without installing. macOS: `builds/pr<n>/mac-*/` (unsigned, for testing).
 - Commit your changes first: a build is made from a commit.
-- It needs `HF_TOKEN_MODELS`, a Hugging Face token that can read the speech models. The build carries the release's Zipformer v1 and a second model, `sidak-zip-v1`, for the blind A/B in Voice Autopilot; release builds carry Zipformer v1 only.
+- It needs `HF_TOKEN_MODELS`, a Hugging Face token that can read the speech models. The build carries the release's Zipformer v1 and a second model, `sidak-zip-v1`, for the A/B in Voice Autopilot; release builds carry Zipformer v1 only.
 
-### The blind A/B in a test build
+### The A/B in a test build
 
-Both models run the same Voice Autopilot, one in the app and one in a hidden window, on the same sound. Which one is A is drawn once per computer.
+Both models run the same Voice Autopilot, one in the app and one in a hidden window, on the same sound. They take turns: each Start of Autopilot gives the screen to the one that did not drive the last time, after a Stop or a restart of STTM (the first is drawn by lot). Nothing on screen says which one it is. If it does badly, press Stop and Start to get the other.
 
-- **A/B**: on the Autopilot tab choose A or B and press Start. That model drives the screen; the other only listens.
+- **A/B**: on the Autopilot tab press Start. The model whose turn it is drives the screen; the other only listens.
 - **A/B/C**: on the Search tab press Record. The sevadaar drives; both models only listen.
-- If the computer cannot keep up, the hidden model stops and the other carries on; they are compared only up to then. A and B are not shown in Light mode or on a computer too slow for two models: Zipformer v1 then runs alone, as in the release.
-- Each recording's folder has `zipformer.jsonl` and `sidak.jsonl` (what each model showed or would have shown), `human.jsonl` (what the sevadaar did) and `session.json` (which model was A, and which models ran).
+- If the computer cannot keep up, the hidden model stops and the other carries on; they are compared only up to then. In Light mode, or on a computer too slow for two models, there is no A/B: Zipformer v1 runs alone, as in the release.
+- Each recording's folder has `zipformer.jsonl` and `sidak.jsonl` (what each model showed or would have shown), `human.jsonl` (what the sevadaar did) and `session.json` (`panel`: the model that drove, or ran in the app; and which models ran).
 
 ## Packaging
 

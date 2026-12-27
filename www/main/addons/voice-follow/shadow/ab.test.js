@@ -3,11 +3,12 @@ const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
 delete process.env.VF_SPEECH_MODEL;
-const store = new Map([['vf-ab-slots', JSON.stringify({ A: 'sidak', B: 'zipformer' })]]);
+const store = new Map([]);
 global.window = {
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
 };
 const { createAb, BEHIND_KEY } = require('./ab');
+const { drove } = require('./slots');
 
 // A stand-in app: v1 loaded, sidak in the install, 50 ms per pass, nothing recording.
 const app = (over = {}) => {
@@ -30,7 +31,10 @@ const app = (over = {}) => {
   a.ab = createAb({
     engine: {
       isLoaded: () => a.loaded,
-      ready: async () => ({ model: { stream: a.stream } }),
+      ready: async () => {
+        a.loaded = true;
+        return { model: { stream: a.stream } };
+      },
       fullPack: () => a.pack,
       useFull: async (name, { idle }) => {
         await null;
@@ -74,18 +78,32 @@ const app = (over = {}) => {
 };
 
 describe('A/B models', () => {
-  beforeEach(() => store.delete(BEHIND_KEY));
+  beforeEach(() => {
+    store.delete(BEHIND_KEY);
+    drove('zipformer'); // the last time, so it is sidak's turn
+  });
 
-  it('the chosen letter’s model runs in the panel, the other one in the second window', async () => {
+  it('the model whose turn it is runs in the panel, the other one in the second window', async () => {
     const a = app();
     await a.go();
     assert.deepEqual([a.ab.main(), a.second, a.ab.second()], ['sidak', 'zipformer', 'zipformer']);
-    a.ab.choose('B');
-    assert.ok(a.ab.state().changing); // Start waits
-    await a.go();
-    assert.deepEqual([a.ab.main(), a.second, a.ab.second()], ['zipformer', 'sidak', 'sidak']);
     assert.ok(!a.ab.state().changing && a.ab.state().on);
-    assert.deepEqual(a.changes, ['speech-pack-sidak', 'speech-pack']);
+    assert.deepEqual(a.changes, ['speech-pack-sidak']);
+    a.on = true; // Start
+    a.ab.started();
+    await a.go();
+    assert.equal(a.ab.main(), 'sidak');
+    a.on = false; // Stop
+    await a.go();
+    assert.deepEqual([a.ab.main(), a.second], ['zipformer', 'sidak']);
+  });
+
+  it('Start pressed before any model is loaded waits for the one whose turn it is', async () => {
+    const a = app({ loaded: false });
+    await a.go();
+    assert.equal(a.ab.state().why, 'starting');
+    await a.ab.prepare();
+    assert.deepEqual([a.ab.main(), a.second], ['sidak', 'zipformer']);
   });
 
   it('an install with one model is left alone', async () => {
@@ -135,9 +153,10 @@ describe('A/B models', () => {
     const a = app();
     await a.go();
     a.on = true;
-    a.ab.choose('B');
+    a.stream = true; // Light mode chosen meanwhile
+    a.changed();
     await a.go();
-    assert.deepEqual([a.ab.slot(), a.ab.main(), a.second], ['A', 'sidak', 'zipformer']);
+    assert.deepEqual([a.ab.main(), a.second, a.changes.length], ['sidak', 'zipformer', 1]);
   });
 
   it('a recording begun before the A/B was ready keeps v1 in the panel and gets the other', async () => {
