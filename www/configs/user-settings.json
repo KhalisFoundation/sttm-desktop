@@ -31,7 +31,8 @@
         "shabad-info-source",
         "shabad-info-ang",
         "shabad-info-writer",
-        "shabad-info-raag"
+        "shabad-info-raag",
+        "shabad-info-translation-review"
       ]
     },
     "font-sizes": {
@@ -272,6 +273,10 @@
       "title": "SHABAD_INFO_RAAG",
       "initialValue": true
     },
+    "shabad-info-translation-review": {
+      "title": "SHABAD_INFO_TRANSLATION_REVIEW",
+      "initialValue": true
+    },
     "reset-padding": {
       "title": "RESET_PADDING",
       "type": "reset-button",
@@ -334,6 +339,10 @@
         "ssk": "SANT_SINGH_KHALSA",
         "pss": "PROF_SAHIB_SINGH",
         "pss_simple": "PROF_SAHIB_SINGH_SIMPLIFIED"
+      },
+      "valueNotes": {
+        "pss": "AI_SOURCE_FALLBACK_NOTE",
+        "pss_simple": "AI_SOURCE_FALLBACK_NOTE"
       },
       "condition": "translation-language",
       "conditionValue": "English",

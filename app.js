@@ -93,6 +93,11 @@ const appVersion = app.getVersion();
 const overlayCast = true;
 
 // Reset to default theme if theme not found
+function trackApp(category, action, label, value) {
+  if (!global.analytics) return;
+  global.analytics.trackEvent({ category, action, label, value });
+}
+
 const currentTheme = themes.find((theme) => theme.key === store.getUserPref('app.theme'));
 if (currentTheme === undefined) {
   store.setUserPref('app.theme', themes[0].key);
@@ -362,6 +367,9 @@ const sendUpdateNow = (state, extra = {}) => {
 let lastLine;
 
 function openSecondaryWindow(windowName) {
+  if (windowName === 'overlayWindow') {
+    trackApp('overlay', 'overlay-open');
+  }
   const window = secondaryWindows[windowName];
   const openWindow = BrowserWindow.getAllWindows().filter((item) => item.getURL() === window.url);
   if (openWindow.length > 0) {
@@ -535,6 +543,7 @@ autoUpdater.on('update-downloaded', () => {
       autoUpdater.quitAndInstall();
       return;
     }
+    trackApp('menu', 'update-dialog', 'shown');
     dialog
       .showMessageBox({
         type: 'info',
@@ -546,7 +555,9 @@ autoUpdater.on('update-downloaded', () => {
         cancelId: 0,
       })
       .then(({ response }) => {
-        if (response === 1 || response === '1') {
+        const install = response === 1 || response === '1';
+        trackApp('menu', 'update-dialog', install ? 'install' : 'later');
+        if (install) {
           autoUpdater.quitAndInstall();
         }
         global.analytics.trackEvent({
@@ -1020,12 +1031,14 @@ ipcMain.on('viewer-render-start', (event, url) => {
 ipcMain.on('viewer-boot-error', (event, message) => {
   if (event.sender === projectionWindow?.webContents) {
     log.error(`[projection] Viewer boot failed: ${message}`);
+    trackApp('error', 'viewer-boot-error', String(message).slice(0, 200));
   }
 });
 
 ipcMain.on('viewer-runtime-error', (event, message) => {
   if (event.sender === projectionWindow?.webContents) {
     log.error(`[projection] Viewer runtime failed: ${message}`);
+    trackApp('error', 'viewer-runtime-error', String(message).slice(0, 200));
   }
 });
 
@@ -1529,6 +1542,7 @@ app.on('ready', () => {
   }
   const analytics = new Analytics();
   global.analytics = analytics;
+  trackApp('app', 'app-start', process.platform, electron.screen.getAllDisplays().length);
 
   const screens = electron.screen;
   const { width, height } = screens.getPrimaryDisplay().workAreaSize;
@@ -2094,6 +2108,28 @@ ipcMain.on('update-settings', () => {
   mainWindow.webContents.send('sync-settings');
 });
 
+// A Gurbani database with a new schema version was downloaded. It is put in place on
+// the next launch (see installPendingDB in desktop_scripts.js), so offer a restart.
+ipcMain.on('database-update-pending', () => {
+  dialog
+    .showMessageBox(mainWindow, {
+      type: 'info',
+      buttons: [i18n.t('DATABASE_UPDATE.LATER'), i18n.t('DATABASE_UPDATE.RESTART_NOW')],
+      defaultId: 1,
+      cancelId: 0,
+      title: i18n.t('DATABASE_UPDATE.TITLE'),
+      message: i18n.t('DATABASE_UPDATE.TITLE'),
+      detail: i18n.t('DATABASE_UPDATE.DETAIL'),
+    })
+    .then(({ response }) => {
+      trackApp('database', 'db-update-restart', response === 1 ? 'restart-now' : 'later');
+      if (response === 1) {
+        app.relaunch();
+        app.exit(0);
+      }
+    });
+});
+
 // A new AI translations database was downloaded; every window reopens it
 ipcMain.on('ai-translations-updated', () => {
   BrowserWindow.getAllWindows().forEach((win) => {
@@ -2107,6 +2143,15 @@ ipcMain.on('save-settings', (event, setting) => {
 
 ipcMain.on('update-viewer-setting', (event, setting) => {
   sendToViewerWindows('update-viewer-setting', setting);
+  // "Collect statistics" in Settings turns analytics on or off straight away.
+  try {
+    const { stateName, payload } = JSON.parse(setting);
+    if (stateName === 'statistics' && global.analytics) {
+      global.analytics.setEnabled(payload);
+    }
+  } catch (e) {
+    // Not a setting update we need
+  }
 });
 
 ipcMain.on('update-global-setting', (event, setting) => {

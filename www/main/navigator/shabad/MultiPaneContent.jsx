@@ -6,6 +6,7 @@ import { ShabadText } from './ShabadText';
 import { FavoritePane, HistoryPane } from '../misc/components';
 import { useSlides } from '../../common/hooks';
 import { i18n } from '../../common/i18n';
+import { track } from '../../common/analytics';
 
 const MultiPaneContent = ({ data }) => {
   const paneId = data.multiPaneId;
@@ -42,7 +43,6 @@ const MultiPaneContent = ({ data }) => {
       if (versesRead !== read) setVersesRead(Array.isArray(read) ? [...read] : []);
     }
     // Only when the live pane changes. Re-running on versesRead would loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePaneId]);
 
   useEffect(() => {
@@ -51,7 +51,6 @@ const MultiPaneContent = ({ data }) => {
         content: i18n.t('MULTI_PANE.SHABAD'),
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentWorkspace]);
 
   const goToShabadBtn = (
@@ -59,6 +58,7 @@ const MultiPaneContent = ({ data }) => {
       className="multipane-content-btn"
       style={paneAttributes.activeShabad ? {} : { display: 'none' }}
       onClick={() => {
+        track('navigation', 'multipane-change', `pane-${paneId}`, 'back-to-shabad');
         setPaneAttributes({ content: i18n.t('MULTI_PANE.SHABAD') });
       }}
       onMouseEnter={(e) => {
