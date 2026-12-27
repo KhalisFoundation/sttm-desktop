@@ -5,8 +5,8 @@ Every pull request into `experimental-release` gets a sanity check of 2 to 3 min
 
 | Check | What it does | Fails when |
 |---|---|---|
-| Lint | code style | a file has more errors than in `lint-known.json` |
-| Unit tests | the tests of the repository | one fails |
+| Lint and component tests | code style, `npm run test:voice-follow` | a file has more lint errors than in `lint-known.json`, or a test fails |
+| Unit tests | `npm run test:unit` | one fails |
 | Accuracy | plays 3 minutes of Kirtan through Voice Autopilot: the app's own code, speech model and Gurbani database | a number gets worse than in `baseline.json` |
 | Screens | opens the app: slide, Next Line, scroll mode, Shabad overview, font size, then Autopilot listening | one does not work, or a window has a new error |
 

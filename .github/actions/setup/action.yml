@@ -2,6 +2,9 @@ name: Set up the app for checks
 description: Node, the app's packages (from the cache when package-lock.json has not changed) and, if asked, the speech models and the Gurbani database
 
 inputs:
+  app:
+    description: The app itself will be opened
+    default: 'false'
   models:
     description: Also get the speech models and the Gurbani database
     default: 'false'
@@ -20,6 +23,7 @@ runs:
           ~/.cache/electron
         key: packages-${{ runner.os }}-node18-${{ hashFiles('package-lock.json') }}
     - name: Bonjour library (used by the phone controller)
+      if: steps.packages.outputs.cache-hit != 'true' || inputs.app == 'true'
       shell: bash
       run: |
         sudo apt-get install -y --no-install-recommends libavahi-compat-libdnssd-dev ||
