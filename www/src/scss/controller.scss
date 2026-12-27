@@ -429,6 +429,9 @@ ul {
     width: 100vw;
     display: flex;
     justify-content: space-evenly;
+    // Room for two panes (500px + padding each). Without it the row's own minimum is its longest
+    // unbreakable line, so the whole row grew and shrank with the words Voice Autopilot heard.
+    min-width: 1040px;
 
     // A flex item is never narrower than its longest unbreakable line by default, so a long
     // Voice Autopilot line or Shabad label widened the search pane and squeezed the slide
