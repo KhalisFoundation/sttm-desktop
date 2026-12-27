@@ -1331,10 +1331,11 @@ const LineEnglish = ({ verseId }) => {
       live = false;
     };
   }, [on, verseId, source]);
-  if (!on || !text) return null;
+  if (!on || verseId == null) return null;
+  // Its line is kept while the translation loads, so the card does not shrink and grow again.
   return (
     <span className="vf2-english" lang="en">
-      {text}
+      {text || '\u00a0'}
     </span>
   );
 };
@@ -2268,12 +2269,6 @@ const VoiceFollow = () => {
   const returnSlotRef = useRef(null); // { shabadId, wins, index, lastScore } — in-flight return evaluation
   const curCursorRef = useRef(null); // follower's current line index within the current shabad
   const [switchView, setSwitchView] = useState(null); // { cand, sCand, sCur, wins } for the following-phase UI
-  // Panel: the switch judge's live candidates, published every decode while
-  // following — { sCur, items: [{ shabadId, line, score, wins, needed, kind }] }.
-  // score = the candidate's match to the last ~10 s of audio (the number the
-  // judge actually compares), wins = confirmation progress. Honest by design:
-  // what the sevadar sees is exactly what decides a switch.
-  const [liveCands, setLiveCands] = useState({ sCur: 0, items: [] });
   // Live board: calibrated % for the current Shabad and every Shabad in contention, updated
   // every decode (see liveBoard.js); and a rolling transcript of what the model hears.
   const boardRef = useRef(null);
@@ -2285,7 +2280,7 @@ const VoiceFollow = () => {
   const shelfRef = useRef(null);
   if (!shelfRef.current) shelfRef.current = createShelf();
   const [shelf, setShelf] = useState([]);
-  // The "Changing to" card, held by the shelf a moment past the judge's wobbles.
+  // The Shabad being checked as a change, held by the shelf a moment past the judge's wobbles.
   const [changeCard, setChangeCard] = useState(null);
   const heardLastRef = useRef(0); // when a word was last heard confidently (ms)
   const liveLeadRef = useRef(null); // the Shabad the judge is checking as a change (its id)
@@ -2460,8 +2455,6 @@ const VoiceFollow = () => {
     }, HEARD_CLEAR_MS);
   }, []);
   const [lineExpanded, setLineExpanded] = useState(true); // full pangti (wrapped) vs one line
-  const liveSigRef = useRef('');
-  const liveAtRef = useRef(0);
   const [, setNextView] = useState(null);
   const nextViewRef = useRef(0);
   useEffect(() => {
@@ -3789,7 +3782,6 @@ const VoiceFollow = () => {
     curBaniShabadsRef.current = null;
     paathSeqRef.current = { ...PAATH_SEQ_OFF };
     seqNextRef.current = null;
-    setLiveCands({ sCur: 0, items: [] });
     boardRef.current.reset();
     setBoard([]);
     resetShelf();
@@ -4004,7 +3996,6 @@ const VoiceFollow = () => {
     curBaniShabadsRef.current = null;
     paathSeqRef.current = { ...PAATH_SEQ_OFF };
     seqNextRef.current = null;
-    setLiveCands({ sCur: 0, items: [] });
     boardRef.current.reset();
     setBoard([]);
     resetShelf();
@@ -7087,16 +7078,6 @@ const VoiceFollow = () => {
             liveLeadItemRef.current =
               top && top.wins >= 1 ? { ...top, sCur: sCurFull, at: Date.now() } : null;
           }
-          // Publish only when the picture changed (ids or wins), and at most
-          // ~3x/s: the recognizer shares this thread, so needless re-renders
-          // of the panel cost decode latency.
-          const sig = next.map((x) => `${x.shabadId}:${x.wins}`).join('|');
-          const now = Date.now();
-          if (sig !== liveSigRef.current || now - liveAtRef.current > 1500) {
-            liveSigRef.current = sig;
-            liveAtRef.current = now;
-            setLiveCands({ sCur: sCurFull, items: next });
-          }
         }
 
         // --- Finish: commits first, then one shared UI from the leader. ---
@@ -7480,7 +7461,6 @@ const VoiceFollow = () => {
     curBaniShabadsRef.current = null;
     paathSeqRef.current = { ...PAATH_SEQ_OFF };
     seqNextRef.current = null;
-    setLiveCands({ sCur: 0, items: [] });
     boardRef.current.reset();
     setBoard([]);
     resetShelf();
@@ -8382,7 +8362,6 @@ const VoiceFollow = () => {
     setPos(null);
     rankedViewRef.current = 0;
     setRankedView([]);
-    setLiveCands({ sCur: 0, items: [] });
     setBoard([]);
     resetShelf();
     vfRunBegin('cold');
@@ -8577,18 +8556,17 @@ const VoiceFollow = () => {
       </div>
     </section>
   );
-  // Challengers to display: never the Shabad on screen itself (under any id) nor a
-  // member of the Bani on screen.
-  const liveItems = currentView
-    ? liveCands.items.filter(
-        (c) =>
-          c.shabadId !== currentView.id &&
-          c.shabadId !== currentShabadIdRef.current &&
-          !(curBaniShabadsRef.current && curBaniShabadsRef.current.has(c.shabadId)),
-      )
-    : [];
-  // Lead for display = the candidate furthest along in confirmation (ties by score).
-  const liveLead = liveItems.reduce((best, c) => (!best || c.wins > best.wins ? c : best), null);
+  // The Shabad the judge is checking as a change, held by the shelf through one-decode wobbles
+  // (candidateShelf.js). Never the Shabad on screen itself (under any id) nor a member of the
+  // Bani on screen.
+  const liveLead =
+    currentView &&
+    changeCard &&
+    changeCard.shabadId !== currentView.id &&
+    changeCard.shabadId !== currentShabadIdRef.current &&
+    !(curBaniShabadsRef.current && curBaniShabadsRef.current.has(changeCard.shabadId))
+      ? changeCard
+      : null;
   const changeLabel = 'Changing to';
   // Live board: the current Shabad's calibrated % and the others in contention.
   const boardCur = currentView ? board.find((b) => b.role === 'current') : null;
@@ -8624,15 +8602,20 @@ const VoiceFollow = () => {
     // kept out by the judge).
     .slice(0, 6);
   const leadLine = liveLead ? nameLine(liveLead) : '';
-  // The change card's percentage: the live board's, else the shelf's held one.
+  // Its percentage: the live board's, else the shelf's held one.
   let leadPct = 0;
   if (liveLead) {
     const onBoard = boardPct(liveLead.shabadId);
-    leadPct = onBoard != null ? onBoard : liveLead.score || 0;
+    leadPct = onBoard != null ? onBoard : liveLead.pct || 0;
   }
   // A change in progress is the one thing to look at. The same Gurbani under another id is
   // not a change.
-  const changing = !!(liveLead && leadLine && !sameAsCurrent(leadLine));
+  const changing = !!(!ngHoldView && liveLead && leadLine && !sameAsCurrent(leadLine));
+  // It is the first row of the list, not a card of its own above it: a card that comes and
+  // goes pushes everything below it down and up again while Autopilot runs.
+  const shabadRows = changing
+    ? [{ ...liveLead, line: leadLine, pct: leadPct, isChange: true }, ...boardOthers]
+    : boardOthers;
 
   const heardStrip = (() => {
     // A rolling window: only the last few settled words, newest kept in view.
@@ -8768,7 +8751,7 @@ const VoiceFollow = () => {
       )}
 
       {active && (
-        <div className={`vf2-body${!changing && boardOthers.length === 0 ? ' is-quiet' : ''}`}>
+        <div className={`vf2-body${shabadRows.length === 0 ? ' is-quiet' : ''}`}>
           {dlBar}
           {holdCard}
           <>
@@ -8826,34 +8809,6 @@ const VoiceFollow = () => {
               {boardCur && <LiveBar value={boardCur.pct} />}
             </section>
 
-            {changing && !ngHoldView && (
-              <section
-                className={`vf2-change${
-                  liveLead.wins >= 2 ? ' is-confirming' : ''
-                } is-tappable lvl-${pctLevel(leadPct)}`}
-                aria-live="polite"
-                role="button"
-                tabIndex={0}
-                title="Tap to change to this Shabad now"
-                style={pctVars(leadPct)}
-                onClick={() => pickCandidate(liveLead)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') pickCandidate(liveLead);
-                }}
-              >
-                <div className="vf2-label">
-                  <span className="vf2-dot is-seeking" />
-                  {changeLabel}
-                  <LivePct value={leadPct} />
-                </div>
-                <div className="vf2-cand-line">
-                  <MarkedLine line={leadLine} keys={heardKeys} />
-                  <LineExtras text={leadLine} verseId={liveLead && liveLead.verseId} />
-                </div>
-                <LiveBar value={leadPct} />
-              </section>
-            )}
-
             <section
               className={`vf2-shabads${ngHoldView ? ` is-folded${holdListOpen ? ' is-open' : ''}` : ''}`}
               aria-live="polite"
@@ -8876,27 +8831,40 @@ const VoiceFollow = () => {
                   <i className="fa-solid fa-chevron-right vf2-fold-mark" aria-hidden="true" />
                 )}
                 <span className="vf2-shabads-title">{i18n.t(shabadsTitleKey)}</span>
-                {boardOthers.length > 0 && (
-                  <span className="vf2-shabads-count">{boardOthers.length}</span>
+                {shabadRows.length > 0 && (
+                  <span className="vf2-shabads-count">{shabadRows.length}</span>
+                )}
+                {changing && (
+                  <span className="vf2-change-tag">
+                    <span className="vf2-dot is-seeking" />
+                    {changeLabel}
+                  </span>
                 )}
               </div>
-              {boardOthers.length === 0 && (
+              {shabadRows.length === 0 && (
                 <div className="vf2-empty">
                   {i18n.t(currentView ? 'VOICE_FOLLOW.NONE_NOW' : 'VOICE_FOLLOW.LISTENING_HINT')}
                 </div>
               )}
-              {boardOthers.map((c, i) => (
-                <div className={`vf2-shabad-row${c.fading ? ' is-fading' : ''}`} key={c.shabadId}>
+              {shabadRows.map((c, i) => (
+                <div
+                  className={`vf2-shabad-row${c.fading ? ' is-fading' : ''}${
+                    c.isChange ? ' is-change' : ''
+                  }`}
+                  key={c.shabadId}
+                >
                   <span className="vf2-cand-line">
                     <MarkedLine line={c.line} keys={heardKeys} />
                     <LineExtras text={c.line} verseId={c.verseId} />
                   </span>
-                  <LiveBar value={c.pct} />
+                  {!c.isChange && <LiveBar value={c.pct} />}
                   <LivePct value={c.pct} />
                   <button
                     type="button"
                     className={`vf2-switch${i === 0 ? ' is-primary' : ''}`}
-                    onClick={() => pickCandidate({ ...c, pos: i })}
+                    onClick={() =>
+                      pickCandidate(c.isChange ? c : { ...c, pos: changing ? i - 1 : i })
+                    }
                     title={i18n.t(
                       currentView ? 'VOICE_FOLLOW.SWITCH_TIP' : 'VOICE_FOLLOW.OPEN_TIP',
                     )}
