@@ -1282,17 +1282,27 @@ const englishOf = (verseId, source) => {
       key,
       Promise.resolve()
         .then(() =>
-          aiTranslationDB.isAiSource(source)
-            ? aiTranslationDB.getTranslation(verseId, source)
-            : banidb
+          // An AI source has no text for some pangtis (or is not downloaded yet): show the
+          // database's own English there, as the slide does.
+          Promise.resolve(
+            aiTranslationDB.isAiSource(source)
+              ? aiTranslationDB.getTranslation(verseId, source)
+              : '',
+          ).then(
+            (ai) =>
+              ai ||
+              banidb
                 .getVerseTranslations(verseId)
                 .then((t) => (t && t.en && (t.en[source] || t.en.bdb)) || ''),
+          ),
         )
         .catch(() => ''),
     );
   }
   return englishCache.get(key);
 };
+// A newly downloaded AI translations file replaces what was looked up before it.
+aiTranslationDB.onUpdate(() => englishCache.clear());
 const LineEnglish = ({ verseId }) => {
   const on = useStoreState((state) => state.userSettings.autopilotEnglish);
   const source = useStoreState((state) => state.userSettings.translationEnglishSource) || 'bdb';
@@ -1747,6 +1757,10 @@ const VoiceFollow = () => {
   const sundarGutkaBaniId = useStoreState((state) => state.navigator.sundarGutkaBaniId);
   const baniLength = useStoreState((state) => state.userSettings.baniLength);
   const navActions = useStoreActions((actions) => actions.navigator);
+  // The Shabad overview (the info row in the Shabad pane) takes the slide's place. When
+  // Autopilot puts a pangti up, the overview comes down, as it does on a sevadaar's click.
+  const overviewShownRef = useRef(false);
+  overviewShownRef.current = useStoreState((state) => !!state.navigator.shabadOverview);
   // Visible mode: the sevadaar pressed Start in the panel, so Voice-Follow drives the real
   // screen. Until then a tester build follows in the shadow (nothing on screen). In visible
   // mode each screen change is also sent to the shadow bus, so the session's system
@@ -1824,6 +1838,7 @@ const VoiceFollow = () => {
       if (shadowing()) return shadowSetVerse(verseId);
       if (!screenOn('verse')) return undefined;
       mirror({ verseId });
+      if (overviewShownRef.current) navActions.setShabadOverview(null);
       return navActions.setActiveVerseId(verseId);
     },
     [navActions],

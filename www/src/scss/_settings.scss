@@ -287,6 +287,12 @@
   margin-left: 3px;
 }
 
+.control-item-note {
+  display: block;
+  margin: -4px 0 8px;
+  padding: 0 6px;
+}
+
 .settings-preview-title {
   padding: 4px;
 }
@@ -460,7 +466,9 @@
 }
 .video-preview {
   position: absolute;
+  width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 .video-overlay {
   width: 100%;
