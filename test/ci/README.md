@@ -27,6 +27,16 @@ full benchmark. **Never tune Voice Autopilot to it.**
 The recording is from the Train part of GurbaniAutopilotBench, never from Test. The key holds database
 IDs and times only, no Gurbani text.
 
+## Claude's review
+
+After the checks, Claude reads the change and posts a review. It approves only if it found nothing
+blocking, every check passed, the author can write to this repository, and no workflow, check, packaging,
+`package.json` or AI-instruction file is touched (`.github/claude-review/post.js`). It never merges.
+
+It needs the secret `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`; without
+one it does nothing. To approve and not only comment, it needs Settings > Actions > General > "Allow GitHub
+Actions to create and approve pull requests".
+
 ## Pull requests from a fork
 
 The recording may not leave Khalis Foundation, so a fork's pull request cannot have it: Accuracy
