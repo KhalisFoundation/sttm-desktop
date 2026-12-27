@@ -192,6 +192,9 @@ const {
   simranGone,
   waheguruLine,
   countSimran,
+  callNow,
+  besideCall,
+  fatehLine,
 } = require('./simran');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
 const { elapse: fragElapse, step: fragStep } = require('./fragmentConfirm');
@@ -384,6 +387,9 @@ const NG_SIMRAN_FIT_MS = 90000; // no Simran slide while the Shabad on screen fi
 // singing (the speech-music classifier) and the Shabad on screen has not been sung or read again
 // since; not once it is NG_FATEH_KEEP_MS old. (A ragi says it mid-kirtan too: Renton rn56, where
 // the slide stayed up over the kirtan going on.)
+// NG_FATEH_SLIDE (Dec 26 2026, the owner: stay on the last pangti; 1 = as before): 0 = the Fateh puts no
+// slide up. See CALL_HOLD.
+const NG_FATEH_SLIDE = 0;
 const NG_FATEH_WAIT_MS = 2000;
 const NG_FATEH_KEEP_MS = 15000;
 // Silence: no Gurbani heard (nothing fits the Shabad on screen, the follower has not moved on,
@@ -932,6 +938,16 @@ const SWITCH_SKIP_SIMRAN = 0;
 // is heard no other Shabad opens unless its pangti clearly matches the latest transcript. The Shabad on screen stays.
 const SIMRAN_MODE = 1;
 const SIMRAN_MODE_W = 6;
+// CALL_HOLD (Dec 26 2026; 0 = off): 1 = while a Jaikara or the Fateh is heard (simran.js, callNow) the screen stays on its
+// pangti: no other Shabad opens and the pangti does not move, unless what is heard beside the call's own words clearly
+// matches the new pangti (CALL_FIT_LINE within the Shabad on screen, CALL_FIT_SHABAD for another one), or the reading
+// reaches a pangti that has the Fateh as written. A pangti the follower drifted to during the call is not shown
+// after it either, until it is heard (at most CALL_DRIFT_MS). The sevadaar's own picks are never held.
+const CALL_HOLD = 1;
+const CALL_MIN_HEARD = 10; // characters heard beside the call before they can match a pangti
+const CALL_FIT_LINE = 0.7;
+const CALL_FIT_SHABAD = 0.85;
+const CALL_DRIFT_MS = 15000;
 // SWITCH_WAHEGURU_LINE_HOLD_S (Nov 5 2026, rn08): > 0 = the switch judge does not commit onto a pangti that is itself
 // mostly Waheguru (countSimran share >= 0.5) within this many seconds of Simran last being heard. rn08: the Simran slowed
 // into syllables simranHeard no longer counts (595-640 s), and at 623 s the judge backstop switched onto
@@ -2797,6 +2813,44 @@ const VoiceFollow = () => {
       return false;
     }
   };
+  // How well the latest transcript, without a call's own words, matches this pangti (0 to 1).
+  const ngBesideCall = (verse) => {
+    const { texts } = ngRef.current;
+    const last = texts[texts.length - 1];
+    const beside = last ? heardForComparing(besideCall(last.text)) : '';
+    if (beside.length < CALL_MIN_HEARD || typeof verse !== 'string') return 0;
+    const line = new Compared(anvaad.unicode(verse));
+    return maxLineScore(beside, [line], SWITCH_CAND_MIN_LINE_CHARS);
+  };
+  // A Jaikara or Fateh is heard (CALL_HOLD): does the screen stay where it is, instead of moving to
+  // this line of the Shabad or Bani on screen?
+  const ngCallHoldsLine = (out) => {
+    if (CALL_HOLD <= 0) return false;
+    const ng = ngRef.current;
+    const now = Date.now();
+    const calling = callNow(ng.simran, now);
+    const drift = ng.callDrift;
+    if (!calling && !(drift && drift.verseId === out.verseId && now - drift.t <= CALL_DRIFT_MS)) {
+      return false;
+    }
+    const prof = curProfileRef.current;
+    const verse = ((prof && prof.rawLines) || [])[out.lineIndex];
+    if (typeof verse !== 'string') return calling;
+    if (calling && fatehLine(anvaad.unicode(verse))) return false;
+    if (ngBesideCall(verse) >= CALL_FIT_LINE) return false;
+    if (calling) {
+      if (!drift || drift.verseId !== out.verseId) {
+        sessionLog.logEvent('call_hold', {
+          session: sessionIdRef.current,
+          shabadId: currentShabadIdRef.current,
+          stay: lastVerseRef.current, // eslint-disable-line no-use-before-define
+          verseId: out.verseId,
+        });
+      }
+      ng.callDrift = { verseId: out.verseId, t: now };
+    }
+    return true;
+  };
   // Every Autopilot lock passes here first (the sevadaar's own picks do not). True: blocked.
   const ngGateLock = (cand, opts = {}) => {
     try {
@@ -2823,6 +2877,24 @@ const VoiceFollow = () => {
         ngNotSungNow()
       ) {
         return true; // a heading that is only the Fateh: never a Shabad to open
+      }
+      // A Jaikara or the Fateh is heard (CALL_HOLD): no other Shabad or Bani opens over it, unless its
+      // pangti is clearly heard beside the call. Never the Akhand Paath reading moving on.
+      if (
+        CALL_HOLD > 0 &&
+        !opts.window &&
+        cand.shabadId !== currentShabadIdRef.current &&
+        callNow(ng.simran, now) &&
+        ngBesideCall(cand.verse) < CALL_FIT_SHABAD
+      ) {
+        switchCandRef.current = null; // the switch judge starts over
+        backstopRef.current = null;
+        if (opts.promote) seqReadRef.current.fired = false; // the Bani being read opens at a later pangti
+        if (now - ng.holdLogAt > 5000) {
+          ng.holdLogAt = now;
+          sessionLog.logEvent('call_block', { session: sessionIdRef.current, to: cand.shabadId });
+        }
+        return true;
       }
       // Simran check at the one gate every automatic Shabad change passes (SIMRAN_MODE): a pangti that is
       // mostly Waheguru opens no other Shabad while Waheguru was heard in the last SIMRAN_MODE_W s; while
@@ -3126,6 +3198,7 @@ const VoiceFollow = () => {
       // Swaiye's ਵਾਹਿਗੁਰੂ refrain).
       const { fatehAt } = ng.simran;
       const fateh =
+        NG_FATEH_SLIDE > 0 &&
         fatehAt &&
         fatehAt !== ng.fatehDone &&
         now - fatehAt >= NG_FATEH_WAIT_MS &&
@@ -7689,6 +7762,8 @@ const VoiceFollow = () => {
               curProfileRef.current?.window
             );
           if (evaluatingSwitch || out.confidence < UI_MOVE_CONF) return;
+          // A Jaikara or the Fateh is heard: the pangti on screen stays (CALL_HOLD).
+          if (out.verseId !== lastVerseRef.current && ngCallHoldsLine(out)) return;
           // Just after a sevadaar line move, their pangti stands unless the follower moves
           // on to the next one or clearly insists on another (lineRespect.js). No hold:
           // always written, as before.
