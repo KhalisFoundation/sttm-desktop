@@ -133,6 +133,19 @@ function ShabadDeck() {
     Visraam: '',
   });
 
+  // The pangti and its next line go up in one step: the slide is never blank between two
+  // pangtis any more, so a next line that came later would first show the old one.
+  const latestLoadRef = useRef(0);
+  const showTogether = (loadingVerse, loadingNext) => {
+    const load = latestLoadRef.current;
+    Promise.all([loadingVerse, loadingNext]).then(([rows, nextRows]) => {
+      // the sevadaar has moved on since
+      if (load !== latestLoadRef.current) return;
+      if (rows && rows.length) setActiveVerse([rows[0]]);
+      if (loadingNext) setNextVerse((nextRows && nextRows[0]) || bakeEmptyVerse());
+    });
+  };
+
   const classNames = (...classes) => classes.filter(Boolean).join(' ');
 
   // Shabad info is only shown for shabads (banis and ceremonies mix Angs), and
@@ -149,6 +162,7 @@ function ShabadDeck() {
   }, [shabadInfoKey]);
 
   useEffect(() => {
+    latestLoadRef.current += 1;
     let currentShabad = activeShabadId;
     if (!currentShabad) {
       const activePane = activePaneId || defaultPaneId;
@@ -176,19 +190,10 @@ function ShabadDeck() {
         }
       } else {
         loadedListRef.current = '';
-        loadShabadVerse(currentShabad, activeVerseId).then((result) =>
-          (result || []).map((activeRes) => setActiveVerse([activeRes])),
+        showTogether(
+          loadShabadVerse(currentShabad, activeVerseId),
+          displayNextLine && loadShabadVerse(currentShabad, activeVerseId, displayNextLine),
         );
-        // load next line of searched shabad verse from db
-        if (displayNextLine && !isMiscSlide) {
-          loadShabadVerse(currentShabad, activeVerseId, displayNextLine).then((result) => {
-            if (result && result.length) {
-              result.map((activeRes) => setNextVerse(activeRes));
-            } else {
-              setNextVerse(bakeEmptyVerse());
-            }
-          });
-        }
       }
     }
     if (!isMiscSlide && sundarGutkaBaniId && isSundarGutkaBani) {
@@ -204,34 +209,13 @@ function ShabadDeck() {
       } else {
         loadedListRef.current = '';
         // load current bani verse from db and set in the state
-        loadBaniVerse(
-          sundarGutkaBaniId,
-          activeVerseId,
-          baniLengthCols[baniLength],
-          // mangalPosition,
-        ).then((rows) => {
-          if (rows.length > 1) {
-            setActiveVerse([rows[0]]);
-          } else if (rows.length === 1) {
-            setActiveVerse([...rows]);
-          }
-        });
-        // load next line of bani
-        if (displayNextLine && !isMiscSlide) {
-          loadBaniVerse(
-            sundarGutkaBaniId,
-            activeVerseId,
-            baniLengthCols[baniLength],
-            displayNextLine,
-            // mangalPosition,
-          ).then((rows) => {
-            if (rows.length === 1) {
-              setNextVerse(...rows);
-            } else {
-              setNextVerse(bakeEmptyVerse());
-            }
-          });
-        }
+        // mangalPosition was removed from the arguments of loadBaniVerse
+        const length = baniLengthCols[baniLength];
+        showTogether(
+          loadBaniVerse(sundarGutkaBaniId, activeVerseId, length),
+          displayNextLine &&
+            loadBaniVerse(sundarGutkaBaniId, activeVerseId, length, displayNextLine),
+        );
       }
     }
     if (!isMiscSlide && ceremonyId && isCeremonyBani) {
