@@ -1,0 +1,23 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["verdict", "summary", "findings"],
+  "properties": {
+    "verdict": { "enum": ["approve", "needs_person"] },
+    "summary": { "type": "string" },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "line", "blocking", "problem"],
+        "properties": {
+          "file": { "type": "string" },
+          "line": { "type": "integer" },
+          "blocking": { "type": "boolean" },
+          "problem": { "type": "string" }
+        }
+      }
+    }
+  }
+}

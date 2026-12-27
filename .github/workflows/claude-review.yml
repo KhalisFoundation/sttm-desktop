@@ -1,0 +1,127 @@
+name: Claude review
+
+# After the "PR checks" workflow finishes on a pull request, Claude reads the change and posts a review.
+# It approves when it finds nothing blocking and the rules in .github/claude-review/post.js hold; it
+# never merges. GitHub reads this file from the default branch only (that is how workflow_run works), so
+# a pull request cannot change its own reviewer.
+#
+# To turn it on (repository settings):
+#   1. Secrets > Actions: CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`) or ANTHROPIC_API_KEY
+#   2. Actions > General: "Allow GitHub Actions to create and approve pull requests"
+#      (without it, Claude only comments)
+# To turn it off: Actions > Claude review > "..." > Disable workflow.
+
+on:
+  workflow_run:
+    workflows: [PR checks]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: claude-review-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      pr: ${{ steps.pr.outputs.number }}
+      review: ${{ steps.claude.outputs.review }}
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Is Claude set up?
+        id: key
+        env:
+          KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN || secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then echo "there=1" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY secret, so there is no Claude review."; fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.there
+        with: { persist-credentials: false }
+
+      - name: Find the pull request
+        id: pr
+        if: steps.key.outputs.there
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          # workflow_run does not name the pull request when it comes from a fork
+          number=$(gh pr list --state open --limit 200 --json number,headRefOid,isDraft \
+            --jq "[.[] | select(.headRefOid == \"$SHA\" and (.isDraft | not))][0].number // empty")
+          if [ -z "$number" ]; then echo "::notice::No open pull request at $SHA."; exit 0; fi
+          mkdir -p work/review
+          gh pr view "$number" --json number,title,body,author,baseRefName,files > work/review/pr.json
+          gh pr diff "$number" > work/review/diff.patch
+          gh run view "$RUN" --json jobs --jq '.jobs[] | "\(.name): \(.conclusion)"' > work/review/checks.txt
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      # The change, to be read. Nothing in it is ever run here.
+      - uses: actions/checkout@v4
+        if: steps.pr.outputs.number
+        with:
+          repository: ${{ github.event.workflow_run.head_repository.full_name }}
+          ref: ${{ github.event.workflow_run.head_sha }}
+          path: work/pr
+          persist-credentials: false
+
+      - name: Review
+        id: claude
+        if: steps.pr.outputs.number
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ !secrets.CLAUDE_CODE_OAUTH_TOKEN && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          # a link in the change could lead out of the folder
+          find work/pr -type l -delete
+          rm -rf work/pr/.git
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || unset CLAUDE_CODE_OAUTH_TOKEN
+          [ -n "$ANTHROPIC_API_KEY" ] || unset ANTHROPIC_API_KEY
+          npm install --silent --global @anthropic-ai/claude-code@2.1.358
+          cd work
+          # Read-only tools, this folder only, and no settings or instructions from the change itself
+          claude --print --restricted --strict-mcp-config --no-session-persistence \
+            --tools "Read,Grep,Glob" --model claude-opus-5-6 --max-budget-usd 5 \
+            --output-format json --json-schema "$(cat ../.github/claude-review/schema.json)" \
+            < ../.github/claude-review/prompt.md > ../out.json
+          cd ..
+          jq -e '.structured_output.verdict' out.json > /dev/null
+          { echo 'review<<END_OF_REVIEW_7f3a'; jq -c '.structured_output' out.json; echo 'END_OF_REVIEW_7f3a'; } >> "$GITHUB_OUTPUT"
+
+  post:
+    needs: review
+    if: needs.review.outputs.review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/github-script@v7
+        env:
+          REVIEW: ${{ needs.review.outputs.review }}
+          PR: ${{ needs.review.outputs.pr }}
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            await require('./.github/claude-review/post.js')({
+              github, context, core,
+              review: JSON.parse(process.env.REVIEW),
+              pr: Number(process.env.PR),
+              sha: run.head_sha,
+              checksPassed: run.conclusion === 'success',
+            });
