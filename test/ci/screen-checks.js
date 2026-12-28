@@ -117,7 +117,8 @@ const slide = () => {
     theme: deck && [...deck.classList].find((c) => c.startsWith('theme-')),
   };
 };
-// Every place the list was at while it moved, for a second and a half
+// Every place the list was at, until it has moved and come to rest. A busy computer can take a while
+// to start, so it gets 5 s for that.
 const watchList = () =>
   new Promise((ok) => {
     let box = document.querySelector('.active-viewer-verse');
@@ -127,13 +128,23 @@ const watchList = () =>
     if (!box || box === document.body) box = document.scrollingElement;
     const at = [box.scrollTop];
     const start = performance.now();
+    let last = start;
+    window.__watching = true;
     const look = () => {
-      if (box.scrollTop !== at[at.length - 1]) at.push(box.scrollTop);
-      if (performance.now() - start < 1500) setTimeout(look, 16);
-      else ok(at);
+      const now = performance.now();
+      if (box.scrollTop !== at[at.length - 1]) {
+        at.push(box.scrollTop);
+        last = now;
+      }
+      if (at.length > 1 ? now - last < 400 : now - start < 5000) setTimeout(look, 16);
+      else {
+        window.__watching = false;
+        ok(at);
+      }
     };
     look();
   });
+const isWatched = () => window.__watching;
 const openAutopilotTab = () => {
   const tab = [...document.querySelectorAll('.search-pane-tab')].find((el) =>
     /Voice Autopilot/.test(el.innerText),
@@ -320,7 +331,7 @@ async function checks(app, viewer, errors, key) {
   // Scroll mode is the Akhand Paath view
   const glides = async (what, to) => {
     const watching = viewer(watchList);
-    await sleep(60);
+    await until('the list to be watched', 5, () => viewer(isWatched));
     await to();
     const at = await watching;
     const moved = Math.abs(at[at.length - 1] - at[0]);
@@ -334,7 +345,7 @@ async function checks(app, viewer, errors, key) {
     if (String(s.rows) !== String(ids)) throw new Error('not every pangti once, in order');
     if (s.verse !== ids[3]) throw new Error('it lost its place');
     if (!(await app(appState)).nextLine) throw new Error('it turned Next Line off');
-    await sleep(1500); // a new list is held in its place while it is drawn
+    await sleep(1700); // a new list is held in its place while it is drawn
   });
   await check('Scroll mode: scrolls to the next pangti and back to the asthai', async () => {
     await glides('next pangti', () => press('ArrowRight'));
