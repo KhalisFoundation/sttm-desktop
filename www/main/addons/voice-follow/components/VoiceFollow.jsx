@@ -354,6 +354,11 @@ const NG_HOLD_EXIT_SCORE = 0.85;
 // pangtis of it (told apart by verse ID) have been found, the last at least NG_READ_AGAIN_MS
 // after the first. Kirtan ends the hold as before, through the singing itself.
 const NG_ARDAS_READ_LINES = 3;
+// The Ardas ends with a Jaikara and the Fateh (simran.js, callAt). Heard this long or more after the
+// Ardas was recognised, the Ardas is over: from then on the first Shabad found is shown at once, so
+// the Hukamnama does not wait. (91 Ardas in field logs of Dec 26-28 2026: such a call came after
+// the Ardas in 63, in the middle of it in 1. It is not 0 for a Fateh said near the start.)
+const NG_ARDAS_CALL_MS = 120000;
 const NG_ARDAS_READ_KEEP_MS = 60000; // the pangtis of one reading are found within this
 // The hold comes back after such a Shabad was not read on when a voice is heard in this share of
 // the classifier windows (half of NG_TALK_VOICED: the voice flag misses the Ardas voice over the
@@ -2564,12 +2569,13 @@ const VoiceFollow = () => {
     floor: [], // a quiet chunk (25th percentile) of every NG_FLOOR_BUCKET_MS in the last NG_FLOOR_MS
     floorNow: null, // { t, v: [] }: the chunk levels of the bucket being filled
     strongSeen: null, // { [shabadId]: t }: strong matches seen while talking or held
+    ardasAt: 0, // when the Ardas going on (or last heard) was recognised
     heldLines: null, // { [shabadId]: { [verseId]: t } }: pangtis found while an Ardas hold is on
     holdLogAt: 0,
   });
   const ngRef = useRef(ngFresh());
   const ngEnterSearchingRef = useRef(null); // enterSearching, defined further down
-  const ngReadOnRef = useRef(null); // ngReadOn, defined further down
+  const ngEndsArdasRef = useRef(null); // ngEndsArdas, defined further down
   // What the panel says while the hold is on (null: nothing held).
   const [ngHoldView, setNgHoldView] = useState(null);
   const [holdListOpen, setHoldListOpen] = useState(false); // "Choose a Shabad yourself" unfolded
@@ -2724,6 +2730,7 @@ const VoiceFollow = () => {
               shabadId: currentShabadIdRef.current,
               on: 'following',
             });
+            ng.ardasAt = Date.now();
             // eslint-disable-next-line no-use-before-define
             ngRaise('ardas', 'ardas');
           }
@@ -2891,6 +2898,11 @@ const VoiceFollow = () => {
     }
     return true;
   };
+  // The Jaikara or Fateh that ends the Ardas was heard (NG_ARDAS_CALL_MS).
+  const ngArdasEnded = () => {
+    const ng = ngRef.current;
+    return !!ng.ardasAt && (ng.simran.callAt || 0) - ng.ardasAt >= NG_ARDAS_CALL_MS;
+  };
   // Is this Shabad being read on (NG_ARDAS_READ_LINES)? Notes the pangti found now. Without a
   // verse ID the pangtis cannot be told apart: then the same Shabad found again NG_READ_AGAIN_MS
   // later counts, as for a talk hold.
@@ -2910,7 +2922,9 @@ const VoiceFollow = () => {
     if (cand.verseId == null) return true;
     return Object.keys(seen).filter((k) => k !== 'shabad').length >= NG_ARDAS_READ_LINES;
   };
-  ngReadOnRef.current = ngReadOn;
+  // Does this Shabad end the Ardas hold? At once when the Ardas is over, else when read on.
+  const ngEndsArdas = (cand, now) => ngArdasEnded() || ngReadOn(cand, now);
+  ngEndsArdasRef.current = ngEndsArdas;
   // Every Autopilot lock passes here first (the sevadaar's own picks do not). True: blocked.
   const ngGateLock = (cand, opts = {}) => {
     try {
@@ -2927,6 +2941,7 @@ const VoiceFollow = () => {
             verseId: cand.verseId,
           });
         }
+        if (!ng.hold || ng.hold.kind !== 'ardas') ng.ardasAt = now;
         ngRaise('ardas', 'ardas');
         return true;
       }
@@ -3027,7 +3042,7 @@ const VoiceFollow = () => {
         (cand.shabadId !== ng.before || ngBeforeHeard())
       ) {
         // Ardas: one pangti said within it leaves the Waheguru slide up (NG_ARDAS_READ_LINES).
-        if (ng.hold.kind === 'ardas' && !ngReadOn(cand, now)) {
+        if (ng.hold.kind === 'ardas' && !ngEndsArdas(cand, now)) {
           if (now - ng.holdLogAt > 5000) {
             ng.holdLogAt = now;
             sessionLog.logEvent('hold_block', {
@@ -3048,7 +3063,7 @@ const VoiceFollow = () => {
           progress: 0,
           since: now,
           next: { n: 0, t: now },
-          kind: ng.hold.kind,
+          kind: ng.hold.kind === 'ardas' && ngArdasEnded() ? 'talk' : ng.hold.kind,
           shabadId: cand.shabadId,
         };
         ngSetHold(null);
@@ -7219,8 +7234,8 @@ const VoiceFollow = () => {
             // this Shabad (its usual bar); a clear match, or the same Shabad committed again a
             // little later, ends the hold and the lock goes through.
             if (
-              ngh.kind === 'ardas'
-                ? ngReadOnRef.current(slot, Date.now())
+              ngh.kind === 'ardas' && !ngArdasEnded()
+                ? ngEndsArdasRef.current(slot, Date.now())
                 : slotBest >= NG_HOLD_EXIT_SCORE || readAgain(slot)
             ) {
               ngSetHold(null);
