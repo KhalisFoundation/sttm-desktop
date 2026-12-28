@@ -628,7 +628,7 @@
     "autopilot-paath-early": {
       "title": "AUTOPILOT_PAATH_EARLY",
       "dontApplyClass": true,
-      "initialValue": 0
+      "initialValue": 4
     },
     "scroll-center": {
       "title": "SCROLL_CENTER",
