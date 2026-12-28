@@ -1,7 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
-import { useStoreState, useStoreActions } from 'easy-peasy';
+import { useStore, useStoreState, useStoreActions } from 'easy-peasy';
 
 import { filterRequiredVerseItems } from '../../../navigator/shabad/utils/filter-verse-items';
 import { loadBani as loadBaniRows } from '../../../navigator/utils/load-bani';
@@ -182,6 +182,8 @@ const {
 } = require('./baniLength');
 // Respecting the sevadaar's line moves (tag / adopt / hold), unit-tested in lineRespect.test.js.
 const { createLineRespect, lineOfVerse } = require('./lineRespect');
+// ...and the slide they put up (Waheguru, Mool Mantra, blank, an announcement).
+const { slideRespect } = require('./slideRespect');
 // Waheguru Simran heard (the not-Gurbani slide and the lock gate), unit-tested in simran.test.js.
 const {
   createSimran,
@@ -1867,8 +1869,17 @@ const VoiceFollow = () => {
     },
     [navActions],
   );
+  // The sevadaar has just put a slide up: it stays (see slideRespect.js). Read from the store
+  // itself, so a press is seen before the next render.
+  const store = useStore();
+  const slideHeld = () =>
+    !shadowing() && slideRespect.holds(Date.now(), store.getState().navigator.isMiscSlide);
   const setMiscSlideText = useCallback(
-    (...a) => (shadowing() ? shadowNoop() : navActions.setMiscSlideText(...a)),
+    (...a) => {
+      if (shadowing()) return shadowNoop();
+      if (slideHeld()) return undefined;
+      return navActions.setMiscSlideText(...a);
+    },
     [navActions],
   );
   // Rehras is followed at the long length: the user's Sundar Gutka length is raised while
@@ -1947,6 +1958,8 @@ const VoiceFollow = () => {
   const setIsMiscSlide = useCallback(
     (visible) => {
       if (shadowing()) return shadowSlideRef.current(visible);
+      if (slideHeld()) return undefined;
+      if (visible) slideRespect.release(); // this one is Autopilot's own
       mirror({ slide: visible ? true : null });
       return navActions.setIsMiscSlide(visible);
     },
@@ -2608,7 +2621,8 @@ const VoiceFollow = () => {
     if (ng.simranUp) ng.simranSkip = true; // not again until this Simran is over
     ng.simranUp = false;
     ng.back = 0;
-    if (!ngSlideStillOurs()) return; // the sevadaar replaced or dismissed it: leave theirs
+    // The sevadaar replaced or dismissed it, or pressed the button for it: leave theirs.
+    if (!ngSlideStillOurs() || slideHeld()) return;
     sessionLog.logEvent('not_gurbani', {
       session: sessionIdRef.current || ng.session,
       visible: false,
@@ -3507,6 +3521,29 @@ const VoiceFollow = () => {
   // heard puts the followed Shabad back (projectCurrentRef, set below projectCurrent).
   const screenLostRef = useRef(false);
   const projectCurrentRef = useRef(null);
+  // A Shabad or Bani found while the sevadaar's slide is held waits here, { session, screenKey },
+  // and is opened when the hold ends (unless they opened something else meanwhile).
+  const slideWaitRef = useRef(null);
+  const waitForSlide = () => {
+    const wait = { session: sessionRef.current, screenKey: vfScreenRef.current.screenKey };
+    slideWaitRef.current = wait;
+    const check = () => {
+      if (slideWaitRef.current !== wait) return;
+      const on = autopilotRef.current && sessionRef.current === wait.session;
+      if (on && slideHeld()) {
+        setTimeout(check, slideRespect.leftMs(Date.now()) + 20); // pressed again
+        return;
+      }
+      slideWaitRef.current = null;
+      if (!on || phaseRef.current !== 'following') return;
+      if (vfScreenRef.current.screenKey === wait.screenKey) projectCurrentRef.current();
+    };
+    setTimeout(check, slideRespect.leftMs(Date.now()) + 20);
+  };
+  // May Autopilot put a pangti on screen now?
+  const slideHoldsLine = () =>
+    slideHeld() ||
+    (!!slideWaitRef.current && slideWaitRef.current.session === sessionRef.current);
   const followingKeyRef = useRef(null); // session key: `shabad:<id>` or `bani:<id>`
   // Blind-detect session state (mutable, avoids re-render churn per decode).
   const recognizingRef = useRef(false); // true while blindly identifying a shabad
@@ -3919,7 +3956,12 @@ const VoiceFollow = () => {
         });
         if (typeof out.lineIndex === 'number') {
           const line = linesRef.current[out.lineIndex];
-          if (line && line.verseId != null && line.verseId !== lastVerseRef.current) {
+          if (
+            line &&
+            line.verseId != null &&
+            line.verseId !== lastVerseRef.current &&
+            !slideHoldsLine()
+          ) {
             lastVerseRef.current = line.verseId;
             setActiveVerseId(line.verseId);
             setLineNumber((line.screenLine ?? out.lineIndex) + 1);
@@ -4699,7 +4741,11 @@ const VoiceFollow = () => {
           } else if (lengthOverrideRef.current) {
             lengthOverrideRef.current.baniId = baniId;
           }
-          if (baniId != null) {
+          slideWaitRef.current = null;
+          if (opts.manual) slideRespect.release(); // they tapped this Shabad: open it now
+          if (slideHeld()) {
+            waitForSlide(); // opened when the sevadaar's slide has had its time
+          } else if (baniId != null) {
             // Same actions the Sundar Gutka screen uses to open a Bani, plus the
             // pane (at the recited line, so it does not restart at the top).
             // A line position left from the Shabad or Bani followed before is not this Bani's: the screen would
@@ -7799,7 +7845,8 @@ const VoiceFollow = () => {
             gate.write &&
             out.verseId != null &&
             out.verseId !== lastVerseRef.current &&
-            !ngRef.current.ours
+            !ngRef.current.ours &&
+            !slideHoldsLine()
           ) {
             lastVerseRef.current = out.verseId;
             if (screenLostRef.current && projectCurrentRef.current) {

@@ -6,6 +6,7 @@ import { classNames } from '../../../common/utils';
 import { IconButton } from '../../../common/sttm-ui';
 import { GurmukhiKeyboard } from '../../../navigator/search/components/GurmukhiKeyboard';
 import { i18n } from '../../../common/i18n';
+import { slideRespect } from '../../voice-follow/components/slideRespect';
 
 const remote = require('@electron/remote');
 
@@ -36,6 +37,7 @@ const Announcement = ({ isGurmukhi }) => {
   };
 
   const addMiscSlide = (givenText) => {
+    slideRespect.asked(Date.now());
     if (!isMiscSlide) {
       setIsMiscSlide(true);
     }

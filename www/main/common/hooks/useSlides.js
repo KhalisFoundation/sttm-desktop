@@ -1,6 +1,7 @@
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import insertSlide from '../constants/slidedb';
 import { i18n } from '../i18n';
+import { slideRespect } from '../../addons/voice-follow/components/slideRespect';
 
 const remote = require('@electron/remote');
 
@@ -35,6 +36,7 @@ export const useSlides = () => {
   } = useStoreActions((state) => state.navigator);
 
   const addMiscSlide = (givenText) => {
+    slideRespect.asked(Date.now());
     if (isAnnouncement) {
       setIsAnnouncement(false);
     }

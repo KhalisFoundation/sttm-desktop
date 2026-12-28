@@ -5,6 +5,7 @@ import { ipcRenderer } from 'electron';
 import insertSlide from '../../../common/constants/slidedb';
 import tingle from '../../../../assets/js/vendor/tingle';
 import { i18n } from '../../../common/i18n';
+import { slideRespect } from '../../voice-follow/components/slideRespect';
 
 const remote = require('@electron/remote');
 
@@ -25,6 +26,7 @@ export const DhanGuru = ({ isGurmukhi }) => {
   const [currentDhanGuruIndex, setCurrentDhanGuruIndex] = useState(null);
 
   const addMiscSlide = (givenText) => {
+    slideRespect.asked(Date.now());
     if (!isMiscSlide) {
       setIsMiscSlide(true);
     }

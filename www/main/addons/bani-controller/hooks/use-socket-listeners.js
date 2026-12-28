@@ -1,6 +1,7 @@
 import { handleRequestControl, getFontSizeSlot } from '../utils';
 import { changeFontSize } from '../../../quick-tools-utils';
 import { trackShabadOpen } from '../../../common/analytics';
+import { slideRespect } from '../../voice-follow/components/slideRespect';
 
 const remote = require('@electron/remote');
 
@@ -65,6 +66,7 @@ const useSocketListeners = (
         });
       },
       text: (payload) => {
+        slideRespect.asked(Date.now());
         if (!isMiscSlide) {
           setIsMiscSlide(true);
         }
