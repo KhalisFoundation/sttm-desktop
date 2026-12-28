@@ -23,7 +23,7 @@ function speechModelName() {
 }
 const service = require('./service');
 const listener = require('./listener');
-const pcm = require('./pcm');
+const pcm = require('../../../data-recording/pcm');
 const { openMic, micLabel } = require('./mic');
 const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
@@ -37,7 +37,7 @@ const { vfAnalytics } = require('../components/vfAnalytics');
 //   system.jsonl       - what Voice-Follow would have shown (shadow mode)
 //   events.jsonl       - matches, pauses, audio segment boundaries
 //   score.json         - live agreement totals, rewritten every 30 s
-//   session.json       - tester, app version, microphone, start time
+//   session.json       - tester, app version, microphone, start time, recorder health
 const shadowRoot = () => path.join(logDir(), 'shadow');
 
 // Diagnostics for machines we cannot see: a startup health line (platform, database,
@@ -199,6 +199,27 @@ const readTester = (raw) => {
   }
 };
 const packTester = (t) => encodeURIComponent(JSON.stringify(t));
+
+// How complete the recording is (data-recording/pcm.js health), kept in session.json so a
+// session can be judged, or left out of training data, without listening to it. Rewritten at
+// every segment. autoGainControl is what the browser really applied to this microphone.
+const writeRecorderHealth = (s) => {
+  try {
+    const file = path.join(s.dir, 'session.json');
+    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const track = s.stream.getAudioTracks()[0];
+    json.recorder = {
+      kind: 'worklet',
+      segments: s.seg,
+      ...s.rec.health(),
+      autoGainControl: track?.getSettings ? (track.getSettings().autoGainControl ?? null) : null,
+    };
+    fs.writeFileSync(file, JSON.stringify(json, null, 1));
+  } catch (_) {
+    /* never disturb the sevadaar */
+  }
+};
+
 // Bump when the first-launch notice changes in substance, so every tester reads it again once.
 const NOTICE_VERSION = 1;
 
@@ -339,7 +360,6 @@ const ShadowCollector = () => {
     let stopped = false;
     let segTimer = null;
     let meterTimer = null;
-    let meterCtx = null;
     const withAudio = audio;
     const start = async () => {
       startingRef.current = true;
@@ -350,6 +370,31 @@ const ShadowCollector = () => {
         if (stopped) {
           if (stream) stream.getTracks().forEach((t) => t.stop());
           return;
+        }
+        // One recorder for the whole session, on the audio thread: a busy page makes its chunks
+        // wait instead of repeating or losing sound. The loudness meter reads the same chunks.
+        let level = 0;
+        let levelAt = 0;
+        let rec = null;
+        if (stream) {
+          try {
+            rec = await pcm.open(stream, {
+              onChunk: (x) => {
+                let sum = 0;
+                for (let k = 0; k < x.length; k += 1) sum += x[k] * x[k];
+                level = Math.sqrt(sum / x.length) / 32768;
+                levelAt = Date.now();
+              },
+            });
+          } catch (e) {
+            stream.getTracks().forEach((t) => t.stop());
+            throw e;
+          }
+          if (stopped) {
+            rec.close();
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
         }
         // The audio from just before (the listener's pre-roll) opens the session, so the
         // session clock starts that much earlier and every timeline lines up with it.
@@ -370,7 +415,7 @@ const ShadowCollector = () => {
           }
         }
         discardRef.current = false;
-        const s = { dir, t0, startedAt, stream, recorder: null, seg: 0 };
+        const s = { dir, t0, startedAt, stream, rec, recording: false, seg: 0 };
         sessionRef.current = s;
         startingRef.current = false;
         if (withAudio) setShadowMicState('recording');
@@ -430,6 +475,7 @@ const ShadowCollector = () => {
             /* already gone */
           }
           s.stream = await openMic();
+          s.rec.setStream(s.stream);
           event({ type: 'mic_restarted', microphone: s.stream.getAudioTracks()[0]?.label || '' });
         };
         // Audio in self-contained segments so finished ones can upload during the service.
@@ -440,17 +486,21 @@ const ShadowCollector = () => {
           s.seg += 1; // a failed start never reuses a file name
           const file = path.join(dir, `audio-${String(n).padStart(3, '0')}.wav`);
           // Uncompressed 16 kHz mono WAV, as the team's recorder captures training audio.
-          const rec = pcm.record(s.stream, file);
-          s.recorder = rec;
+          // Segments follow on without a gap: the recorder only moves to the next file.
+          s.rec.begin(file);
+          s.recording = true;
           s.recFile = file;
-          event({ type: 'audio_segment', file: path.basename(file), rate: rec.rate });
+          event({ type: 'audio_segment', file: path.basename(file), rate: s.rec.rate });
           s.stream.getAudioTracks().forEach((t) => t.addEventListener('ended', onEnded));
         };
         const endSegment = () => {
-          if (!s.recorder) return;
-          s.recorder.stop();
-          s.recorder = null;
-          if (s.recFile) uploader.enqueue(dir, path.basename(s.recFile));
+          if (!s.recording) return;
+          s.recording = false;
+          const done = s.recFile && path.basename(s.recFile);
+          s.rec.end().then(() => {
+            if (done) uploader.enqueue(dir, done);
+          });
+          writeRecorderHealth(s);
         };
         let rotating = false;
         const rotate = async () => {
@@ -470,27 +520,9 @@ const ShadowCollector = () => {
             rotating = false;
           }
         };
-        // Loudness meter for the activity log (reattached whenever the mic is replaced).
-        let analyser = null;
-        let meterStream = null;
-        const buf = new Float32Array(2048);
-        meterCtx = new (window.AudioContext || window.webkitAudioContext)();
-        meterTimer = setInterval(() => {
-          try {
-            if (meterStream !== s.stream) {
-              meterStream = s.stream;
-              analyser = meterCtx.createAnalyser();
-              analyser.fftSize = 2048;
-              meterCtx.createMediaStreamSource(s.stream).connect(analyser);
-            }
-            analyser.getFloatTimeDomainData(buf);
-            let sum = 0;
-            for (let k = 0; k < buf.length; k += 1) sum += buf[k] * buf[k];
-            bus.level(Math.sqrt(sum / buf.length));
-          } catch (_) {
-            /* meter only; recording carries on */
-          }
-        }, 250);
+        // Loudness for the activity log, from the recorder's latest chunk; no chunks lately
+        // (the microphone died) is silence.
+        meterTimer = setInterval(() => bus.level(Date.now() - levelAt < 2000 ? level : 0), 250);
         startSegment();
         // A new file every SHADOW_SEGMENT_MS; also check every 20 s that the mic is alive.
         let lastRotate = Date.now();
@@ -521,18 +553,17 @@ const ShadowCollector = () => {
       stopped = true;
       clearInterval(segTimer);
       clearInterval(meterTimer);
-      try {
-        if (meterCtx) meterCtx.close();
-      } catch (_) {
-        /* already closed */
-      }
       const s = sessionRef.current;
       sessionRef.current = null;
       if (!s) return;
       setShadowMicState('off');
+      let written = Promise.resolve();
       try {
-        if (s.recorder) s.recorder.stop();
-        s.recorder = null;
+        if (s.rec) {
+          writeRecorderHealth(s);
+          s.recording = false;
+          written = s.rec.close();
+        }
       } catch (_) {
         /* already stopped */
       }
@@ -552,7 +583,8 @@ const ShadowCollector = () => {
         }
         return;
       }
-      if (quitting !== true) uploader.enqueueSession(s.dir);
+      // Upload once the last audio file is fully on disk.
+      if (quitting !== true) written.then(() => uploader.enqueueSession(s.dir));
     };
     const onUnload = () => stop(true);
     window.addEventListener('beforeunload', onUnload);
