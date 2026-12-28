@@ -1,6 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { topOfScreen, centerOfScreen, isFar, glideMs, ease } = require('./verse-scroll');
+const {
+  createVerseScroller,
+  topOfScreen,
+  centerOfScreen,
+  isFar,
+  glideMs,
+  ease,
+} = require('./verse-scroll');
 
 const box = { boxHeight: 800, scrollTop: 1000, maxTop: 5000, offset: 20 };
 
@@ -62,4 +69,115 @@ test('the glide starts and stops gently and ends exactly at its place', () => {
   assert.ok(ease(0.1) < 0.1);
   assert.ok(ease(0.9) > 0.9);
   for (let t = 0; t < 1; t += 0.05) assert.ok(ease(t + 0.05) >= ease(t));
+});
+
+// A list of 40 rows of 240 px in a window of 800 px, on a clock that the test moves by itself.
+const withList = (run) => {
+  const names = [
+    'window',
+    'document',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'setTimeout',
+    'clearTimeout',
+  ];
+  const before = names.map((name) => global[name]);
+  let now = 0;
+  let next = null;
+  const page = {
+    scrollTop: 0,
+    scrollHeight: 40 * 240,
+    clientHeight: 800,
+    scrollTo: ({ top }) => {
+      page.scrollTop = top;
+    },
+  };
+  const body = {};
+  const list = { parentElement: body, scrollHeight: 1, clientHeight: 1 };
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    isConnected: true,
+    parentElement: list,
+    querySelector: () => null,
+    getBoundingClientRect: () => ({ top: i * 240 - page.scrollTop, height: 240 }),
+  }));
+  [list.firstElementChild] = rows;
+  global.window = { innerHeight: 800 };
+  global.document = { scrollingElement: page, body, visibilityState: 'visible' };
+  global.requestAnimationFrame = (fn) => {
+    next = fn;
+    return 1;
+  };
+  global.cancelAnimationFrame = () => {
+    next = null;
+  };
+  // Only the scroller's safety net for a window that stops drawing; this one always draws.
+  global.setTimeout = () => 1;
+  global.clearTimeout = () => {};
+  // Lets the time pass, a frame every 16 ms, and calls seen() after each one.
+  const pass = (ms, seen = () => {}) => {
+    for (let gone = 0; gone < ms; gone += 16) {
+      now += 16;
+      const fn = next;
+      next = null;
+      if (fn) fn(now);
+      seen();
+    }
+  };
+  try {
+    run({ page, rows, pass, scroller: createVerseScroller() });
+  } finally {
+    names.forEach((name, i) => {
+      global[name] = before[i];
+    });
+  }
+};
+
+[33, 100, 200, 400].forEach((gap) => {
+  test(`a step every ${gap} ms never leaves the pangti off the screen`, () => {
+    withList(({ page, rows, pass, scroller }) => {
+      for (let i = 1; i <= 30; i += 1) {
+        scroller.glide(rows[i], false);
+        pass(gap, () => {
+          const { top } = rows[i].getBoundingClientRect();
+          assert.ok(top < 800, `pangti ${i} is ${Math.round(top)} px down a window of 800`);
+        });
+      }
+      pass(1500);
+      assert.strictEqual(page.scrollTop, 30 * 240);
+    });
+  });
+});
+
+test('a step, and the move back to the asthai, glide and do not jump', () => {
+  withList(({ page, rows, pass, scroller }) => {
+    [1, 14, 2].forEach((i) => {
+      const from = page.scrollTop;
+      let last = from;
+      let biggest = 0;
+      scroller.glide(rows[i], false);
+      pass(1500, () => {
+        biggest = Math.max(biggest, Math.abs(page.scrollTop - last));
+        last = page.scrollTop;
+      });
+      assert.strictEqual(page.scrollTop, i * 240);
+      assert.ok(biggest < Math.abs(i * 240 - from) * 0.1, `moved ${biggest} px in one frame`);
+    });
+  });
+});
+
+test('a step during the move back to the asthai goes on gliding', () => {
+  withList(({ page, rows, pass, scroller }) => {
+    page.scrollTo({ top: 14 * 240 });
+    scroller.glide(rows[1], false);
+    pass(300);
+    let last = page.scrollTop;
+    let biggest = 0;
+    scroller.glide(rows[2], false);
+    pass(1500, () => {
+      biggest = Math.max(biggest, Math.abs(page.scrollTop - last));
+      last = page.scrollTop;
+    });
+    assert.strictEqual(page.scrollTop, 2 * 240);
+    assert.ok(biggest < 400, `moved ${biggest} px in one frame`);
+  });
 });
