@@ -64,6 +64,32 @@
       });
     };
 
+    const showPangtis = (lines) => {
+      current = null;
+      linesEl.replaceChildren(...lines.map(({ index, text }) => {
+        const row = document.createElement('div');
+        row.className = 'tp-line';
+        row.dataset.index = index;
+        row.textContent = text;
+        return row;
+      }));
+    };
+
+    // The preview in Settings: while no Shabad is open it shows an example, which STTM puts in the
+    // address as it comes from the database.
+    let example = null;
+    try {
+      example = JSON.parse(decodeURIComponent(window.location.hash.slice(1)));
+    } catch (e) {
+      // Not the preview.
+    }
+    const showExample = () => {
+      if (!example) return;
+      showPangtis(example.lines);
+      current = example.current;
+    };
+    showExample();
+
     const socket = io();
 
     socket.on('teleprompter-prefs', (data) => {
@@ -81,14 +107,8 @@
     });
 
     socket.on('teleprompter-pangtis', ({ lines }) => {
-      current = null;
-      linesEl.replaceChildren(...lines.map(({ index, text }) => {
-        const row = document.createElement('div');
-        row.className = 'tp-line';
-        row.dataset.index = index;
-        row.textContent = text;
-        return row;
-      }));
+      showPangtis(lines);
+      if (!lines.length) showExample();
       layOut();
     });
 

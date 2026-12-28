@@ -96,31 +96,6 @@
         "translation-english-source"
       ]
     },
-    "teleprompter-settings": {
-      "title": "TELEPROMPTER",
-      "type": "title",
-      "subcategories": [
-        "teleprompter-page"
-      ]
-    },
-    "teleprompter-page": {
-      "title": "TELEPROMPTER_LOOK",
-      "type": "switch",
-      "settings": [
-        "web-teleprompter-view",
-        "web-teleprompter-background",
-        "web-teleprompter-color",
-        "web-teleprompter-current-color",
-        "web-teleprompter-dim",
-        "web-teleprompter-font",
-        "web-teleprompter-size",
-        "web-teleprompter-gap",
-        "web-teleprompter-align",
-        "web-teleprompter-place",
-        "web-teleprompter-mirror",
-        "reset-web-teleprompter"
-      ]
-    },
     "app-settings": {
       "title": "APP_SETTINGS",
       "type": "title",
@@ -157,6 +132,31 @@
         "overlay-server-port",
         "shadow-recording",
         "data-recording"
+      ]
+    },
+    "teleprompter-settings": {
+      "title": "TELEPROMPTER",
+      "type": "title",
+      "subcategories": [
+        "teleprompter-page"
+      ]
+    },
+    "teleprompter-page": {
+      "title": "TELEPROMPTER_LOOK",
+      "type": "switch",
+      "settings": [
+        "web-teleprompter-view",
+        "web-teleprompter-background",
+        "web-teleprompter-color",
+        "web-teleprompter-current-color",
+        "web-teleprompter-dim",
+        "web-teleprompter-font",
+        "web-teleprompter-size",
+        "web-teleprompter-gap",
+        "web-teleprompter-align",
+        "web-teleprompter-place",
+        "web-teleprompter-mirror",
+        "reset-web-teleprompter"
       ]
     }
   },

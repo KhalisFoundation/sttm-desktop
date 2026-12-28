@@ -18,6 +18,7 @@ import {
   VoiceFollow,
 } from '../addons';
 import { Settings } from '../settings/';
+import { useTeleprompterClear } from '../navigator/shabad/utils/use-teleprompter-feed';
 
 import { DEFAULT_OVERLAY } from '../common/constants';
 import { i18n } from '../common/i18n';
@@ -52,7 +53,9 @@ const Launchpad = () => {
   const { setOverlayScreen } = useStoreActions((actions) => actions.app);
   const userSettings = useStoreState((state) => state.userSettings);
   const { currentWorkspace, defaultPaneId } = userSettings;
+  const livePaneId = navigatorState.activePaneId || defaultPaneId || 1;
   useTeleprompterPrefs(userSettings);
+  useTeleprompterClear(livePaneId, navigatorState[`pane${livePaneId}`]?.activeShabad);
 
   const {
     displayWaheguruSlide,

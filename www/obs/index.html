@@ -423,9 +423,11 @@
 
     let earlyLine = null;
     const showLine = (request) => {
-      if (!preview) {
+      // Before any Shabad is open there is no pangti in it.
+      if (!preview && request.Line && request.Line.Gurmukhi !== undefined) {
         if (overlayPrefs) {
           const { overlayLarivaar, larivaarAssist } = overlayPrefs;
+          hasAnnouncement = false; // a pangti is up: the announcement is over
           writeLine(request.Line, overlayLarivaar, larivaarAssist, request.languageSettings, request.akhand);
         } else {
           // A page that just opened can get the pangti before its settings: kept until they come.
@@ -460,8 +462,9 @@
       overlayPrefs = data;
       applyOverlayPrefs();
       if (earlyLine) {
-        showLine(earlyLine);
+        const line = earlyLine;
         earlyLine = null;
+        showLine(line);
       }
     });
   </script>

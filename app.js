@@ -1938,7 +1938,9 @@ io.on('connection', (socket) => {
     if (teleprompter[name]) socket.emit(`teleprompter-${name}`, teleprompter[name]);
   });
   socket.emit('overlay-blank', overlayBlank);
-  updateOverlayVars();
+  // Only to the page that just opened: the pages already open have them.
+  if (lastOverlayPrefs) socket.emit('update-prefs', lastOverlayPrefs);
+  else updateOverlayVars();
   if (lastLine) {
     showLine(lastLine, socket);
   }
