@@ -24,7 +24,7 @@ function speechModelName() {
 const service = require('./service');
 const listener = require('./listener');
 const pcm = require('../../../data-recording/pcm');
-const { openMic, micLabel } = require('./mic');
+const { openMic, micLabel, onChosenMic, choiceChanged } = require('./mic');
 const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
 const { vfAnalytics } = require('../components/vfAnalytics');
@@ -254,6 +254,7 @@ const ShadowCollector = () => {
   const startReasonRef = useRef('');
   const lastChangeRef = useRef(Date.now());
   const [restarts, setRestarts] = useState(0);
+  const [earRestarts, setEarRestarts] = useState(0); // the listener moved to another microphone
   const startingRef = useRef(false); // waiting for the microphone (e.g. the permission prompt)
   const preRollRef = useRef(null); // audio from before the session, handed over by the listener
   const discardRef = useRef(false); // the session turned out to be noise: delete, do not upload
@@ -317,7 +318,10 @@ const ShadowCollector = () => {
     if (reason === 'sound' && Date.now() - lastDiscardRef.current < SHADOW_DISCARD_COOLDOWN_MS) {
       return;
     }
-    preRollRef.current = audio ? listener.takePreRoll() : null;
+    // Audio from before the start is dropped if another microphone has been picked since.
+    const oldMic = listener.micChanged();
+    const heard = audio ? listener.takePreRoll() : null;
+    preRollRef.current = oldMic ? null : heard;
     startReasonRef.current = reason;
     lastChangeRef.current = Date.now();
     setActive(true);
@@ -338,6 +342,8 @@ const ShadowCollector = () => {
       .start(() => beginNowRef.current('sound'))
       .then(() => {
         if (live && listener.running()) setShadowMicState('listening');
+        // Picked while the listener was still opening.
+        if (live && listener.micChanged()) setEarRestarts((n) => n + 1);
       })
       .catch((e) => {
         diag(`listener: ${e.message}`);
@@ -347,13 +353,26 @@ const ShadowCollector = () => {
       live = false;
       listener.stop();
     };
-  }, [audio, active, setShadowMicState]);
+  }, [audio, active, earRestarts, setShadowMicState]);
 
   // Pressing Start in Voice-Follow begins a session at once, so its search is recorded too.
   useEffect(() => {
-    const onStart = () => beginNowRef.current('voice-follow start');
+    // Whatever is open (a running session, or the listener) moves to the microphone chosen for
+    // Voice Autopilot: when the choice changes, and at Start (a phone may have connected since).
+    const followMic = () => {
+      if (sessionRef.current?.followMic) sessionRef.current.followMic();
+      else if (listener.onOldMic()) setEarRestarts((n) => n + 1);
+    };
+    const onStart = () => {
+      beginNowRef.current('voice-follow start');
+      followMic();
+    };
     window.addEventListener('vf-shadow-start', onStart);
-    return () => window.removeEventListener('vf-shadow-start', onStart);
+    window.addEventListener('vf-mic-chosen', followMic);
+    return () => {
+      window.removeEventListener('vf-shadow-start', onStart);
+      window.removeEventListener('vf-mic-chosen', followMic);
+    };
   }, []);
 
   useEffect(() => {
@@ -477,8 +496,13 @@ const ShadowCollector = () => {
           } catch (_) {
             /* already gone */
           }
-          s.stream = await openMic();
-          s.rec.setStream(s.stream);
+          const next = await openMic();
+          if (stopped) {
+            next.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          s.stream = next;
+          s.rec.setStream(next);
           event({ type: 'mic_restarted', microphone: s.stream.getAudioTracks()[0]?.label || '' });
         };
         // Audio in self-contained segments so finished ones can upload during the service.
@@ -523,9 +547,14 @@ const ShadowCollector = () => {
           event({ type: 'recorder_reopened' });
         };
         let rotating = false;
+        // Set by followMic only: a chosen microphone that is missing (recording fell back to the
+        // default) must not reopen the microphone at every segment.
+        let moveMic = false;
         const rotate = async () => {
           if (rotating || stopped) return;
           rotating = true;
+          const move = moveMic;
+          moveMic = false;
           try {
             endSegment();
           } catch (_) {
@@ -533,18 +562,25 @@ const ShadowCollector = () => {
           }
           try {
             if (stalled) await reopen();
-            else if (!live()) await reacquire();
+            else if (!live() || move) await reacquire();
             if (!stopped) startSegment();
           } catch (e) {
             event({ type: 'mic_error', error: e?.message || String(e) });
           } finally {
             rotating = false;
           }
+          if (moveMic) rotate(); // the choice changed while this was under way
+        };
+        s.followMic = () => {
+          if (onChosenMic(s.stream) && !rotating) return;
+          moveMic = true;
+          rotate();
         };
         // Loudness for the activity log, from the recorder's latest chunk; no chunks lately
         // (the microphone died) is silence.
         meterTimer = setInterval(() => bus.level(Date.now() - levelAt < 2000 ? level : 0), 250);
         startSegment();
+        if (choiceChanged(s.stream)) s.followMic(); // picked while the session was still opening
         // A new file every SHADOW_SEGMENT_MS; also check every 20 s that the mic is alive.
         let lastRotate = Date.now();
         let seenAt = 0;
