@@ -340,7 +340,7 @@
         }
       },
       "bg-color": {
-        "title": "",
+        "title": "COLOR",
         "type": "color-input",
         "initialValue": "#97d6f7"
       },

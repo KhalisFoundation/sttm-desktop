@@ -477,7 +477,7 @@
     "web-teleprompter-current-color": {
       "title": "TELEPROMPTER_CURRENT_COLOR",
       "type": "color",
-      "initialValue": "#ffd54a",
+      "initialValue": "#ffffff",
       "dontApplyClass": true
     },
     "web-teleprompter-dim": {
