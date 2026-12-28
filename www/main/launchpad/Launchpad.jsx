@@ -19,6 +19,7 @@ import {
 } from '../addons';
 import { accessFor } from '../addons/voice-follow/access';
 import { Settings } from '../settings/';
+import { useTeleprompterClear } from '../navigator/shabad/utils/use-teleprompter-feed';
 
 import { DEFAULT_OVERLAY } from '../common/constants';
 import { i18n } from '../common/i18n';
@@ -57,7 +58,9 @@ const Launchpad = () => {
   const autopilotOpen =
     userSettings.voiceFollowEnabled !== false &&
     accessFor(appState.autopilotLevel, !!appState.userToken, appState.autopilotRequest) === 'open';
+  const livePaneId = navigatorState.activePaneId || defaultPaneId || 1;
   useTeleprompterPrefs(userSettings);
+  useTeleprompterClear(livePaneId, navigatorState[`pane${livePaneId}`]?.activeShabad);
 
   const {
     displayWaheguruSlide,

@@ -97,6 +97,26 @@
         "translation-english-source"
       ]
     },
+    "app-settings": {
+      "title": "APP_SETTINGS",
+      "type": "title",
+      "subcategories": ["app-layout", "other-options"]
+    },
+    "app-layout": {
+      "title": "APP_SETTINGS",
+      "type": "switch",
+      "settings": [
+        "quick-tools",
+        "shortcut-tray",
+        "live-feed",
+        "intelligent-spacebar"
+      ]
+    },
+    "other-options": {
+      "title": "OTHER_OPTIONS",
+      "type": "switch",
+      "settings": ["limit-change-log", "statistics", "voice-follow-enabled"]
+    },
     "teleprompter-settings": {
       "title": "TELEPROMPTER",
       "type": "title",
@@ -121,26 +141,6 @@
         "web-teleprompter-mirror",
         "reset-web-teleprompter"
       ]
-    },
-    "app-settings": {
-      "title": "APP_SETTINGS",
-      "type": "title",
-      "subcategories": ["app-layout", "other-options"]
-    },
-    "app-layout": {
-      "title": "APP_SETTINGS",
-      "type": "switch",
-      "settings": [
-        "quick-tools",
-        "shortcut-tray",
-        "live-feed",
-        "intelligent-spacebar"
-      ]
-    },
-    "other-options": {
-      "title": "OTHER_OPTIONS",
-      "type": "switch",
-      "settings": ["limit-change-log", "statistics", "voice-follow-enabled"]
     }
   },
   "settings": {
