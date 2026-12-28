@@ -265,6 +265,7 @@
 
       if (!preview && ['top', 'bottom'].includes(overlayPrefs.layout)) {
         if (overlayPrefs.fitTextSwitch) {
+          (fitTextInstances || []).forEach((instance) => instance.unsubscribe());
           fitTextInstances = fitty('.layout-top-bottom .o-gurbani', {
             minSize: 18,
             maxSize: 36,
