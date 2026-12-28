@@ -2080,7 +2080,7 @@ const VoiceFollow = () => {
   const saveAudio = useStoreState((state) => state.userSettings.improveVoiceFollow) !== false;
   const saveAudioRef = useRef(true);
   saveAudioRef.current = saveAudio;
-  // Gear menu > "Paath: next pangti" (Normal unless the sangat chose otherwise): the Paath
+  // Gear menu > "Next pangti speed" (starts at the default in user-settings.json): the Paath
   // follower reads it on every window, so a change applies to the Paath being read.
   const paathEarly = useStoreState((state) => state.userSettings.autopilotPaathEarly);
   useEffect(() => {

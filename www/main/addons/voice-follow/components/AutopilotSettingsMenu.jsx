@@ -7,6 +7,7 @@ import { classNames } from '../../../common/utils';
 const { ipcRenderer } = require('electron');
 const speechChoice = require('../engine/model-choice');
 const speechModel = require('../engine/speech-model');
+const { settings } = require('../../../../configs/user-settings.json');
 
 // Voice Autopilot's own options, behind a gear on the Autopilot tab, so they no longer sit in the
 // main Settings list. Each control writes the same user setting as before, so every reaction to it
@@ -52,6 +53,8 @@ Row.propTypes = Chip.propTypes;
 // How much sooner than Normal the next pangti goes up at each slider stop: the mean over the 55
 // Paath recordings of the follower bench (stops: EARLY_STOPS in engine/follower2).
 const PAATH_EARLY_SECONDS = ['0', '0.2', '0.5', '0.6', '0.8', '1.0', '1.3', '1.4', '1.6'];
+// The stop the app starts with, until the sangat chooses.
+const PAATH_EARLY_DEFAULT = settings['autopilot-paath-early'].initialValue;
 
 // Which speech model hears: this computer's own choice, or the sevadaar's. Both follow the same rules.
 const SPEECH_PICKS = ['auto', 'full', 'stream'];
@@ -164,7 +167,7 @@ const AutopilotSettingsMenu = () => {
   // Dot on the gear when an option differs from its default, so its state shows while closed.
   const paathEarly = PAATH_EARLY_SECONDS[Number(autopilotPaathEarly)]
     ? Number(autopilotPaathEarly)
-    : 0;
+    : PAATH_EARLY_DEFAULT;
   const [speechPick, setSpeechPick] = useState(speechChoice.picked);
   useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
   const twoModels = !!speechModel.stream(); // nothing to choose in a build with one speech model
@@ -173,7 +176,7 @@ const AutopilotSettingsMenu = () => {
     !!autopilotEnglish ||
     !!networkControlApi ||
     !!scrollCenter ||
-    paathEarly > 0 ||
+    paathEarly !== PAATH_EARLY_DEFAULT ||
     (twoModels && speechPick !== 'auto');
   const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
   const paathEarlyText = paathEarly
@@ -229,8 +232,8 @@ const AutopilotSettingsMenu = () => {
             on={!!akhandpatt}
             onChange={setAkhandpatt}
           />
-          {/* When the next pangti goes up in read Paath: the sangat's own choice. Normal is
-              Autopilot as it always was. */}
+          {/* When the next pangti goes up in read Paath: the sangat's own choice. It starts
+              at the default in configs/user-settings.json; Normal waits until the pangti is started. */}
           <div className="vf-pick" title={t('PAATH_EARLY_TIP')}>
             <div className="vf-pick-head">
               <label htmlFor="vf-opt-paath-early">{t('PAATH_EARLY')}</label>
