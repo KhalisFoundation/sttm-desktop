@@ -22,11 +22,15 @@ const run = async () => {
   const js = (code) => win.webContents.executeJavaScript(code);
   await js(`require(${JSON.stringify(path.join(__dirname, 'panel-size-page.js'))}); 0`);
   const sizes = [];
-  for (const width of [1040, 1366, 1920]) {
-    win.setContentSize(width, 720);
-    // eslint-disable-next-line no-await-in-loop
-    sizes.push(...(await js(`window.panelSizes(${width})`)));
-  }
+  // One width after the other: the page measures the window it is in.
+  await [1040, 1366, 1920].reduce(
+    (done, width) =>
+      done.then(async () => {
+        win.setContentSize(width, 720);
+        sizes.push(...(await js(`window.panelSizes(${width})`)));
+      }),
+    Promise.resolve(),
+  );
   await new Promise((r) => {
     process.stdout.write(`PANEL ${JSON.stringify(sizes)}\n`, r);
   });

@@ -27,7 +27,11 @@ const measure = (work) =>
     // CI's Linux machines do not allow Chromium's sandbox; the window only loads local files.
     const flags = process.platform === 'linux' ? ['--no-sandbox'] : [];
     const main = path.join(__dirname, 'panel-size-window.js');
-    const app = spawn(electron, [...flags, main, work], { env });
+    // A Linux machine with no screen (the pull request checks) gets one that is not there.
+    const noScreen = process.platform === 'linux' && !env.DISPLAY && !env.WAYLAND_DISPLAY;
+    const app = noScreen
+      ? spawn('xvfb-run', ['-a', electron, ...flags, main, work], { env })
+      : spawn(electron, [...flags, main, work], { env });
     let out = '';
     let err = '';
     app.stdout.on('data', (d) => {
