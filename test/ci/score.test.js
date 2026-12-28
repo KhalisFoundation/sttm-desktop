@@ -57,3 +57,39 @@ test('worse beyond the allowance fails, better and equal do not', () => {
 test('a recording with no numbers yet does not pass', () => {
   assert.strictEqual(compare({ rightShabadPct: 90 }, {})[0].result, 'worse');
 });
+
+test('Ardas and katha: when the slide of the right kind goes up, and a Shabad opened during it', () => {
+  const talk = [{ kind: 'ardas', start: 50, end: 100 }];
+  const slide = (t, kind) => [
+    { t, type: 'hold', kind },
+    { t, type: 'seeking', visible: true },
+  ];
+  const during = (...events) => {
+    const m = score({ seconds: 100, events: [shabad(0, 10, 1), ...events] }, { ...key, talk });
+    return [m.holdAfterS, m.openedInTalkS];
+  };
+  assert.deepStrictEqual(during(...slide(57, 'ardas')), [7, 0]);
+  assert.deepStrictEqual(during(shabad(60, 906, 2), ...slide(70, 'ardas')), [20, 10]);
+  assert.deepStrictEqual(during(...slide(57, 'talk')), [50, 0]);
+  assert.deepStrictEqual(during(), [50, 0]);
+});
+
+test('read Paath: the next pangti before or after it is started', () => {
+  const lines = [1, 2, 3].map((n) => ({ verseId: n, start: n * 10, end: n * 10 + 8 }));
+  const up = (t, verseId) => ({ t, type: 'verse', verseId });
+  const next = (...events) => score({ seconds: 50, events }, { ...key, lines, read: true });
+  assert.strictEqual(next(shabad(10, 10, 1), up(19, 2), up(29, 3)).nextPangtiS, -1);
+  assert.strictEqual(next(shabad(10, 10, 1), up(20.5, 2), up(30.5, 3)).nextPangtiS, 0.5);
+  assert.strictEqual(next(shabad(10, 10, 1)).nextPangtiS, null);
+});
+
+test('the next pangti must come up when the setting says: later and sooner both fail', () => {
+  const result = (s) => compare({ nextPangtiS: s }, { nextPangtiS: -1 })[0].result;
+  assert.deepStrictEqual([-1, -1.2, -1.5, -0.5, null].map(result), [
+    'same',
+    'slightly worse, allowed',
+    'worse',
+    'worse',
+    'worse',
+  ]);
+});

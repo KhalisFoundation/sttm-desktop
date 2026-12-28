@@ -141,6 +141,12 @@ const openAutopilotTab = () => {
   if (tab) tab.click();
   return !!tab;
 };
+// Which stop of the "Next pangti speed" slider the Paath follower is using now
+const speedInUse = () => {
+  const file = Object.keys(require.cache).find((f) => f.endsWith('/engine/follower2.js'));
+  const { EARLY_STOPS, earlyChange, earlyWaiting } = require.cache[file].exports;
+  return EARLY_STOPS.findIndex((s) => s.words === earlyChange() && s.wait === earlyWaiting());
+};
 const overlayPort = () =>
   // eslint-disable-next-line global-require
   require('@electron/remote').getGlobal('overlayPort');
@@ -447,6 +453,24 @@ async function checks(app, viewer, errors, key) {
     await until('Presenter', 6, () => app(count, '.navigator-row .misc-pane'));
     await viewerShows('the slide as before', (s) => ids.includes(s.verse) && s.seen);
   });
+
+  await check(
+    'Next pangti speed: Early at first, and a choice reaches the Paath follower',
+    async () => {
+      if (!(await app(openAutopilotTab))) throw new Error('no Voice Autopilot tab');
+      const uses = (stop) =>
+        until(`speed ${stop}`, 5, async () => (await app(speedInUse)) === stop);
+      await uses(4);
+      await click('#vf-settings-gear');
+      await click('#vf-opt-paath-early-8');
+      await uses(8);
+      await click('#vf-opt-paath-early-0');
+      await uses(0);
+      await click('#vf-opt-paath-early-4');
+      await uses(4);
+      await click('#vf-settings-gear');
+    },
+  );
 
   if (key) {
     await check(`Voice Autopilot finds the Shabad within ${LISTEN_S} s of listening`, async () => {

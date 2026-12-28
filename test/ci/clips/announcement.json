@@ -3,7 +3,7 @@
  "audio": "https://huggingface.co/datasets/khalisfoundation/GurbaniAutopilotBench-Train/resolve/34fb55465b1a7e4bc967c7b63fb4866aadab4028/1-kirtan-shabad/rn08/audio.wav",
  "sha256": "d5a5d675e4e74770b1572882dd570475f87ed86f3db15add9a9423858ba778d6",
  "from": 465,
- "seconds": 145,
+ "seconds": 110,
  "shabads": [
   {
    "ids": [
@@ -24,7 +24,7 @@
   {
    "kind": "talk",
    "start": 36,
-   "end": 145
+   "end": 110
   }
  ]
 }
