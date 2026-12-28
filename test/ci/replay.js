@@ -82,8 +82,17 @@ function readWav(file) {
 (async () => {
   const { createDriver } = require('../voice-follow/component-driver');
   const key = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
-  const from = (key.from || 0) * RATE; // where in the recording the clip begins
-  const pcm = readWav(wav).subarray(from, from + key.seconds * RATE);
+  const part = (file, { from = 0, seconds: length }) =>
+    readWav(file).subarray(from * RATE, (from + length) * RATE);
+  let pcm = part(wav, key);
+  if (key.then) {
+    // another recording right after it, such as the Kirtan after an Ardas
+    const next = part(path.join(path.dirname(wav), `${key.then.clip}.wav`), key.then);
+    const both = new Float32Array(pcm.length + next.length);
+    both.set(pcm);
+    both.set(next, pcm.length);
+    pcm = both;
+  }
   const events = [];
   // Ardas, katha and announcements: when Autopilot puts the screen on hold for them, and for which.
   const sessionLog = require('../../www/main/addons/voice-follow/engine/session-log');

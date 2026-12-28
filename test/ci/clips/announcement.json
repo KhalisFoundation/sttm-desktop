@@ -2,34 +2,29 @@
  "name": "Kirtan, the Fateh, then an announcement",
  "audio": "https://huggingface.co/datasets/khalisfoundation/GurbaniAutopilotBench-Train/resolve/34fb55465b1a7e4bc967c7b63fb4866aadab4028/1-kirtan-shabad/rn08/audio.wav",
  "sha256": "d5a5d675e4e74770b1572882dd570475f87ed86f3db15add9a9423858ba778d6",
- "from": 440,
- "seconds": 110,
+ "from": 465,
+ "seconds": 145,
  "shabads": [
   {
    "ids": [
     4186
    ],
    "start": 0,
-   "end": 54
+   "end": 29
   }
  ],
  "lines": [
   {
-   "verseId": 50506,
-   "start": 0.76,
-   "end": 25.76
-  },
-  {
    "verseId": 50505,
-   "start": 25.8,
-   "end": 53.72
+   "start": 0.8,
+   "end": 28.72
   }
  ],
  "talk": [
   {
    "kind": "talk",
-   "start": 61,
-   "end": 110
+   "start": 36,
+   "end": 145
   }
  ]
 }

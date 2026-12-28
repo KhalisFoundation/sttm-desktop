@@ -1,9 +1,9 @@
 {
- "name": "Kirtan, then Ardas",
+ "name": "Kirtan, Ardas, then Kirtan again",
  "audio": "https://huggingface.co/datasets/khalisfoundation/GurbaniAutopilotBench-Train/resolve/34fb55465b1a7e4bc967c7b63fb4866aadab4028/1-kirtan-shabad/rn47/audio.wav",
  "sha256": "7eafc4ef5bbfeca34cf68d7566d462222dbd93fb54c353db049fa54860282d66",
  "from": 45,
- "seconds": 100,
+ "seconds": 90,
  "shabads": [
   {
    "ids": [
@@ -11,6 +11,14 @@
    ],
    "start": 0,
    "end": 37
+  },
+  {
+   "ids": [
+    297,
+    3724
+   ],
+   "start": 90,
+   "end": 150
   }
  ],
  "lines": [
@@ -44,7 +52,12 @@
   {
    "kind": "ardas",
    "start": 47,
-   "end": 100
+   "end": 90
   }
- ]
+ ],
+ "then": {
+  "clip": "kirtan",
+  "from": 40,
+  "seconds": 60
+ }
 }
