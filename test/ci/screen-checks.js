@@ -1,0 +1,471 @@
+// What screens.js checks: the features a sevadaar uses in a diwan, used with real mouse clicks and key
+// presses, and what the slide window really draws after each. Then Voice Autopilot listens to a
+// recording. Looks at IDs, counts, positions and settings, never at the text of Gurbani.
+
+const LISTEN_S = 45;
+const SHABAD = 1000;
+const NEXT_SHABAD = 2300;
+const ANG = 5;
+
+const sleep = (ms) =>
+  new Promise((ok) => {
+    setTimeout(ok, ms);
+  });
+
+// Already there before these checks, and harmless: a request that gets a web page instead of JSON, and
+// a Chromecast search that meets a device without a name on the network.
+const KNOWN_ERRORS = [/is not valid JSON/, /_normalizeService/];
+
+async function until(what, seconds, check) {
+  const end = Date.now() + seconds * 1000;
+  let last;
+  do {
+    // eslint-disable-next-line no-await-in-loop
+    last = await check();
+    if (last) return last;
+    // eslint-disable-next-line no-await-in-loop
+    await sleep(100);
+  } while (Date.now() < end);
+  throw new Error(`not within ${seconds} s: ${what}`);
+}
+
+/* The functions below run inside the app's windows. */
+/* eslint-disable no-underscore-dangle */
+const setUp = () => {
+  const loaded = (end) => require.cache[Object.keys(require.cache).find((f) => f.endsWith(end))];
+  window.__store = loaded('/common/store/GlobalState.js').exports.default;
+  window.__loadShabad = loaded('/navigator/utils/load-shabad.js').exports.loadShabad;
+  const settings = window.__store.getActions().userSettings;
+  settings.setStatistics(false);
+  settings.setAkhandpatt(false);
+  settings.setDisplayNextLine(true);
+};
+const shabadRows = async (id) => (await window.__loadShabad(id)).map((row) => row.ID);
+// What a sevadaar types to find this Shabad's first pangti
+const searchLetters = async (id) =>
+  require('anvaad-js') // eslint-disable-line global-require
+    .mainLetters((await window.__loadShabad(id))[0].Gurmukhi)
+    .split(' ')
+    .map((word) => word[0])
+    .join('');
+const act = ([group, name, value]) => window.__store.getActions()[group][name](value);
+const appState = () => {
+  const { navigator: n, userSettings: s } = window.__store.getState();
+  return {
+    shabad: n.activeShabadId,
+    verse: n.activeVerseId,
+    bani: n.isSundarGutkaBani ? n.sundarGutkaBaniId : null,
+    ceremony: n.isCeremonyBani ? n.ceremonyId : null,
+    slideUp: !!n.isMiscSlide,
+    overview: !!n.shabadOverview,
+    found: (n.searchData || []).map((v) => ({ ang: v.PageNo, shabad: v.Shabads[0].ShabadID })),
+    nextLine: s.displayNextLine,
+    fontSize: s.gurbaniFontSize,
+    workspace: s.currentWorkspace,
+  };
+};
+const count = (css) => document.querySelectorAll(css).length;
+// The middle of the nth element on screen that matches (and holds this label)
+const place = async ({ css, label, nth = 0 }) => {
+  const el = [...document.querySelectorAll(css)].filter(
+    (e) => e.getClientRects().length && (!label || e.textContent.trim() === label),
+  )[nth];
+  if (!el) return null;
+  el.scrollIntoView({ block: 'center', behavior: 'instant' });
+  await new Promise(requestAnimationFrame);
+  const r = el.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const y = r.top + r.height / 2;
+  const top = document.elementFromPoint(x, y);
+  return { x, y, covered: !top || !(el.contains(top) || top.contains(el)) };
+};
+const slide = () => {
+  const all = (css) => [...document.querySelectorAll(css)];
+  const deck = document.querySelector('.shabad-deck');
+  const rows = all('[data-verseid]').map((el) => Number(el.dataset.verseid));
+  const list = !!document.querySelector('.akhandpatt-view');
+  const line = document.querySelector(list ? '.active-viewer-verse' : '.slide-gurbani');
+  const r = line && line.getBoundingClientRect();
+  const notice = document.querySelector('.slide-announcement');
+  return {
+    rows,
+    list,
+    verse: line
+      ? Number((line.closest('[data-verseid]') || { dataset: {} }).dataset.verseid)
+      : null,
+    // the pangti is drawn, all of it inside the window
+    seen:
+      !!line &&
+      line.innerText.trim().length > 0 &&
+      r.height > 0 &&
+      r.top >= -1 &&
+      r.bottom <= window.innerHeight + 1,
+    top: r ? r.top / window.innerHeight : null,
+    middle: r ? (r.top + r.height / 2) / window.innerHeight : null,
+    size: line
+      ? parseFloat(
+          getComputedStyle(line.querySelector('.padchhed span, .larivaar span') || line).fontSize,
+        )
+      : 0,
+    nextLine: all('.slide-next-line').length,
+    translations: all('.slide-translation').length,
+    larivaar: all('.slide-gurbani .larivaar').length,
+    left: all('.slide-left-align').length > 0,
+    overview: all('.shabad-overview').length,
+    notice: notice && notice.innerText.trim(),
+    theme: deck && [...deck.classList].find((c) => c.startsWith('theme-')),
+  };
+};
+// Every place the list was at while it moved, for a second and a half
+const watchList = () =>
+  new Promise((ok) => {
+    let box = document.querySelector('.active-viewer-verse');
+    const scrolls = (el) =>
+      el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== 'visible';
+    while (box && box !== document.body && !scrolls(box)) box = box.parentElement;
+    if (!box || box === document.body) box = document.scrollingElement;
+    const at = [box.scrollTop];
+    const start = performance.now();
+    const look = () => {
+      if (box.scrollTop !== at[at.length - 1]) at.push(box.scrollTop);
+      if (performance.now() - start < 1500) setTimeout(look, 16);
+      else ok(at);
+    };
+    look();
+  });
+const openAutopilotTab = () => {
+  const later = document.querySelector('.vf-intro-later');
+  if (later) later.click();
+  const tab = [...document.querySelectorAll('.search-pane-tab')].find((el) =>
+    /Voice Autopilot/.test(el.innerText),
+  );
+  if (tab) tab.click();
+  return !!tab;
+};
+const overlayPort = () =>
+  // eslint-disable-next-line global-require
+  require('@electron/remote').getGlobal('overlayPort');
+/* eslint-enable no-underscore-dangle */
+
+const KEYS = { ArrowRight: 39, ArrowLeft: 37, Space: 32, Enter: 13, Digit1: 49 };
+
+/* eslint-disable no-console */
+async function checks(app, viewer, errors, key) {
+  const results = [];
+  const check = async (name, fn) => {
+    const t = Date.now();
+    try {
+      results.push({ name, ok: true, note: (await fn()) || '' });
+    } catch (e) {
+      results.push({ name, ok: false, note: e.message.split('\n')[0] });
+    }
+    const r = results[results.length - 1];
+    console.log(
+      `${r.ok ? 'ok  ' : 'FAIL'} ${name} (${((Date.now() - t) / 1000).toFixed(1)} s) ${r.note}`,
+    );
+  };
+  const viewerShows = (what, test) =>
+    until(what, 6, async () => {
+      const s = await viewer(slide);
+      return test(s) && s;
+    });
+  const appHas = (what, test) => until(what, 6, async () => test(await app(appState)));
+
+  const click = async (css, { label, nth } = {}) => {
+    const name = `${label || css}${nth ? ` (${nth + 1})` : ''}`;
+    const at = await until(`${name} to click`, 5, async () => {
+      const p = await app(place, { css, label, nth });
+      return p && !p.covered && p;
+    });
+    const mouse = (type) =>
+      app.send('Input.dispatchMouseEvent', {
+        type,
+        x: at.x,
+        y: at.y,
+        button: 'left',
+        clickCount: 1,
+      });
+    await mouse('mousePressed');
+    await mouse('mouseReleased');
+  };
+  const press = async (code, modifiers = 0) => {
+    const k = {
+      code,
+      key: code === 'Space' ? ' ' : code.replace('Digit', ''),
+      windowsVirtualKeyCode: KEYS[code],
+      modifiers,
+    };
+    await app.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k });
+    await app.send('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
+  };
+  const type = async (css, text) => {
+    await click(css);
+    await app((c) => document.querySelector(c).select(), css);
+    await app.send('Input.insertText', { text });
+  };
+  const toggle = (setting) => click(`#${setting}-switch + label`);
+  const inSettings = async (fn) => {
+    await click('#tool-settings');
+    await fn();
+    await click('#tool-settings');
+    await until('Settings to close', 5, () =>
+      app(() => !document.querySelector('.settings-nav, .settings-container')),
+    );
+  };
+
+  await app.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await viewer.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const ids = await app(shabadRows, SHABAD);
+  const nextIds = await app(shabadRows, NEXT_SHABAD);
+
+  await check('The app opens with its styles', async () => {
+    await until('styles', 5, () =>
+      app(() => !/^"?Times/.test(getComputedStyle(document.body).fontFamily)),
+    );
+    const broken = await app(() => /something went wrong/i.test(document.body.innerText));
+    if (broken) throw new Error('the error page is showing');
+    if (ids.length < 9) throw new Error(`${ids.length} pangtis from the database`);
+  });
+
+  await check('First launch: the recording notice, answered with Turn off', async () => {
+    await click('.shadow-consent-off');
+    await until('the notice to go', 5, async () => !(await app(count, '.shadow-consent')));
+  });
+
+  await check('Search by Ang', async () => {
+    await type('.input-box', String(ANG));
+    await appHas('that Ang', (s) => s.found.length > 5 && s.found.every((v) => v.ang === ANG));
+    await click('.search-list', { nth: 1 });
+    await viewerShows('the pangti clicked', (s) => s.seen);
+  });
+
+  await check('Search by first letters, and open the result', async () => {
+    await type('.input-box', await app(searchLetters, SHABAD));
+    await appHas('the Shabad first', (s) => s.found.length && s.found[0].shabad === SHABAD);
+    await until('it in the results', 5, async () => (await app(count, '.search-list')) > 0);
+    await sleep(150);
+    await click('.search-list');
+    await viewerShows('its first pangti', (s) => s.verse === ids[0] && s.seen);
+  });
+
+  await check('Arrow keys and a click move the slide', async () => {
+    // on the slide, and marked in the controller's list
+    const bothShow = async (n) => {
+      await viewerShows(`pangti ${n + 1}`, (s) => s.verse === ids[n] && s.seen);
+      await until(`pangti ${n + 1} marked in the list`, 6, () =>
+        app(count, `#line-${n}.shabad-pane-active, #line-${n} .shabad-pane-active`),
+      );
+      await sleep(100); // no sevadaar presses the next key sooner
+    };
+    await app(() => document.activeElement.blur());
+    await press('ArrowRight');
+    await bothShow(1);
+    await press('ArrowRight');
+    await bothShow(2);
+    await press('ArrowLeft');
+    await bothShow(1);
+    await click('#line-3 .verse-content');
+    await bothShow(3);
+  });
+
+  await check('Slide settings: Next Line, larivaar, left align, font size', async () => {
+    const { fontSize } = await app(appState);
+    const was = await viewerShows('the next line', (s) => s.nextLine > 0);
+    await inSettings(async () => {
+      await toggle('NEXT_LINE');
+      await viewerShows('no next line', (s) => s.nextLine === 0);
+      await toggle('NEXT_LINE');
+      await viewerShows('the next line again', (s) => s.nextLine > 0);
+      await toggle('LARIVAAR');
+      await viewerShows('larivaar', (s) => s.larivaar > 0);
+      await toggle('LARIVAAR');
+      await toggle('LEFT_ALIGN');
+      await viewerShows('it on the left', (s) => s.left && !s.larivaar);
+      await toggle('LEFT_ALIGN');
+      await app(act, ['userSettings', 'setGurbaniFontSize', fontSize - 2]);
+      await viewerShows('smaller letters', (s) => !s.left && s.size < was.size);
+      await app(act, ['userSettings', 'setGurbaniFontSize', fontSize]);
+      await viewerShows('the size as before', (s) => s.size === was.size);
+    });
+  });
+
+  await check('A theme changes the slide', async () => {
+    const { theme } = await viewer(slide);
+    await inSettings(async () => {
+      const other = theme === 'theme-khalsa-gold' ? 'floral' : 'khalsa-gold';
+      await click(`.${other}-tile`);
+      await viewerShows('the theme', (s) => s.theme === `theme-${other}` && s.seen);
+      await click(`.${theme.replace('theme-', '')}-tile`);
+      await viewerShows('the first theme', (s) => s.theme === theme && s.seen);
+    });
+  });
+
+  // Scroll mode is the Akhand Paath view
+  const glides = async (what, to) => {
+    const watching = viewer(watchList);
+    await sleep(60);
+    await to();
+    const at = await watching;
+    const moved = Math.abs(at[at.length - 1] - at[0]);
+    const biggest = Math.max(...at.slice(1).map((y, i) => Math.abs(y - at[i])));
+    if (moved < 20) throw new Error(`${what}: the list did not move`);
+    if (biggest > moved * 0.6) throw new Error(`${what}: the list jumped, it did not scroll`);
+  };
+  await check('Scroll mode: the whole Shabad as a list', async () => {
+    await inSettings(() => toggle('AKHAND_PATH_VIEW'));
+    const s = await viewerShows('the list', (v) => v.list && v.rows.length > 1 && v.seen);
+    if (String(s.rows) !== String(ids)) throw new Error('not every pangti once, in order');
+    if (s.verse !== ids[3]) throw new Error('it lost its place');
+    if (!(await app(appState)).nextLine) throw new Error('it turned Next Line off');
+    await sleep(1500); // a new list is held in its place while it is drawn
+  });
+  await check('Scroll mode: scrolls to the next pangti and back to the asthai', async () => {
+    await glides('next pangti', () => press('ArrowRight'));
+    const s = await viewerShows('the 5th pangti', (v) => v.verse === ids[4] && v.seen);
+    if (s.top > 0.4) throw new Error('the pangti is not at the top');
+    await app(act, ['navigator', 'setActiveVerseId', ids[ids.length - 2]]);
+    await sleep(1500);
+    await glides('back to the asthai', () => click('#line-1 .verse-content'));
+    await viewerShows('the 2nd pangti', (v) => v.verse === ids[1] && v.seen);
+  });
+  await check('Scroll mode: scrolls when the computer has animations off', async () => {
+    const motion = (value) =>
+      viewer.send('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-reduced-motion', value }],
+      });
+    await motion('reduce');
+    try {
+      await glides('next pangti', () => press('ArrowRight'));
+    } finally {
+      await motion('');
+    }
+  });
+  await check('Scroll mode: another Shabad, then one pangti again', async () => {
+    await type('.input-box', await app(searchLetters, NEXT_SHABAD));
+    await appHas('the Shabad first', (s) => s.found.length && s.found[0].shabad === NEXT_SHABAD);
+    await sleep(150);
+    await click('.search-list');
+    await viewerShows(
+      'its list, at its pangti',
+      (s) => String(s.rows) === String(nextIds) && s.verse === nextIds[0] && s.seen,
+    );
+    await inSettings(() => toggle('AKHAND_PATH_VIEW'));
+    await viewerShows('one pangti', (s) => !s.list && s.rows.length === 1 && s.seen);
+  });
+
+  await check('Waheguru, Mool Mantra and blank slides', async () => {
+    if (await app(count, '.shortcut-drawer-inactive')) await click('.quick-tray');
+    const button = (nth) => click('.shortcut-drawer .tray-item-icon', { nth });
+    await button(2);
+    const waheguru = await viewerShows('the Waheguru slide', (s) => s.notice && !s.verse);
+    await button(1);
+    await viewerShows('the Mool Mantra', (s) => s.notice && s.notice !== waheguru.notice);
+    await button(3);
+    await viewerShows('the blank slide', (s) => s.notice === '' && !s.verse);
+    await click('#line-1 .verse-content');
+    await viewerShows('Gurbani again', (s) => s.verse === nextIds[1] && s.seen);
+  });
+
+  await check('An announcement', async () => {
+    const text = 'Test announcement';
+    await click('#tool-announcement');
+    await type('.announcement-text', text);
+    await click('.announcement-slide-btn');
+    await viewerShows('it', (s) => s.notice === text);
+    await click('#tool-announcement');
+    await click('#line-2 .verse-content');
+    await viewerShows('Gurbani again', (s) => s.verse === nextIds[2] && s.seen);
+  });
+
+  await check('Shabad overview comes up and goes away', async () => {
+    await app(act, ['navigator', 'setShabadOverview', { shabadId: NEXT_SHABAD, verseId: null }]);
+    await viewerShows('the overview', (s) => s.overview > 0);
+    await click('#line-1 .verse-content');
+    await viewerShows('the pangti', (s) => s.overview === 0 && s.verse === nextIds[1] && s.seen);
+  });
+
+  await check('Sundar Gutka: a Bani opens and moves', async () => {
+    await click('#tool-sunder-gutka');
+    await click('.nitnem-bani');
+    await appHas('a Bani', (s) => s.bani);
+    const first = await viewerShows(
+      'its first pangti',
+      (s) => s.seen && !nextIds.includes(s.verse),
+    );
+    await press('ArrowRight');
+    await viewerShows('its next pangti', (s) => s.seen && s.verse !== first.verse);
+  });
+
+  await check('A ceremony opens', async () => {
+    const { theme } = await viewer(slide);
+    await click('#tool-ceremonies');
+    await click('.current-cer-theme');
+    await appHas('a ceremony', (s) => s.ceremony && !s.bani);
+    await viewerShows('its first line', (s) => s.rows.length === 1 && s.theme === theme);
+  });
+
+  await check('History goes back to the Shabad', async () => {
+    await click('.misc-button');
+    const nth = await app((id) => {
+      const { verseHistory, historyOrder } = window.__store.getState().navigator; // eslint-disable-line no-underscore-dangle
+      const shown = historyOrder === 'newest' ? verseHistory : verseHistory.slice().reverse();
+      return shown.findIndex((v) => v.type === 'shabad' && v.shabadId === id);
+    }, SHABAD);
+    if (nth < 0) throw new Error('the Shabad is not in the history');
+    await click('.history-item', { nth });
+    await viewerShows('the first Shabad', (s) => ids.includes(s.verse) && s.seen);
+  });
+
+  await check('The livestream overlay answers', async () => {
+    const port = await app(overlayPort);
+    const page = await fetch(`http://127.0.0.1:${port}/`);
+    if (!page.ok || !/<html/i.test(await page.text())) throw new Error(`status ${page.status}`);
+  });
+
+  await check('The other workspaces open, and back', async () => {
+    const names = await app(() =>
+      [...document.querySelectorAll('.workspace-name')].map((e) => e.textContent.trim()),
+    );
+    const [single, presenter, panes] = names;
+    await click('.workspace-name', { label: panes });
+    await until('3 panes', 6, async () => (await app(count, '.multipane-grid .shabad-pane')) === 3);
+    await click('.workspace-name', { label: single });
+    await until('the single display', 6, () => app(count, '.single-display-pane'));
+    await click('.workspace-name', { label: presenter });
+    await until('Presenter', 6, () => app(count, '.navigator-row .misc-pane'));
+    await viewerShows('the slide as before', (s) => ids.includes(s.verse) && s.seen);
+  });
+
+  if (key) {
+    await check(`Voice Autopilot finds the Shabad within ${LISTEN_S} s of listening`, async () => {
+      if (!(await app(openAutopilotTab))) throw new Error('no Voice Autopilot tab');
+      await click('.vf-ap-mic');
+      // the overview is up: Autopilot has to take it down when it moves
+      await app(act, ['navigator', 'setShabadOverview', { shabadId: SHABAD, verseId: null }]);
+      const wanted = key.shabads[0].ids.map(String);
+      const t = Date.now();
+      await until('the right Shabad on screen', LISTEN_S, async () => {
+        const now = await app(appState);
+        return wanted.includes(String(now.shabad)) && !now.slideUp;
+      });
+      const took = Math.round((Date.now() - t) / 1000);
+      const rows = await app(shabadRows, (await app(appState)).shabad);
+      await viewerShows('that Shabad', (s) => rows.includes(s.verse) && s.seen);
+      if ((await app(appState)).overview) throw new Error('the Shabad overview stayed up');
+      return `found in ${took} s`;
+    });
+
+    await check('Voice Autopilot stops', async () => {
+      await click('.vf2-stop');
+      await until('the start button again', 10, () => app(count, '.vf-ap-mic'));
+    });
+  }
+
+  await check('No new errors in either window', async () => {
+    const fresh = [...new Set(errors)].filter((e) => !KNOWN_ERRORS.some((k) => k.test(e)));
+    if (fresh.length) throw new Error(fresh.join(' | ').replace(/\s+/g, ' ').slice(0, 600));
+  });
+  return results;
+}
+
+module.exports = { checks, setUp, until };
