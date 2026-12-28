@@ -73,6 +73,30 @@ describe('azure-upload.pushRecording', () => {
     );
   });
 
+  it('Kirtan - Sangati and Paath - Sangati keep their folders', async () => {
+    const kirtan = '2026-12-26T20-00-00-000Z';
+    const paath = '2026-12-26T21-00-00-000Z';
+    const tester = { gurdwara: 'Test Gurdwara Sahib' };
+    const kirtanDir = makeRecording(root, kirtan, {
+      kind: 'akhand_kirtan',
+      visibility: 'public',
+      tester,
+    });
+    const paathDir = makeRecording(root, paath, {
+      kind: 'sangat_paath',
+      visibility: 'public',
+      tester,
+    });
+    assert.equal(
+      await pushRecording(kirtanDir, { url: URL, sas: SAS, fetchImpl }),
+      `sttm-data/public/akhand_kirtan/test-gurdwara-sahib/${kirtan}`,
+    );
+    assert.equal(
+      await pushRecording(paathDir, { url: URL, sas: SAS, fetchImpl }),
+      `sttm-data/public/sangat_paath/test-gurdwara-sahib/${paath}`,
+    );
+  });
+
   it('a recording not marked public is private', async () => {
     const id = '2026-11-05T22-00-00-000Z';
     const dir = makeRecording(root, id, { kind: 'kirtan' });

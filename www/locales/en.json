@@ -83,6 +83,7 @@
   },
   "DATA_BUILD": {
     "LABEL": "Recording build",
+    "TAG": "data-seva-build",
     "DESCRIPTION": "You're using the STTM Data build of SikhiToTheMax ({{version}}). It records the diwan audio with the pangtis you show, to help improve Gurbani recognition. Do your STTM seva as usual and press Record."
   },
   "CHROMECAST": {
