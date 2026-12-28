@@ -348,6 +348,17 @@ const NG_READ_AGAIN_MS = 4000;
 // After the Ardas, a Shabad the switch judge commits to (its usual bar) ends the hold at once
 // when it matches this clearly, otherwise when it is committed again NG_READ_AGAIN_MS later.
 const NG_HOLD_EXIT_SCORE = 0.85;
+// During the Ardas the Ardasi Singh may say a pangti of Gurbani. One pangti found, however clearly,
+// is not a Shabad starting: the Waheguru slide stays. A Shabad read out after the Ardas (the
+// Hukamnama) goes on pangti after pangti, so it ends the hold once NG_ARDAS_READ_LINES different
+// pangtis of it (told apart by verse ID) have been found, the last at least NG_READ_AGAIN_MS
+// after the first. Kirtan ends the hold as before, through the singing itself.
+const NG_ARDAS_READ_LINES = 2;
+const NG_ARDAS_READ_KEEP_MS = 60000; // the pangtis of one reading are found within this
+// The hold comes back after such a Shabad was not read on when a voice is heard in this share of
+// the classifier windows (half of NG_TALK_VOICED: the voice flag misses the Ardas voice over the
+// hall for a window or two) and nobody is singing.
+const NG_ARDAS_BACK_VOICED = 0.3;
 // ...and the Shabad from before the Ardas only when the audio matches its lines this well.
 const NG_BEFORE_FIT = 0.8;
 // Katha or an announcement (see ngTalkOk): over every NG_TALK_W window for NG_TALK_TRIG in a
@@ -2544,10 +2555,12 @@ const VoiceFollow = () => {
     floor: [], // a quiet chunk (25th percentile) of every NG_FLOOR_BUCKET_MS in the last NG_FLOOR_MS
     floorNow: null, // { t, v: [] }: the chunk levels of the bucket being filled
     strongSeen: null, // { [shabadId]: t }: strong matches seen while talking or held
+    heldLines: null, // { [shabadId]: { [verseId]: t } }: pangtis found while an Ardas hold is on
     holdLogAt: 0,
   });
   const ngRef = useRef(ngFresh());
   const ngEnterSearchingRef = useRef(null); // enterSearching, defined further down
+  const ngReadOnRef = useRef(null); // ngReadOn, defined further down
   // What the panel says while the hold is on (null: nothing held).
   const [ngHoldView, setNgHoldView] = useState(null);
   const [holdListOpen, setHoldListOpen] = useState(false); // "Choose a Shabad yourself" unfolded
@@ -2558,6 +2571,7 @@ const VoiceFollow = () => {
     if (prev === kind) return;
     ng.hold = kind ? { kind, since: Date.now() } : null;
     ng.strongSeen = null;
+    ng.heldLines = null;
     ng.searched = false;
     ng.talkSince = null;
     if (prev && !kind) {
@@ -2868,6 +2882,26 @@ const VoiceFollow = () => {
     }
     return true;
   };
+  // Is this Shabad being read on (NG_ARDAS_READ_LINES)? Notes the pangti found now. Without a
+  // verse ID the pangtis cannot be told apart: then the same Shabad found again NG_READ_AGAIN_MS
+  // later counts, as for a talk hold.
+  const ngReadOn = (cand, now) => {
+    const ng = ngRef.current;
+    if (!ng.heldLines) ng.heldLines = {};
+    const seen = ng.heldLines[cand.shabadId] || {};
+    Object.keys(seen).forEach((k) => {
+      if (now - seen[k] > NG_ARDAS_READ_KEEP_MS) delete seen[k];
+    });
+    const key = cand.verseId != null ? `v${cand.verseId}` : 'shabad';
+    const times = Object.values(seen);
+    const first = times.length ? Math.min(...times) : null;
+    if (seen[key] == null) seen[key] = now;
+    ng.heldLines[cand.shabadId] = seen;
+    if (first == null || now - first < NG_READ_AGAIN_MS) return false;
+    if (cand.verseId == null) return true;
+    return Object.keys(seen).filter((k) => k !== 'shabad').length >= NG_ARDAS_READ_LINES;
+  };
+  ngReadOnRef.current = ngReadOn;
   // Every Autopilot lock passes here first (the sevadaar's own picks do not). True: blocked.
   const ngGateLock = (cand, opts = {}) => {
     try {
@@ -2983,6 +3017,19 @@ const VoiceFollow = () => {
         (ng.hold.kind !== 'ardas' || now - ng.hold.since >= NG_ARDAS_MIN_MS) &&
         (cand.shabadId !== ng.before || ngBeforeHeard())
       ) {
+        // Ardas: one pangti said within it leaves the Waheguru slide up (NG_ARDAS_READ_LINES).
+        if (ng.hold.kind === 'ardas' && !ngReadOn(cand, now)) {
+          if (now - ng.holdLogAt > 5000) {
+            ng.holdLogAt = now;
+            sessionLog.logEvent('hold_block', {
+              session: sessionIdRef.current,
+              kind: ng.hold.kind,
+              to: cand.shabadId,
+              why: 'one_pangti',
+            });
+          }
+          return true;
+        }
         // Either hold: the Shabad has NG_TALK_PROBATION_MS to be read on (two lines), or it
         // was a pangti quoted in the katha or a Shabad the search found in the Ardas's own
         // words (Renton 27 Oct: three such Shabads, 28 s, 155 s and 36 s into the Ardas), and
@@ -3011,7 +3058,12 @@ const VoiceFollow = () => {
   };
   // Katha or an announcement going on right now (see NG_TALK_*). loose: the shorter check
   // after a Shabad found during katha turned out to be a quoted pangti.
-  const ngTalkOk = (now, loose = false, win = loose ? NG_TALK_PROBATION_MS : NG_TALK_W) => {
+  const ngTalkOk = (
+    now,
+    loose = false,
+    win = loose ? NG_TALK_PROBATION_MS : NG_TALK_W,
+    voiced = NG_TALK_VOICED,
+  ) => {
     const ng = ngRef.current;
     if (!autopilotRef.current || ng.hold) return false;
     if (phaseRef.current !== 'following' && phaseRef.current !== 'searching') return false;
@@ -3026,7 +3078,7 @@ const VoiceFollow = () => {
     const lo = now - win;
     const sm = ng.sm.filter((x) => x.t >= lo);
     if (sm.length < Math.max(5, Math.round((NG_TALK_MIN_WINDOWS * win) / NG_TALK_W))) return false;
-    if (sm.filter((x) => x.voice).length < sm.length * NG_TALK_VOICED) return false;
+    if (sm.filter((x) => x.voice).length < sm.length * voiced) return false;
     if (sm.filter((x) => x.sung).length > sm.length * NG_TALK_SUNG) return false;
     if (ng.progress.filter((t) => t >= lo).length >= (loose ? 2 : 1)) return false;
     if (loose) return true;
@@ -3073,7 +3125,14 @@ const VoiceFollow = () => {
       } else if (now >= ng.probation.until) {
         const kind = ng.probation.kind === 'ardas' ? 'ardas' : 'talk';
         ng.probation = null;
-        if (ngTalkOk(now, true)) {
+        if (
+          ngTalkOk(
+            now,
+            true,
+            NG_TALK_PROBATION_MS,
+            kind === 'ardas' ? NG_ARDAS_BACK_VOICED : NG_TALK_VOICED,
+          )
+        ) {
           sessionLog.logEvent('talk_detected', {
             session: sessionIdRef.current,
             why: kind === 'ardas' ? 'ardas_goes_on' : 'quote',
@@ -7134,7 +7193,11 @@ const VoiceFollow = () => {
             // After the Ardas: the Hukamnama read out, or kirtan. The judge has committed to
             // this Shabad (its usual bar); a clear match, or the same Shabad committed again a
             // little later, ends the hold and the lock goes through.
-            if (slotBest >= NG_HOLD_EXIT_SCORE || readAgain(slot)) {
+            if (
+              ngh.kind === 'ardas'
+                ? ngReadOnRef.current(slot, Date.now())
+                : slotBest >= NG_HOLD_EXIT_SCORE || readAgain(slot)
+            ) {
               ngSetHold(null);
               return false;
             }
