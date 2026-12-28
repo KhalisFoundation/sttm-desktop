@@ -1433,6 +1433,8 @@ const saveMicPref = (deviceId) => {
   } catch (e) {
     // Storage unavailable: the choice lasts for this run only.
   }
+  // The shadow recorder moves to the same microphone (ShadowCollector.jsx).
+  window.dispatchEvent(new CustomEvent('vf-mic-chosen'));
 };
 
 // Raw Float32 PCM worklet, inlined as a Blob so there is no file:// path to
