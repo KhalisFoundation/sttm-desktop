@@ -113,7 +113,16 @@ body {
 
 // Not for a slide or an announcement, which is written in the translation's place.
 .translation-off:not(.text-mode) .o-translation {
-  display: none;
+  display: none !important;
+}
+
+// "Fit text" writes a display of its own on the lines it has fitted: a line that is off, or not
+// for the Akhand Paath view, stays hidden all the same.
+body:not(.punjabi-on) .o-teeka,
+body:not(.translit-on) .o-transliteration,
+.akp-mode .o-teeka,
+.akp-mode .o-transliteration {
+  display: none !important;
 }
 
 .layout-top {
