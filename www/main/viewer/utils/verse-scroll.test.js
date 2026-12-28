@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { topOfScreen, centerOfScreen, isFar, ease } = require('./verse-scroll');
+const { topOfScreen, centerOfScreen, isFar, glideMs, ease } = require('./verse-scroll');
 
 const box = { boxHeight: 800, scrollTop: 1000, maxTop: 5000, offset: 20 };
 
@@ -41,11 +41,18 @@ test('center: the Gurbani line is in the middle; the ends of the list and a tall
   assert.strictEqual(centerOfScreen({ ...line, lineTop: 300, lineHeight: 900 }), 1300);
 });
 
-test('a step glides, a jump of more than a screen and a half does not', () => {
+test('a move inside the Shabad glides, only a very far one does not', () => {
   assert.strictEqual(isFar(0, 400, 800), false);
-  assert.strictEqual(isFar(0, 1200, 800), false);
-  assert.strictEqual(isFar(0, 1201, 800), true);
-  assert.strictEqual(isFar(3000, 0, 800), true);
+  assert.strictEqual(isFar(3000, 0, 800), false); // back to the asthai
+  assert.strictEqual(isFar(0, 6400, 800), false);
+  assert.strictEqual(isFar(0, 6401, 800), true);
+});
+
+test('a step always takes the same time, a longer move a little more', () => {
+  assert.strictEqual(glideMs(0, 300, 800), 650);
+  assert.strictEqual(glideMs(1200, 0, 800), 650);
+  assert.ok(glideMs(0, 3000, 800) > 650 && glideMs(0, 3000, 800) < 1200);
+  assert.strictEqual(glideMs(0, 6400, 800), 1200);
 });
 
 test('the glide starts and stops gently and ends exactly at its place', () => {
