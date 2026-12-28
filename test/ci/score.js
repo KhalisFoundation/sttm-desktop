@@ -110,7 +110,10 @@ function score({ seconds, events }, key) {
       ) * STEP,
     );
   }
-  if (key.read) metrics.nextPangtiS = round(median(leads(events, lines)));
+  if (key.read) {
+    const next = median(leads(events, lines));
+    metrics.nextPangtiS = next === null ? null : round(next); // null: none came up in time
+  }
   return metrics;
 }
 

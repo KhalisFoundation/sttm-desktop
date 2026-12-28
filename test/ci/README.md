@@ -3,22 +3,22 @@
 Every pull request into `experimental-release` gets a sanity check of 2 to 3 minutes
 (`.github/workflows/continuous-deployment-tests.yml`). The results are on the pull request, under Checks.
 
-| Check | What it does | Fails when |
-|---|---|---|
-| Lint and component tests | code style, `npm run test:voice-follow` | a file has more lint errors than in `lint-known.json`, or a test fails |
-| Unit tests | `npm run test:unit` | one fails |
-| Accuracy | plays short recordings through Voice Autopilot, side by side (table below): the app's own code, speech models and Gurbani database | a number gets worse than in `baseline.json` |
-| Screens | uses the app with real clicks and keys: search, slide settings, scroll mode (must scroll, not jump), slides, Banis, workspaces, next pangti speed, then Autopilot listening | one does not work, or a window has a new error |
+| Check                    | What it does                                                                                                                                                                | Fails when                                                             |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Lint and component tests | code style, `npm run test:voice-follow`                                                                                                                                     | a file has more lint errors than in `lint-known.json`, or a test fails |
+| Unit tests               | `npm run test:unit`                                                                                                                                                         | one fails                                                              |
+| Accuracy                 | plays short recordings through Voice Autopilot, side by side (table below): the app's own code, speech models and Gurbani database                                          | a number gets worse than in `baseline.json`                            |
+| Screens                  | uses the app with real clicks and keys: search, slide settings, scroll mode (must scroll, not jump), slides, Banis, workspaces, next pangti speed, then Autopilot listening | one does not work, or a window has a new error                         |
 
 ## Accuracy
 
-| Recording | What it guards |
-|---|---|
-| `kirtan` | 3 minutes of Kirtan: the right Shabad and pangti, in time |
-| `ardas` | Kirtan, Ardas, Kirtan: the Waheguru slide goes up, no Shabad opens during the Ardas, and Autopilot finds the Shabad after it |
-| `katha` | katha in the middle of a Shabad: the Waheguru slide goes up and no other Shabad opens |
-| `announcement` | the Fateh and an announcement after Kirtan: no other Shabad opens (today the last Shabad stays up, so "Waheguru slide up after" is the whole announcement) |
-| `paath-0`, `paath-4`, `paath-8` | the same read Paath with "Next pangti speed" at Normal, Early and Earliest: each puts the next pangti up when it should, no later and no sooner |
+| Recording                       | What it guards                                                                                                                                             |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kirtan`                        | 3 minutes of Kirtan: the right Shabad and pangti, in time                                                                                                  |
+| `ardas`                         | Kirtan, Ardas, Kirtan: the Waheguru slide goes up, no Shabad opens during the Ardas, and Autopilot finds the Shabad after it                               |
+| `katha`                         | katha in the middle of a Shabad: the Waheguru slide goes up and no other Shabad opens                                                                      |
+| `announcement`                  | the Fateh and an announcement after Kirtan: no other Shabad opens (today the last Shabad stays up, so "Waheguru slide up after" is the whole announcement) |
+| `paath-0`, `paath-4`, `paath-8` | the same read Paath with "Next pangti speed" at Normal, Early and Earliest: each puts the next pangti up when it should, no later and no sooner            |
 
 The numbers: right Shabad on screen, wrong Shabad on screen, nothing on screen, how long a Shabad takes
 to come up, right pangti on screen, and how late a pangti comes. For Ardas and katha also how soon the
