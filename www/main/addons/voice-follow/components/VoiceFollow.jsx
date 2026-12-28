@@ -196,6 +196,7 @@ const {
   besideCall,
   fatehLine,
 } = require('./simran');
+const { createArdasRead, ardasReadSeen, ardasReadCount } = require('./ardasRead');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
 const { elapse: fragElapse, step: fragStep } = require('./fragmentConfirm');
 
@@ -341,6 +342,12 @@ const ngSung = (r) =>
 // the slide, or the failsafe cap. The panel says Autopilot is on and holding the slide.
 const NG_ARDAS_MIN_MS = 20000; // an Ardas hold is never ended within this (the pauri itself)
 const NG_SUNG_END = 4; // classifier windows of singing in a row that end the hold (about 8 s)
+// NG_ARDAS_STRICT (Dec 27 2026, a sevadaar's report: the ardasia said a pangti during the Ardas and it came on
+// the screen): 1 = during an Ardas hold a spoken Shabad is shown only once it is being read, pangti after
+// pangti (ardasRead.js: Sri Hukamnama Sahib, a paath); a pangti or a couplet said in the Ardas is part of the
+// Ardas and the Waheguru slide stays. Kirtan still ends the hold by its singing. Katha and announcements
+// are unchanged (a quoted pangti may be shown there). 0 = as before.
+const NG_ARDAS_STRICT = 1;
 const NG_HOLD_MAX_MS = 10 * 60 * 1000; // failsafe: no hold outlasts this
 // A reading that ends a hold matches the same Shabad strongly again this much later (one
 // quoted pangti is not a reading; a Hukamnama read aloud goes on pangti after pangti).
@@ -2544,6 +2551,7 @@ const VoiceFollow = () => {
     floor: [], // a quiet chunk (25th percentile) of every NG_FLOOR_BUCKET_MS in the last NG_FLOOR_MS
     floorNow: null, // { t, v: [] }: the chunk levels of the bucket being filled
     strongSeen: null, // { [shabadId]: t }: strong matches seen while talking or held
+    ardasRead: createArdasRead(), // pangtis found during an Ardas hold, by Shabad (NG_ARDAS_STRICT)
     holdLogAt: 0,
   });
   const ngRef = useRef(ngFresh());
@@ -2558,6 +2566,7 @@ const VoiceFollow = () => {
     if (prev === kind) return;
     ng.hold = kind ? { kind, since: Date.now() } : null;
     ng.strongSeen = null;
+    ng.ardasRead = createArdasRead();
     ng.searched = false;
     ng.talkSince = null;
     if (prev && !kind) {
@@ -2971,6 +2980,25 @@ const VoiceFollow = () => {
       // The reading itself moving on in the Shabad on screen (paath promote / window).
       if ((opts.promote || opts.window) && cand.shabadId === currentShabadIdRef.current) {
         return false;
+      }
+      // Ardas, strict (NG_ARDAS_STRICT): a pangti the ardasia says is part of the Ardas. A spoken
+      // Shabad is let through only once three different pangtis of it have been found (a reading).
+      if (
+        NG_ARDAS_STRICT > 0 &&
+        ng.hold.kind === 'ardas' &&
+        !ngArdasShabad(cand.shabadId) &&
+        !ardasReadSeen(ng.ardasRead, cand.shabadId, cand.verseId, now)
+      ) {
+        if (now - ng.holdLogAt > 5000) {
+          ng.holdLogAt = now;
+          sessionLog.logEvent('hold_block', {
+            session: sessionIdRef.current,
+            kind: 'ardas',
+            to: cand.shabadId,
+            read: ardasReadCount(ng.ardasRead, cand.shabadId),
+          });
+        }
+        return true;
       }
       // A first lock (searching) on a Shabad that is not the Ardas, after the Ardas has had
       // its pauri: the Hukamnama, kirtan or paath starting. The search's own bar is enough,
@@ -7134,7 +7162,13 @@ const VoiceFollow = () => {
             // After the Ardas: the Hukamnama read out, or kirtan. The judge has committed to
             // this Shabad (its usual bar); a clear match, or the same Shabad committed again a
             // little later, ends the hold and the lock goes through.
-            if (slotBest >= NG_HOLD_EXIT_SCORE || readAgain(slot)) {
+            // (Ardas, strict: only a reading, three different pangtis of the Shabad; one pangti
+            // matched clearly, or said again, is the ardasia's own words.)
+            const read =
+              NG_ARDAS_STRICT > 0 && ngh.kind === 'ardas'
+                ? ardasReadSeen(ngRef.current.ardasRead, slot.shabadId, slot.verseId, Date.now())
+                : slotBest >= NG_HOLD_EXIT_SCORE || readAgain(slot);
+            if (read) {
               ngSetHold(null);
               return false;
             }
