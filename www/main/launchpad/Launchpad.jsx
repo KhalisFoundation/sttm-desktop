@@ -5,7 +5,7 @@ import { ipcRenderer } from 'electron';
 import Toolbar from '../toolbar';
 import Navigator from '../navigator';
 import WorkspaceBar from '../workspace-bar';
-import { useKeys, useSlides, useAudioRecorder } from '../common/hooks';
+import { useKeys, useSlides, useAudioRecorder, useTeleprompterPrefs } from '../common/hooks';
 import RecordingControls from './RecordingControls';
 
 import {
@@ -52,6 +52,7 @@ const Launchpad = () => {
   const { setOverlayScreen } = useStoreActions((actions) => actions.app);
   const userSettings = useStoreState((state) => state.userSettings);
   const { currentWorkspace, defaultPaneId } = userSettings;
+  useTeleprompterPrefs(userSettings);
 
   const {
     displayWaheguruSlide,
