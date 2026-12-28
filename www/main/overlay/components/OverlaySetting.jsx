@@ -31,7 +31,12 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
     if (value === 'minus') updatedValue = currentSetting - step;
     // Steps like 0.1 do not add up exactly.
     updatedValue = Number(Math.min(max, Math.max(min, updatedValue)).toFixed(2));
-    if (updatedValue === currentSetting) return;
+    if (updatedValue === currentSetting) {
+      // Typed past the limit it is already at: the box goes back to the size in use.
+      // eslint-disable-next-line no-param-reassign
+      if (event.type !== 'click') event.currentTarget.value = currentSetting;
+      return;
+    }
 
     trackDebounced(`overlay-${stateVar}`, 'overlay', 'overlay-setting', stateVar, updatedValue);
     baniOverlayActions[stateFunction](updatedValue);

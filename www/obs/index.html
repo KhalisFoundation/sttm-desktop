@@ -130,7 +130,9 @@
             .some((el) => el.scrollHeight > el.clientHeight + 1);
         }
         const height = top ? top.offsetHeight + bottom.offsetHeight : box.offsetHeight;
-        return height > window.innerHeight * (layout === 'classic' ? 0.9 : 1);
+        // A very short browser source: the box is never lower than its own least height.
+        const room = window.innerHeight * (layout === 'classic' ? 0.9 : 1);
+        return height > Math.max(room, parseFloat(getComputedStyle(box).minHeight) || 0) + 1;
       };
       const groups = layout.startsWith('vertical')
         ? [top, box.querySelector('.content-bottom')]

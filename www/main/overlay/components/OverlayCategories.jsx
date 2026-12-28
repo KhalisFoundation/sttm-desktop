@@ -4,10 +4,18 @@ import { useStoreState } from 'easy-peasy';
 
 import OverlaySetting from './OverlaySetting';
 import { convertToCamelCase } from '../../common/utils';
+import { savedSettings } from '../../common/store/user-settings/get-saved-user-settings';
 import { i18n } from '../../common/i18n';
 
 const { sidebar } = require('../../../configs/overlay.json');
 const { overlayValue } = require('../../../obs/overlay-parts');
+
+// The translation is in the language chosen in Settings, so its heading says which one it is.
+const partTitle = (title) => {
+  if (title !== 'TRANSLATION') return title;
+  const language = savedSettings['translation-language'] || 'English';
+  return `TRANSLATION_${language.toUpperCase()}`;
+};
 
 const SettingsFactory = ({ subCategory }) => {
   const settingsDOM = [];
@@ -45,7 +53,7 @@ const OverlayCategories = ({ category }) => {
       <div key={`control-${scIndex}`} className={`controls-container`} id={`settings-${subCat}`}>
         {category.subCatObjs[subCat].title && (
           <div className="subcategory-title">
-            <span>{i18n.t(`BANI_OVERLAY.${category.subCatObjs[subCat].title}`)}</span>
+            <span>{i18n.t(`BANI_OVERLAY.${partTitle(category.subCatObjs[subCat].title)}`)}</span>
             {toggle && (
               <OverlaySetting
                 settingObj={{ ...sidebar.settings[toggle], controlId: toggle }}

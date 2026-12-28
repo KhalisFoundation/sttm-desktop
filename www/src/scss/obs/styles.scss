@@ -101,7 +101,6 @@ body {
 .punjabi-on:not(.akp-mode) .o-teeka:not(:empty),
 .translit-on:not(.akp-mode) .o-transliteration:not(:empty) {
   display: block;
-  white-space: pre-wrap;
 }
 
 .punjabi-on:not(.akp-mode) .layout-top-bottom .o-teeka:not(:empty),
@@ -109,6 +108,7 @@ body {
 .punjabi-on.layout-classic:not(.akp-mode) .o-teeka:not(:empty),
 .translit-on.layout-classic:not(.akp-mode) .o-transliteration:not(:empty) {
   display: inline-block;
+  white-space: pre-wrap;
 }
 
 // Not for a slide or an announcement, which is written in the translation's place.
