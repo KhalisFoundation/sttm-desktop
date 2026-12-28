@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const { MODEL } = require('./infer');
 const pace = require('./pace');
 const { SharedSound, soundOf, FRAME } = require('./shared-sound');
-const { rahaoPangtis } = require('./pangti-paths');
+const { buildPaths, rahaoPangtis } = require('./pangti-paths');
 const { SoundTracker } = require('./sound-tracker');
 const { ShabadJudge } = require('./shabad-judge');
 const { ShabadFinder } = require('./shabad-finder');
@@ -108,6 +108,18 @@ const play = async (pcm, hear, size = CHUNK) => {
   }
   return null;
 };
+
+describe('letters with a nukta', () => {
+  it('stay on the path when the model writes them as letter + nukta', () => {
+    const modelLetters = ['<blk>', '\u2581', ...'\u0a32\u0a38\u0a16\u0a17\u0a1c\u0a2b\u0a3c'];
+    const ids = new Map(modelLetters.map((ch, i) => [ch, i]));
+    [...'\u0a33\u0a36\u0a59\u0a5a\u0a5b\u0a5e'].forEach((letter, i) => {
+      const steps = [...buildPaths([[letter]], ids, 0).letter].filter((id) => id !== 0);
+      // the word's space, the letter, its nukta
+      assert.deepStrictEqual(steps, [1, 2 + i, ids.get('\u0a3c')]);
+    });
+  });
+});
 
 describe('the shared sound', () => {
   const second = () => new Float32Array(RATE);

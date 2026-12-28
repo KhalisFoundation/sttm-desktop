@@ -84,8 +84,24 @@ function rahaoPangtis(pangtis) {
   return rahao;
 }
 
+// BaniDB writes these letters as one character; the speech model writes the letter, then its nukta.
+// Both are steps on the path, so no letter of a pangti is passed over (as in follower2.js).
+const NUKTA = '\u0a3c';
+const WITH_NUKTA = new Map([
+  ['\u0a33', '\u0a32'],
+  ['\u0a36', '\u0a38'],
+  ['\u0a59', '\u0a16'],
+  ['\u0a5a', '\u0a17'],
+  ['\u0a5b', '\u0a1c'],
+  ['\u0a5e', '\u0a2b'],
+]);
+const stepsOf = (ch, ids) =>
+  !ids.has(ch) && WITH_NUKTA.has(ch)
+    ? [ids.get(WITH_NUKTA.get(ch)), ids.get(NUKTA)]
+    : [ids.get(ch)];
+
 // The paths of all pangtis, one after the other: a blank, then each letter followed by a blank.
-// Characters the model has no letter for (numbers, dandas) are passed over, as in compared.js.
+// Only numbers and dandas are passed over, as in compared.js.
 // Words from the number mark on (such as ਰਹਾਉ) stay on the path but need not be sung.
 function buildPaths(pangtis, ids, blank) {
   const space = ids.get(SPACE);
@@ -121,7 +137,7 @@ function buildPaths(pangtis, ids, blank) {
         return;
       }
       const letters = [...word]
-        .map((ch) => ids.get(ch))
+        .flatMap((ch) => stepsOf(ch, ids))
         .filter((id) => id != null && id !== blank && id !== space);
       if (!letters.length) return;
       addWord([space, ...letters]);
