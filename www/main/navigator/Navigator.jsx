@@ -6,20 +6,12 @@ import { MiscPane } from './misc/components';
 import ViewerPane from './viewer/ViewerPane';
 import { Pane } from '../common/sttm-ui/pane';
 import { singleDisplayContent, singleDisplayFooter, singleDisplayHeader } from './single-display';
-import { useSlides } from '../common/hooks';
 import { i18n } from '../common/i18n';
 
 const Navigator = () => {
   const { currentWorkspace } = useStoreState((state) => state.userSettings);
 
   const { minimizedBySingleDisplay } = useStoreState((state) => state.navigator);
-
-  const {
-    displayWaheguruSlide,
-    displayMoolMantraSlide,
-    displayBlankViewer,
-    displayAnandSahibBhog,
-  } = useSlides();
 
   let controllerMarkup = null;
   const isCurrentWorkSpaceSingleDisplay = currentWorkspace === i18n.t('WORKSPACES.SINGLE_DISPLAY');
@@ -57,12 +49,7 @@ const Navigator = () => {
     controllerMarkup = (
       <div className="navigator-row">
         <ShabadPane projectionSource />
-        <MiscPane
-          waheguruSlide={displayWaheguruSlide}
-          moolMantraSlide={displayMoolMantraSlide}
-          blankSlide={displayBlankViewer}
-          anandSahibBhog={displayAnandSahibBhog}
-        />
+        <MiscPane />
       </div>
     );
   }
