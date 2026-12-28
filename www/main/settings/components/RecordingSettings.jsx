@@ -10,11 +10,10 @@ const { i18n } = remote.require('./app');
 
 const AUTO_KINDS = {
   kirtan: 'Kirtan',
-  raag_darbar: 'Raag Darbar Kirtan',
-  akhand_kirtan: 'AKJ Kirtan',
-  dodra_kirtan: 'Dodra Kirtan',
+  raag_darbar: 'Kirtan - Raag Darbar',
+  akhand_kirtan: 'Kirtan - Sangati',
   paath: 'Paath',
-  sangat_paath: 'Sangat Paath',
+  sangat_paath: 'Paath - Sangati',
   other: 'It varies',
 };
 

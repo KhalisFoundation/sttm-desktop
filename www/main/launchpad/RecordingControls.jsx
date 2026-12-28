@@ -18,39 +18,51 @@ const HEARD_TEXT = { true: 'Hearing it', null: 'Listening', false: 'No sound' };
 const WRONG_KINDS = ['webcam', 'phone', 'bluetooth', 'virtual'];
 
 // What is being recorded (the folder under sttm-data/<private|public>/ in Azure):
-// [kind, name in the Record card, icon, example, short name on the record bar].
-// AKJ keeps akhand_kirtan, so the recordings already uploaded stay where they are.
+// [kind, name in the Record card, icon, example, short name on the record bar, line under it in
+// the dropdown].
+// Kirtan - Sangati keeps akhand_kirtan (it was "Sangat Kirtan"), and Paath - Sangati keeps
+// sangat_paath (it was "Sangat Paath"), so the recordings already uploaded stay where they are.
 const KINDS = [
+  [
+    'paath',
+    'Paath',
+    'fa-book',
+    'One person reciting: Japji Sahib Ji, Sukhmani Sahib Ji, Sehaj Paath',
+    'Paath',
+    'One person reciting, e.g. Japji Sahib Ji, Sehaj Paath',
+  ],
   [
     'kirtan',
     'Kirtan',
     'fa-music',
     'Shabad Kirtan by Ragi Singhs, and Bani sung as Kirtan: Asa Di Vaar, Kirtan Roopi Rehras Sahib',
     'Kirtan',
+    'By Ragi Singhs, e.g. a Shabad, Asa Di Vaar',
   ],
   [
-    'raag_darbar',
-    'Raag Darbar Kirtan',
-    'fa-volume-up',
-    'Raag Kirtan, long drawn-out singing',
-    'Raag Darbar',
+    'sangat_paath',
+    'Paath - Sangati',
+    'fa-users',
+    'The sangat recites together: Sukhmani Sahib Ji or Nitnem read together',
+    'Paath - Sangati',
+    'The sangat recites together, e.g. Nitnem',
   ],
   [
     'akhand_kirtan',
-    'AKJ Kirtan',
+    'Kirtan - Sangati',
     'fa-refresh',
-    'Sangat sings together, with many instruments',
-    'AKJ',
+    'The sangat sings together: AKJ Kirtan, Dodra',
+    'Kirtan - Sangati',
+    'The sangat sings together, e.g. AKJ, Dodra',
   ],
   [
-    'dodra_kirtan',
-    'Dodra Kirtan',
-    'fa-comments',
-    'Fewer instruments, more sangat singing',
-    'Dodra',
+    'raag_darbar',
+    'Kirtan - Raag Darbar',
+    'fa-volume-up',
+    'Kirtan sung in raag, long drawn-out singing: a Raag Darbar programme',
+    'Kirtan - Raag Darbar',
+    'Kirtan in raag, e.g. a Raag Darbar programme',
   ],
-  ['paath', 'Paath', 'fa-book', 'One person reciting: Japji Sahib Ji, Sukhmani Sahib Ji', 'Paath'],
-  ['sangat_paath', 'Sangat Paath', 'fa-users', 'Sangat recites together', 'Sangat Paath'],
 ];
 const { uploadLine } = require('../data-recording/upload-queue');
 
@@ -223,7 +235,10 @@ const BarDropdown = ({
               }}
             >
               <i className={`fa ${o.icon}`} />
-              {o.label}
+              <span className="rec-dd-text">
+                {o.label}
+                {o.hint && <small>{o.hint}</small>}
+              </span>
             </button>
           ))}
         </div>
@@ -792,9 +807,10 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   const litVis = isRecording ? visibility : barVis;
   const switchNote = (name) =>
     isRecording ? ` · picking another ends this recording and starts a new ${name} one` : '';
-  const kindOptions = KINDS.map(([v, label, icon, eg, short]) => ({
+  const kindOptions = KINDS.map(([v, label, icon, eg, short, hint]) => ({
     value: v,
     label: short,
+    hint, // what it is, with an example, under the name
     icon,
     title: `${label}: ${eg}${v === litKind ? '' : switchNote(label)}`,
   }));
@@ -854,6 +870,11 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
   // under the workspace bar (the bar itself stays as it was).
   const options = (
     <div className="recording-options">
+      {!soundNote && (
+        <span className="rec-hint">
+          <i className="fa fa-info-circle" /> Please start/stop and change type for each shabad
+        </span>
+      )}
       {soundNote && soundNote.kind === 'checking' && (
         <span className="rec-sound-note checking">
           <i className="fa fa-circle-o-notch fa-spin" /> Checking the sound…

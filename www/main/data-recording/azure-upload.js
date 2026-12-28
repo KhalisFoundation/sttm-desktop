@@ -2,8 +2,8 @@
 // key (create, write and list; no read or delete) the Voice Autopilot Shadower uses, but in a
 // folder of their own so the source is always clear:
 //
-//   sttm-data/<private|public>/<kirtan|raag_darbar|akhand_kirtan|dodra_kirtan|paath|sangat_paath>/<gurdwara>/<recording id>/
-//   (akhand_kirtan is AKJ; before Dodra had its own kind, Dodra was recorded as akhand_kirtan too)
+//   sttm-data/<private|public>/<kirtan|raag_darbar|akhand_kirtan|paath|sangat_paath>/<gurdwara>/<recording id>/
+//   (akhand_kirtan is Kirtan - Sangati, AKJ and Dodra; sangat_paath is Paath - Sangati)
 //   (recordings made before Bani sung as Kirtan became part of Kirtan are under sung_bani/)
 //       <id>.wav             16 kHz mono 16-bit, as recorded
 //       verse_timestamps.csv verseId,timestamp_seconds: the pangtis shown, by verse ID

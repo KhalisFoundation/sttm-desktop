@@ -73,27 +73,27 @@ describe('azure-upload.pushRecording', () => {
     );
   });
 
-  it('Dodra has its own folder, AKJ stays under akhand_kirtan', async () => {
-    const dodra = '2026-12-26T20-00-00-000Z';
-    const akj = '2026-12-26T21-00-00-000Z';
+  it('Kirtan - Sangati and Paath - Sangati keep their folders', async () => {
+    const kirtan = '2026-12-26T20-00-00-000Z';
+    const paath = '2026-12-26T21-00-00-000Z';
     const tester = { gurdwara: 'Test Gurdwara Sahib' };
-    const dodraDir = makeRecording(root, dodra, {
-      kind: 'dodra_kirtan',
-      visibility: 'public',
-      tester,
-    });
-    const akjDir = makeRecording(root, akj, {
+    const kirtanDir = makeRecording(root, kirtan, {
       kind: 'akhand_kirtan',
       visibility: 'public',
       tester,
     });
+    const paathDir = makeRecording(root, paath, {
+      kind: 'sangat_paath',
+      visibility: 'public',
+      tester,
+    });
     assert.equal(
-      await pushRecording(dodraDir, { url: URL, sas: SAS, fetchImpl }),
-      `sttm-data/public/dodra_kirtan/test-gurdwara-sahib/${dodra}`,
+      await pushRecording(kirtanDir, { url: URL, sas: SAS, fetchImpl }),
+      `sttm-data/public/akhand_kirtan/test-gurdwara-sahib/${kirtan}`,
     );
     assert.equal(
-      await pushRecording(akjDir, { url: URL, sas: SAS, fetchImpl }),
-      `sttm-data/public/akhand_kirtan/test-gurdwara-sahib/${akj}`,
+      await pushRecording(paathDir, { url: URL, sas: SAS, fetchImpl }),
+      `sttm-data/public/sangat_paath/test-gurdwara-sahib/${paath}`,
     );
   });
 

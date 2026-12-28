@@ -172,15 +172,15 @@ describe('hf-upload.pushRecording', () => {
     );
   });
 
-  it('Dodra has its own folder, AKJ stays under akhand_kirtan', () => {
+  it('Kirtan - Sangati and Paath - Sangati keep their folders', () => {
     const tester = { gurdwara: 'Gurdwara Sahib Test' };
-    assert.equal(
-      folderOf('x', { kind: 'dodra_kirtan', visibility: 'public', tester }),
-      'public/dodra_kirtan/gurdwara-sahib-test/x',
-    );
     assert.equal(
       folderOf('x', { kind: 'akhand_kirtan', visibility: 'public', tester }),
       'public/akhand_kirtan/gurdwara-sahib-test/x',
+    );
+    assert.equal(
+      folderOf('x', { kind: 'sangat_paath', visibility: 'public', tester }),
+      'public/sangat_paath/gurdwara-sahib-test/x',
     );
   });
 

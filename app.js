@@ -121,8 +121,7 @@ const RECORDING_KINDS = [
   'raag_darbar',
   'paath',
   'sangat_paath',
-  'akhand_kirtan', // AKJ: sangat sings together, many instruments
-  'dodra_kirtan', // Dodra: fewer instruments, more sangat singing
+  'akhand_kirtan', // Kirtan - Sangati (was "Sangat Kirtan"): sangat sings together, AKJ and Dodra
   'katha',
   'other',
 ];
