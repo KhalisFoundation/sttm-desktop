@@ -83,13 +83,19 @@ async function open(stream, { onChunk, holdSeconds = HOLD_S } = {}) {
   const ctx = context();
   const rate = Math.round(ctx.sampleRate);
   const holdMax = holdSeconds * rate;
-  const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+  let node;
   try {
-    await ctx.audioWorklet.addModule(url);
-  } finally {
-    URL.revokeObjectURL(url);
+    const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+    try {
+      await ctx.audioWorklet.addModule(url);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    node = new AudioWorkletNode(ctx, 'shadow-pcm');
+  } catch (e) {
+    ctx.close().catch(() => {}); // callers retry: never leave a context open behind a failed start
+    throw e;
   }
-  const node = new AudioWorkletNode(ctx, 'shadow-pcm');
   let src = ctx.createMediaStreamSource(stream);
   src.connect(node);
   node.connect(ctx.destination); // keeps it pulled; its output is silent

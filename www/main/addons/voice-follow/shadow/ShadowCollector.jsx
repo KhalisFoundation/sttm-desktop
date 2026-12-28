@@ -211,6 +211,7 @@ const writeRecorderHealth = (s) => {
     json.recorder = {
       kind: 'worklet',
       segments: s.seg,
+      reopened: s.reopened, // times it stalled and was replaced; the numbers below are since then
       ...s.rec.health(),
       autoGainControl: track?.getSettings ? (track.getSettings().autoGainControl ?? null) : null,
     };
@@ -375,17 +376,19 @@ const ShadowCollector = () => {
         // wait instead of repeating or losing sound. The loudness meter reads the same chunks.
         let level = 0;
         let levelAt = 0;
+        const openRecorder = (from) =>
+          pcm.open(from, {
+            onChunk: (x) => {
+              let sum = 0;
+              for (let k = 0; k < x.length; k += 1) sum += x[k] * x[k];
+              level = Math.sqrt(sum / x.length) / 32768;
+              levelAt = Date.now();
+            },
+          });
         let rec = null;
         if (stream) {
           try {
-            rec = await pcm.open(stream, {
-              onChunk: (x) => {
-                let sum = 0;
-                for (let k = 0; k < x.length; k += 1) sum += x[k] * x[k];
-                level = Math.sqrt(sum / x.length) / 32768;
-                levelAt = Date.now();
-              },
-            });
+            rec = await openRecorder(stream);
           } catch (e) {
             stream.getTracks().forEach((t) => t.stop());
             throw e;
@@ -415,7 +418,7 @@ const ShadowCollector = () => {
           }
         }
         discardRef.current = false;
-        const s = { dir, t0, startedAt, stream, rec, recording: false, seg: 0 };
+        const s = { dir, t0, startedAt, stream, rec, recording: false, reopened: 0, seg: 0 };
         sessionRef.current = s;
         startingRef.current = false;
         if (withAudio) setShadowMicState('recording');
@@ -502,6 +505,23 @@ const ShadowCollector = () => {
           });
           writeRecorderHealth(s);
         };
+        // The microphone is live but no sound arrives (the audio context stopped, e.g. after sleep
+        // or an audio output failure): replace the recorder, or every later file would be empty.
+        let stalled = false;
+        const reopen = async () => {
+          await reacquire();
+          const fresh = await openRecorder(s.stream);
+          if (stopped) {
+            fresh.close();
+            s.stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
+          s.rec.close();
+          s.rec = fresh;
+          s.reopened += 1;
+          stalled = false;
+          event({ type: 'recorder_reopened' });
+        };
         let rotating = false;
         const rotate = async () => {
           if (rotating || stopped) return;
@@ -512,7 +532,8 @@ const ShadowCollector = () => {
             /* already stopped */
           }
           try {
-            if (!live()) await reacquire();
+            if (stalled) await reopen();
+            else if (!live()) await reacquire();
             if (!stopped) startSegment();
           } catch (e) {
             event({ type: 'mic_error', error: e?.message || String(e) });
@@ -526,8 +547,11 @@ const ShadowCollector = () => {
         startSegment();
         // A new file every SHADOW_SEGMENT_MS; also check every 20 s that the mic is alive.
         let lastRotate = Date.now();
+        let seenAt = 0;
         segTimer = setInterval(() => {
-          if (Date.now() - lastRotate >= SHADOW_SEGMENT_MS || !live()) {
+          if (levelAt === seenAt) stalled = true; // not one chunk since the last check
+          seenAt = levelAt;
+          if (Date.now() - lastRotate >= SHADOW_SEGMENT_MS || !live() || stalled) {
             lastRotate = Date.now();
             rotate();
           }
