@@ -15,6 +15,8 @@ const SettingsNav = ({ settingsNavObj }) => {
         return activeTab === 'app-settings' ? 'settings-nav-active' : '';
       case 'bani-and-languages':
         return activeTab === 'bani-and-languages' ? 'settings-nav-active' : '';
+      case 'teleprompter-settings':
+        return activeTab === 'teleprompter-settings' ? 'settings-nav-active' : '';
       default:
         return activeTab === 'slide-layout' ? 'settings-nav-active' : '';
     }
@@ -28,7 +30,11 @@ const SettingsNav = ({ settingsNavObj }) => {
         className={isActiveClass(category)}
         key={`settings-item-heading-${index}`}
         onClick={() => {
-          document.getElementById(category).scrollIntoView({ block: 'center', behavior: 'smooth' });
+          document.getElementById(category).scrollIntoView({
+            // Taller than the window: from its start, where the address is.
+            block: category === 'teleprompter-settings' ? 'start' : 'center',
+            behavior: 'smooth',
+          });
           setActiveTab(category);
           track('setting', 'settings-section', category);
         }}

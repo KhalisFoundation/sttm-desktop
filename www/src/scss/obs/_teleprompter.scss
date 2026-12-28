@@ -1,0 +1,55 @@
+// teleprompter.html: only the pangtis, for a browser on the kirtanis' or paathi's screen. The
+// colors, font, size and spacing come from Settings > Teleprompter.
+body.teleprompter-page {
+  background: var(--tp-background, #000);
+  color: var(--tp-color, #fff);
+
+  .tp-screen {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    justify-content: center;
+    padding: 0 4vw;
+    position: relative;
+    width: 100vw;
+  }
+
+  // The whole Shabad: room above the first pangti and under the last, so each can be the current
+  // one in its place.
+  .tp-screen.tp-whole {
+    display: block;
+
+    .tp-lines {
+      padding: 50vh 0 100vh;
+    }
+  }
+
+  .tp-lines {
+    font-family: var(--tp-font, 'Gurbani Akhar Thick'), 'Anmol Lipi', sans-serif;
+    text-align: var(--tp-align, center);
+    width: 100%;
+  }
+
+  // Wraps only at the spaces a pangti already has.
+  .tp-line {
+    line-height: 1.35;
+    opacity: var(--tp-dim, 0.6);
+    overflow: visible;
+    overflow-wrap: normal;
+    padding: calc(var(--tp-gap, 3vh) / 2) 0;
+    word-break: keep-all;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .tp-current {
+    color: var(--tp-current-color, #ffd54a);
+    opacity: 1;
+  }
+
+  &.tp-mirror .tp-screen {
+    transform: scaleX(-1);
+  }
+}

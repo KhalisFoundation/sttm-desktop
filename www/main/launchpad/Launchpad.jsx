@@ -6,7 +6,7 @@ import Toolbar from '../toolbar';
 import Navigator from '../navigator';
 import WorkspaceBar from '../workspace-bar';
 import ErrorBoundary from '../common/ErrorBoundary';
-import { useKeys, useSlides } from '../common/hooks';
+import { useKeys, useSlides, useTeleprompterPrefs } from '../common/hooks';
 
 import {
   Ceremonies,
@@ -57,6 +57,7 @@ const Launchpad = () => {
   const autopilotOpen =
     userSettings.voiceFollowEnabled !== false &&
     accessFor(appState.autopilotLevel, !!appState.userToken, appState.autopilotRequest) === 'open';
+  useTeleprompterPrefs(userSettings);
 
   const {
     displayWaheguruSlide,

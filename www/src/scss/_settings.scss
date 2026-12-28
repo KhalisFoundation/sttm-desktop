@@ -147,6 +147,26 @@
     }
   }
 
+  // Clears the tabs that stay over the settings when this section is scrolled to.
+  #teleprompter-settings {
+    scroll-margin-top: 80px;
+  }
+
+  .teleprompter-page {
+    .url-text {
+      flex-grow: 1;
+    }
+
+    .teleprompter-preview {
+      border-radius: 5px;
+      display: flex;
+      height: 268px;
+      margin-top: 12px;
+      overflow: hidden;
+      width: 476px;
+    }
+  }
+
   .settings-container {
     margin-bottom: 20px;
     max-width: 500px;

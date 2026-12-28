@@ -548,15 +548,34 @@ input[type='color'] {
     text-align: left;
 
     .subcategory-title {
-      margin-bottom: 8px;
+      align-items: center;
+      display: flex;
+      justify-content: space-between;
+      margin: 10px 0 8px;
       width: 100%;
+    }
+
+    .size-value {
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 12px;
+      height: 26px;
+      padding: 0 2px;
+      text-align: center;
+      width: 44px;
+
+      &::-webkit-inner-spin-button {
+        display: none;
+      }
     }
 
     .control-item {
       cursor: pointer;
 
       &.control-dropdown {
-        flex-grow: 1;
+        flex: 1 1 0;
+        min-width: 0;
         margin: 0 10px;
 
         select {
@@ -637,6 +656,7 @@ input[type='color'] {
       }
 
       .size-icon-container {
+        align-items: center;
         display: flex;
         flex-wrap: wrap;
         justify-content: space-evenly;

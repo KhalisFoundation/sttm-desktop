@@ -6,16 +6,17 @@ import OverlaySetting from './OverlaySetting';
 import { convertToCamelCase } from '../../common/utils';
 import { i18n } from '../../common/i18n';
 
+const { sidebar } = require('../../../configs/overlay.json');
+const { overlayValue } = require('../../../obs/overlay-parts');
+
 const SettingsFactory = ({ subCategory }) => {
   const settingsDOM = [];
   const baniOverlayState = useStoreState((state) => state.baniOverlay);
-  const showFitTextOptions = ['top', 'bottom'].includes(baniOverlayState.layout);
 
   Object.keys(subCategory.settingObjs).forEach((settingKey, settingIndex) => {
-    // Top/bottom-only switches (the other layouts place transliteration by themselves).
-    if (['fit-text-switch', 'show-transliteration'].includes(settingKey) && !showFitTextOptions) {
-      return;
-    }
+    // Some settings only do something in some layouts.
+    const { layouts } = subCategory.settingObjs[settingKey];
+    if (layouts && !layouts.includes(baniOverlayState.layout)) return;
     settingsDOM.push(
       <div
         className={`control-item control-${subCategory.settingObjs[settingKey].type}`}
@@ -35,15 +36,26 @@ const SettingsFactory = ({ subCategory }) => {
 
 const OverlayCategories = ({ category }) => {
   const categoriesDOM = [];
+  const baniOverlayState = useStoreState((state) => state.baniOverlay);
   Object.keys(category.subCatObjs).forEach((subCat, scIndex) => {
+    // A part of the overlay with a switch of its own: its look is only asked for while it is on.
+    const { toggle } = category.subCatObjs[subCat];
+    const isOn = !toggle || overlayValue(convertToCamelCase(toggle), baniOverlayState);
     categoriesDOM.push(
       <div key={`control-${scIndex}`} className={`controls-container`} id={`settings-${subCat}`}>
         {category.subCatObjs[subCat].title && (
-          <p className="subcategory-title">
-            {i18n.t(`BANI_OVERLAY.${category.subCatObjs[subCat].title}`)}
-          </p>
+          <div className="subcategory-title">
+            <span>{i18n.t(`BANI_OVERLAY.${category.subCatObjs[subCat].title}`)}</span>
+            {toggle && (
+              <OverlaySetting
+                settingObj={{ ...sidebar.settings[toggle], controlId: toggle }}
+                stateVar={convertToCamelCase(toggle)}
+                stateFunction={`set${convertToCamelCase(toggle, true)}`}
+              />
+            )}
+          </div>
         )}
-        <SettingsFactory subCategory={category.subCatObjs[subCat]} />
+        {isOn && <SettingsFactory subCategory={category.subCatObjs[subCat]} />}
       </div>,
     );
   });

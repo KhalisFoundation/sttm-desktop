@@ -56,7 +56,7 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
     return '';
   };
 
-  const handleResetFontSizes = () => {
+  const handleResetToDefaults = () => {
     const { resetSettings } = settingObj;
     if (resetSettings) {
       resetSettings.forEach((settingKey) => {
@@ -91,8 +91,8 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
   };
 
   const handleReset = (inputAction) => {
-    if (inputAction === 'RESET_FONT_SIZES') {
-      handleResetFontSizes();
+    if (['RESET_FONT_SIZES', 'RESET_TELEPROMPTER'].includes(inputAction)) {
+      handleResetToDefaults();
     } else if (inputAction === 'RESET_PADDING') {
       handleResetPadding();
     }
@@ -114,6 +114,16 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
             onChange={handleInputChange}
           ></input>
         </>
+      );
+      break;
+    case 'color':
+      settingDOM = (
+        <input
+          type="color"
+          aria-label={i18n.t(`SETTINGS.${title}`)}
+          value={userSettings[stateVar]}
+          onChange={handleInputChange}
+        />
       );
       break;
     case 'dropdown':
@@ -179,7 +189,7 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
           }}
           className="icon-reset"
         >
-          <img src="assets/img/icons/reset-transparent.svg" alt="Reset Font Sizes to Default" />
+          <img src="assets/img/icons/reset-transparent.svg" alt="" />
           <span>{i18n.t(`SETTINGS.${title}`)}</span>
         </button>
       );

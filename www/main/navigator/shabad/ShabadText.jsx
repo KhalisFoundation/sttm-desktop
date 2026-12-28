@@ -21,6 +21,7 @@ import {
   ASA_DI_VAAR_BANI_ID,
   isFlowerVerse,
 } from './utils';
+import { useTeleprompterFeed } from './utils/use-teleprompter-feed';
 import ShabadOverviewRow, { hasOverview } from './ShabadOverviewRow';
 import { track, createCounter } from '../../common/analytics';
 
@@ -200,6 +201,14 @@ export const ShabadText = ({
       paneAttributes,
     });
   };
+
+  useTeleprompterFeed({
+    live: !isProjection && Number(activePaneId || defaultPaneId || 1) === Number(currentPane),
+    verses: filteredItems,
+    activeVerse,
+    activeVerseId,
+    isAsaDiVaar,
+  });
 
   const updateHomeVerse = (verseIndex) => {
     changeHomeVerse(verseIndex, { paneAttributes, setPaneAttributes });
