@@ -1,0 +1,63 @@
+{
+ "name": "Kirtan, Ardas, then Kirtan again",
+ "audio": "https://huggingface.co/datasets/khalisfoundation/GurbaniAutopilotBench-Train/resolve/34fb55465b1a7e4bc967c7b63fb4866aadab4028/1-kirtan-shabad/rn47/audio.wav",
+ "sha256": "7eafc4ef5bbfeca34cf68d7566d462222dbd93fb54c353db049fa54860282d66",
+ "from": 45,
+ "seconds": 90,
+ "shabads": [
+  {
+   "ids": [
+    39
+   ],
+   "start": 0,
+   "end": 37
+  },
+  {
+   "ids": [
+    297,
+    3724
+   ],
+   "start": 90,
+   "end": 150
+  }
+ ],
+ "lines": [
+  {
+   "verseId": 383,
+   "start": 0.52,
+   "end": 7.72
+  },
+  {
+   "verseId": 384,
+   "start": 8.08,
+   "end": 14.36
+  },
+  {
+   "verseId": 385,
+   "start": 14.96,
+   "end": 20.52
+  },
+  {
+   "verseId": 384,
+   "start": 20.92,
+   "end": 26.88
+  },
+  {
+   "verseId": 385,
+   "start": 27.52,
+   "end": 36.52
+  }
+ ],
+ "talk": [
+  {
+   "kind": "ardas",
+   "start": 47,
+   "end": 90
+  }
+ ],
+ "then": {
+  "clip": "kirtan",
+  "from": 40,
+  "seconds": 60
+ }
+}

@@ -2,7 +2,8 @@ name: Continuous Deployment tests
 
 # What every pull request into experimental-release has to pass, in 2 to 3 minutes:
 #   lint, unit tests
-#   accuracy  Voice Autopilot on 3 minutes of Kirtan: no number may get worse (test/ci/baseline.json)
+#   accuracy  Voice Autopilot on short recordings, side by side: Kirtan, Ardas, katha, an announcement,
+#             and read Paath at three speeds. No number may get worse (test/ci/baseline.json)
 #   screens   the real app: the slide, scroll mode, Next Line, overview, and Autopilot listening
 # Then Claude reviews the change, and can approve it (never merge).
 # Only for experimental-release: this file is on no other branch.
@@ -49,9 +50,15 @@ jobs:
         if: ${{ !cancelled() }}
 
   accuracy:
-    name: Accuracy
+    name: Accuracy, ${{ matrix.run }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        # paath-0, -4, -8: "Next pangti speed" at Normal, Early (as the app starts) and Earliest
+        run: [kirtan, ardas, katha, announcement, paath-0, paath-4, paath-8]
+    env: { RUN: '${{ matrix.run }}' }
     steps:
       - name: Can this pull request have the recordings?
         if: github.event.pull_request.head.repo.fork
@@ -62,15 +69,17 @@ jobs:
         with: { persist-credentials: false }
       - uses: ./.github/actions/setup
         with: { models: true }
-      - run: test/ci/fetch.sh clip kirtan
+      - run: test/ci/fetch.sh clip "${RUN%-[0-9]}"
         env: { VF_HF_TOKEN: '${{ secrets.VF_HF_TOKEN }}' }
       - name: Play the recording through Voice Autopilot
         env:
           VF_BANIDB_USER_DATA: ${{ github.workspace }}/.ci/user-data
-          VF_SPEECH_MODEL: build-resources/voice-follow/speech-pack
-        run: node test/ci/replay.js .ci/kirtan.wav test/ci/clips/kirtan.json .ci/out/kirtan.json
+        run: |
+          clip=${RUN%-[0-9]}
+          speed=${RUN#"$clip"}
+          node test/ci/replay.js .ci/$clip.wav test/ci/clips/$clip.json .ci/out/$RUN.json ${speed#-}
       - name: Compare with the known numbers
-        run: node test/ci/check.js kirtan .ci/out/kirtan.json
+        run: node test/ci/check.js $RUN .ci/out/$RUN.json
 
   screens:
     name: Screens
