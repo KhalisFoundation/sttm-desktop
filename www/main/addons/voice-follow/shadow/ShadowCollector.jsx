@@ -24,7 +24,7 @@ function speechModelName() {
 const service = require('./service');
 const listener = require('./listener');
 const pcm = require('../../../data-recording/pcm');
-const { openMic, micLabel, onChosenMic } = require('./mic');
+const { openMic, micLabel, onChosenMic, choiceChanged } = require('./mic');
 const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
 const { vfAnalytics } = require('../components/vfAnalytics');
@@ -318,8 +318,8 @@ const ShadowCollector = () => {
     if (reason === 'sound' && Date.now() - lastDiscardRef.current < SHADOW_DISCARD_COOLDOWN_MS) {
       return;
     }
-    // Audio from before the start is only kept if it came from Voice Autopilot's microphone.
-    const oldMic = listener.onOldMic();
+    // Audio from before the start is dropped if another microphone has been picked since.
+    const oldMic = listener.micChanged();
     const heard = audio ? listener.takePreRoll() : null;
     preRollRef.current = oldMic ? null : heard;
     startReasonRef.current = reason;
@@ -342,6 +342,8 @@ const ShadowCollector = () => {
       .start(() => beginNowRef.current('sound'))
       .then(() => {
         if (live && listener.running()) setShadowMicState('listening');
+        // Picked while the listener was still opening.
+        if (live && listener.micChanged()) setEarRestarts((n) => n + 1);
       })
       .catch((e) => {
         diag(`listener: ${e.message}`);
@@ -578,6 +580,7 @@ const ShadowCollector = () => {
         // (the microphone died) is silence.
         meterTimer = setInterval(() => bus.level(Date.now() - levelAt < 2000 ? level : 0), 250);
         startSegment();
+        if (choiceChanged(s.stream)) s.followMic(); // picked while the session was still opening
         // A new file every SHADOW_SEGMENT_MS; also check every 20 s that the mic is alive.
         let lastRotate = Date.now();
         let seenAt = 0;

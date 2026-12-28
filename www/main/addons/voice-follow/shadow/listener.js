@@ -10,7 +10,7 @@ const {
   SHADOW_SOUND_SHARE,
   SHADOW_PRE_ROLL_S,
 } = require('./config');
-const { openMic, onChosenMic } = require('./mic');
+const { openMic, onChosenMic, choiceChanged } = require('./mic');
 const { open: openRecorder } = require('../../../data-recording/pcm');
 
 const RATE = 16000;
@@ -126,6 +126,8 @@ async function start(onSound) {
 const running = () => !!st;
 // Listening, but not to the microphone chosen for Voice Autopilot.
 const onOldMic = () => !!st && !onChosenMic(st.stream);
+// Another microphone has been picked since the listener opened its own.
+const micChanged = () => !!st && choiceChanged(st.stream);
 
 // The pre-roll as a WAV file (mono 16-bit), for the session folder.
 function wavBytes({ pcm, rate }) {
@@ -147,4 +149,4 @@ function wavBytes({ pcm, rate }) {
   return b;
 }
 
-module.exports = { start, stop, takePreRoll, running, onOldMic, wavBytes };
+module.exports = { start, stop, takePreRoll, running, onOldMic, micChanged, wavBytes };

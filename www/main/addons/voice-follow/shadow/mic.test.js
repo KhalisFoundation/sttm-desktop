@@ -22,7 +22,7 @@ function fakeBrowser(pref, behaviour) {
   return calls;
 }
 
-const { openMic, onChosenMic } = require('./mic');
+const { openMic, onChosenMic, choiceChanged } = require('./mic');
 
 test('no choice saved: the system default is asked for once', async () => {
   const calls = fakeBrowser('');
@@ -77,5 +77,10 @@ test('a stream that fell back to the default is not on the chosen microphone', a
       throw e;
     }
   });
-  assert.strictEqual(onChosenMic(await openMic()), false);
+  const stream = await openMic();
+  assert.strictEqual(onChosenMic(stream), false);
+  // Nothing new was picked, so what it heard before a session is kept.
+  assert.strictEqual(choiceChanged(stream), false);
+  fakeBrowser('laptop-mic');
+  assert.strictEqual(choiceChanged(stream), true);
 });
