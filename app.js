@@ -1922,9 +1922,25 @@ ipcMain.on('overlay-blank', (event, { blank, slideUp }) => {
   }
 });
 
+// The teleprompter page (www/obs/teleprompter.html): the pangtis of the Shabad or Bani that is
+// open, which of them is current, and how the page should look. Nothing else is sent to it, and
+// the slides and announcements it gets no message for never reach it.
+const teleprompter = { prefs: null, pangtis: null, current: null };
+['prefs', 'pangtis', 'current'].forEach((name) => {
+  ipcMain.on(`teleprompter-${name}`, (event, data) => {
+    teleprompter[name] = data;
+    io.emit(`teleprompter-${name}`, data);
+  });
+});
+
 io.on('connection', (socket) => {
+  Object.keys(teleprompter).forEach((name) => {
+    if (teleprompter[name]) socket.emit(`teleprompter-${name}`, teleprompter[name]);
+  });
   socket.emit('overlay-blank', overlayBlank);
-  updateOverlayVars();
+  // Only to the page that just opened: the pages already open have them.
+  if (lastOverlayPrefs) socket.emit('update-prefs', lastOverlayPrefs);
+  else updateOverlayVars();
   if (lastLine) {
     showLine(lastLine, socket);
   }
