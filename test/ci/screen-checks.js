@@ -373,15 +373,25 @@ async function checks(app, viewer, errors, key) {
 
   await check('Waheguru, Mool Mantra and blank slides', async () => {
     if (await app(count, '.shortcut-drawer-inactive')) await click('.quick-tray');
-    const button = (nth) => click('.shortcut-drawer .tray-item-icon', { nth });
-    await button(2);
-    const waheguru = await viewerShows('the Waheguru slide', (s) => s.notice && !s.verse);
-    await button(1);
-    await viewerShows('the Mool Mantra', (s) => s.notice && s.notice !== waheguru.notice);
-    await button(3);
-    await viewerShows('the blank slide', (s) => s.notice === '' && !s.verse);
+    // These buttons are rebuilt each time the Shabad on screen changes, and now and then a click is
+    // lost to that (PR 2426 fixed it in the Data build). Until it is fixed here, click once more and say so.
+    let again = 0;
+    const button = async (nth, what, test) => {
+      const clickIt = () => click('.shortcut-drawer .tray-item-icon', { nth });
+      await clickIt();
+      const seen = () => viewer(slide).then((s) => test(s) && s);
+      return until(what, 2, seen).catch(async () => {
+        again += 1;
+        await clickIt();
+        return viewerShows(what, test);
+      });
+    };
+    const waheguru = await button(2, 'the Waheguru slide', (s) => s.notice && !s.verse);
+    await button(1, 'the Mool Mantra', (s) => s.notice && s.notice !== waheguru.notice);
+    await button(3, 'the blank slide', (s) => s.notice === '' && !s.verse);
     await click('#line-1 .verse-content');
     await viewerShows('Gurbani again', (s) => s.verse === nextIds[1] && s.seen);
+    return again ? `a click was lost ${again} time(s)` : '';
   });
 
   await check('An announcement', async () => {
