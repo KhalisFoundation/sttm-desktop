@@ -77,7 +77,8 @@ const place = async ({ css, label, nth = 0 }) => {
   const x = r.left + r.width / 2;
   const y = r.top + r.height / 2;
   const top = document.elementFromPoint(x, y);
-  return { x, y, covered: !top || !(el.contains(top) || top.contains(el)) };
+  const covered = !top || !(el.contains(top) || top.contains(el));
+  return { x, y, covered: covered && String((top && top.className) || 'nothing') };
 };
 const slide = () => {
   const all = (css) => [...document.querySelectorAll(css)];
@@ -134,8 +135,6 @@ const watchList = () =>
     look();
   });
 const openAutopilotTab = () => {
-  const later = document.querySelector('.vf-intro-later');
-  if (later) later.click();
   const tab = [...document.querySelectorAll('.search-pane-tab')].find((el) =>
     /Voice Autopilot/.test(el.innerText),
   );
@@ -173,9 +172,13 @@ async function checks(app, viewer, errors, key) {
 
   const click = async (css, { label, nth } = {}) => {
     const name = `${label || css}${nth ? ` (${nth + 1})` : ''}`;
+    let covered = '';
     const at = await until(`${name} to click`, 5, async () => {
       const p = await app(place, { css, label, nth });
+      covered = p && p.covered ? `, it is under: ${p.covered}` : '';
       return p && !p.covered && p;
+    }).catch((e) => {
+      throw new Error(e.message + covered);
     });
     const mouse = (type) =>
       app.send('Input.dispatchMouseEvent', {
@@ -215,6 +218,11 @@ async function checks(app, viewer, errors, key) {
 
   await app.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   await viewer.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const [width, height] = (process.env.CI_WINDOW || '').split('x').map(Number);
+  if (height) {
+    const size = { width, height, deviceScaleFactor: 1, mobile: false };
+    await app.send('Emulation.setDeviceMetricsOverride', size);
+  }
   const ids = await app(shabadRows, SHABAD);
   const nextIds = await app(shabadRows, NEXT_SHABAD);
 
@@ -227,9 +235,12 @@ async function checks(app, viewer, errors, key) {
     if (ids.length < 9) throw new Error(`${ids.length} pangtis from the database`);
   });
 
-  await check('First launch: the recording notice, answered with Turn off', async () => {
+  await check('First launch: the recording notice and the Autopilot intro close', async () => {
     await click('.shadow-consent-off');
     await until('the notice to go', 5, async () => !(await app(count, '.shadow-consent')));
+    await click('.vf-intro-later');
+    await until('the intro to go', 5, async () => !(await app(count, '.vf-intro')));
+    if (!(await app(count, '.input-box'))) throw new Error('"Not now" opened Voice Autopilot');
   });
 
   await check('Search by Ang', async () => {
@@ -325,7 +336,8 @@ async function checks(app, viewer, errors, key) {
     if (s.top > 0.4) throw new Error('the pangti is not at the top');
     await app(act, ['navigator', 'setActiveVerseId', ids[ids.length - 2]]);
     await sleep(1500);
-    await glides('back to the asthai', () => click('#line-1 .verse-content'));
+    // as Voice Autopilot does it
+    await glides('back to the asthai', () => app(act, ['navigator', 'setActiveVerseId', ids[1]]));
     await viewerShows('the 2nd pangti', (v) => v.verse === ids[1] && v.seen);
   });
   await check('Scroll mode: scrolls when the computer has animations off', async () => {

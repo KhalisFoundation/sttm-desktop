@@ -45,7 +45,14 @@ const AutopilotIntro = ({ onStart }) => {
         >
           {i18n.t('VOICE_FOLLOW.INTRO_START')}
         </button>
-        <button type="button" className="vf-intro-later" onClick={close}>
+        <button
+          type="button"
+          className="vf-intro-later"
+          onClick={(e) => {
+            e.stopPropagation(); // the callout is inside the tab: the press would open it
+            close();
+          }}
+        >
           {i18n.t('VOICE_FOLLOW.INTRO_LATER')}
         </button>
       </div>
