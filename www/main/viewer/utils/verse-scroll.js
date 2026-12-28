@@ -6,17 +6,31 @@
 //     with the pangti before it above (scroll-center, under Advanced);
 //   - a new Shabad (a new list) is shown at its place at once. Gliding there showed the
 //     new Shabad at the old Shabad's scroll position first, then travelled up to the top;
-//   - a far move inside one list (a jump of more than a screen and a half) is also at once.
+//   - a move back to an earlier pangti (the asthai) or ahead glides too, a little longer the
+//     further it is. Only a move of more than eight screens is at once.
+// Steps that come faster than the glide (a held arrow key, quick clicks) must not leave the pangti
+// off the screen: the glide goes on without slowing down first, and one that is far behind catches up.
+// The glide does not look at the computer's own "reduce motion" setting (Windows: Animation effects
+// off): the sevadaar chose a view that scrolls, and with that setting every pangti jumped.
 
 // Long enough to read as one calm movement, short enough to arrive before the next pangti.
 const GLIDE_MS = 650;
-// Further than this many screen heights is a jump, not a step.
-const FAR_SCREENS = 1.5;
+// A longer move takes longer, up to this.
+const LONGEST_GLIDE_MS = 1200;
+// Up to this many screen heights is an ordinary step.
+const STEP_SCREENS = 1.5;
+// Further than this many screen heights is a jump, not a glide.
+const FAR_SCREENS = 8;
+// When steps keep interrupting each other and the glide is this many screen heights from its place,
+// the next one catches up at once.
+const BEHIND_SCREENS = 0.5;
 // How long a newly shown list is kept in place while its rows finish drawing.
 const SETTLE_MS = 1500;
 
 // Slow start, slow stop.
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+// Already moving: goes on at once, slow stop.
+const easeOn = (t) => 1 - (1 - t) ** 3;
 
 // The scroll position that puts the pangti at the top of the box, `offset` px down: where the
 // first pangti of the list sits before any scrolling, so the space the sevadaar set above it is
@@ -35,6 +49,14 @@ const centerOfScreen = ({ lineTop, lineHeight, boxHeight, scrollTop, maxTop }) =
 };
 
 const isFar = (from, to, boxHeight) => Math.abs(to - from) > boxHeight * FAR_SCREENS;
+
+const isBehind = (from, goal, boxHeight) => Math.abs(goal - from) > boxHeight * BEHIND_SCREENS;
+
+const glideMs = (from, to, boxHeight) => {
+  const screens = Math.abs(to - from) / boxHeight;
+  const further = Math.max(0, screens - STEP_SCREENS) / (FAR_SCREENS - STEP_SCREENS);
+  return Math.round(GLIDE_MS + Math.min(1, further) * (LONGEST_GLIDE_MS - GLIDE_MS));
+};
 
 // The element that scrolls the list: the nearest one above the pangti with more content
 // than height, else the page itself.
@@ -83,11 +105,15 @@ const createVerseScroller = () => {
   let settle = 0;
   // While a newly shown list is still drawing, every move is at once (see jump).
   let drawingUntil = 0;
+  // The glide that is running: where it goes, how much of its time is over, and whether it
+  // interrupted the one before it.
+  let running = null;
   const stop = () => {
     if (frame) cancelAnimationFrame(frame);
     if (settle) clearTimeout(settle);
     frame = 0;
     settle = 0;
+    running = null;
   };
 
   // Show the pangti at once. Its translations (and those of every row above it) are drawn a
@@ -129,6 +155,7 @@ const createVerseScroller = () => {
       holdAt(el, center);
       return;
     }
+    const last = running;
     stop();
     if (!el.isConnected) return;
     const box = scrollBox(el);
@@ -136,21 +163,26 @@ const createVerseScroller = () => {
     const from = m.scrollTop;
     const to = targetTop(m, center);
     if (to === from) return;
-    const still =
-      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // A window nobody can see draws no frames, so a glide there would never move.
     const unseen = document.visibilityState !== 'visible';
-    if (still || unseen || isFar(from, to, m.boxHeight)) {
+    const behind = !!last && last.interrupted && isBehind(from, last.to, m.boxHeight);
+    if (unseen || behind || isFar(from, to, m.boxHeight)) {
       place(box, to);
       return;
     }
+    const ms = glideMs(from, to, m.boxHeight);
+    // A glide that has nearly arrived is slow again, so the next one starts gently as usual.
+    const interrupted = !!last && last.t < 0.8;
+    const curve = interrupted ? easeOn : ease;
+    running = { to, t: 0, interrupted };
     let start = 0;
     const step = (now) => {
       if (!start) start = now;
-      const t = Math.min(1, (now - start) / GLIDE_MS);
+      const t = Math.min(1, (now - start) / ms);
       // Aim at where the pangti is now, in case the list changed size under the glide.
+      running = { to, t, interrupted };
       const aim = el.isConnected ? targetTop(measure(el, box), center) : to;
-      place(box, from + (aim - from) * ease(t));
+      place(box, from + (aim - from) * curve(t));
       if (t < 1) {
         frame = requestAnimationFrame(step);
       } else {
@@ -162,7 +194,7 @@ const createVerseScroller = () => {
     settle = setTimeout(() => {
       stop();
       place(box, el.isConnected ? targetTop(measure(el, box), center) : to);
-    }, GLIDE_MS + 250);
+    }, ms + 250);
   };
 
   return { jump, glide, stop };
@@ -173,7 +205,11 @@ module.exports = {
   topOfScreen,
   centerOfScreen,
   isFar,
+  isBehind,
+  glideMs,
   ease,
+  easeOn,
   GLIDE_MS,
+  LONGEST_GLIDE_MS,
   FAR_SCREENS,
 };
