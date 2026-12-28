@@ -10,6 +10,8 @@ const {
   callNow,
   fatehLine,
   waheguruLine,
+  hasWaheguru,
+  mostlyWaheguru,
   createSimran,
   noteHeard,
   simranStep,
@@ -251,4 +253,37 @@ test('a pangti with the Fateh is known only as written', () => {
   assert.ok(fatehLine(`${W} ਜੀ ਕੀ ਫਤਹ ॥`));
   assert.ok(!fatehLine(`${W} ${W}`));
   assert.ok(!fatehLine(`${lost(W, 'ੂ')} ਜੀ ਕੀ`));
+});
+
+test('a pangti with Waheguru in it, as written; and what is heard being mostly Waheguru', () => {
+  assert.strictEqual(hasWaheguru(`${W} ${W} ॥`), true);
+  assert.strictEqual(hasWaheguru(`ਅੱਜ ${W} ਜੀ`), true);
+  assert.strictEqual(hasWaheguru(twoWords.join(' ')), true);
+  assert.strictEqual(hasWaheguru(lost(W, 'ਿ')), false); // every lagan matra is compared
+  assert.strictEqual(hasWaheguru(SINGING), false);
+  assert.strictEqual(hasWaheguru(''), false);
+  assert.strictEqual(mostlyWaheguru(`${W} ${W} ਜੀ`), true);
+  assert.strictEqual(mostlyWaheguru(`${lost(W, 'ਿ')} ਜੀ`), true); // heard words: a sign lost is fine
+  assert.strictEqual(mostlyWaheguru(`${W} ${SINGING}`), false);
+  assert.strictEqual(mostlyWaheguru(''), false);
+});
+
+test('about how many Waheguru in a row; a pangti in between starts the count again', () => {
+  const s = createSimran();
+  let r = hear(s, 0, 3, `${W} ${W} ${W} ${W}`); // about one a second (4 s heard at a time)
+  assert.ok(s.row >= 4 && s.row < 7.5, `${s.row}`);
+  r = hear(s, r.t, 5, `${W} ${W} ${W} ${W}`);
+  assert.ok(s.row >= 7, `${s.row}`);
+  hear(s, r.t, 0.5, 'ਜੀ'); // one word lost between two Waheguru: still the same row
+  r = hear(s, r.t + 500, 0.5, `${W} ${W} ${W} ${W}`);
+  assert.ok(s.row >= 7, `${s.row}`);
+  assert.strictEqual(s.rowNow, true);
+  r = hear(s, r.t, 1, `${SINGING} ${W}`);
+  assert.strictEqual(s.row, 0);
+  assert.strictEqual(s.rowNow, false); // the pangti is back: no slide now
+  // Two or three Waheguru after a pangti, as in a refrain, never come near seven.
+  r = hear(s, r.t, 2, `${W} ${W}`);
+  assert.ok(s.row < 5, `${s.row}`);
+  hear(s, r.t + 5000, 0.5, `${W} ${W}`); // after a silence: not the same row
+  assert.strictEqual(s.row, 2);
 });
