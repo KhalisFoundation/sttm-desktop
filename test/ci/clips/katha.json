@@ -1,0 +1,30 @@
+{
+ "name": "Katha in the middle of a Shabad",
+ "audio": "https://huggingface.co/datasets/khalisfoundation/GurbaniAutopilotBench-Train/resolve/34fb55465b1a7e4bc967c7b63fb4866aadab4028/1-kirtan-shabad/rn78/audio.wav",
+ "sha256": "7a8c0dce94c9b4ea62a1f3d5e4345db70bdc4fcb88b6a290c6b0d32ab92cd63c",
+ "from": 335,
+ "seconds": 150,
+ "shabads": [
+  {
+   "ids": [
+    4721
+   ],
+   "start": 0,
+   "end": 85
+  }
+ ],
+ "lines": [
+  {
+   "verseId": 55581,
+   "start": 4.84,
+   "end": 19.72
+  }
+ ],
+ "talk": [
+  {
+   "kind": "talk",
+   "start": 85,
+   "end": 150
+  }
+ ]
+}

@@ -1,8 +1,8 @@
 // Plays one recording through Voice Autopilot as fast as this computer can and writes what would have
 // been on screen: Shabad and pangti IDs with their times, nothing heard and no Gurbani text.
 //
-//   VF_BANIDB_USER_DATA=<folder with the Gurbani database> VF_SPEECH_MODEL=<speech pack> \
-//     node test/ci/replay.js <16 kHz mono wav> <key.json> <out.json>
+//   VF_BANIDB_USER_DATA=<folder with the Gurbani database> \
+//     node test/ci/replay.js <16 kHz mono wav> <key.json> <out.json> [next pangti speed, 0 to 8]
 //
 // The component, the engine, the speech model and the database are the app's own. Time is the
 // recording's time, so a busy or slow machine gives the same result as a fast one.
@@ -14,12 +14,17 @@ const Module = require('module');
 const RATE = 16000;
 const CHUNK = 2048; // what the app's audio worklet delivers at a time
 
-const [wav, keyFile, out] = process.argv.slice(2);
+const [wav, keyFile, out, speed] = process.argv.slice(2);
 const userData = process.env.VF_BANIDB_USER_DATA;
-if (!wav || !keyFile || !out || !userData || !process.env.VF_SPEECH_MODEL) {
+if (!wav || !keyFile || !out || !userData) {
   console.error('usage: see the top of test/ci/replay.js');
   process.exit(2);
 }
+
+// The models are the ones a build carries (build-resources/voice-follow, test/ci/fetch_models.py).
+// VF_SPEECH_MODEL would keep the speech-or-singing one from loading: it reads the same setting.
+delete process.env.VF_SPEECH_MODEL;
+process.env.VF_SPEECH_PICK = 'full'; // whatever this computer's speed
 
 const started = Date.now();
 const RealDate = Date;
@@ -77,8 +82,28 @@ function readWav(file) {
 (async () => {
   const { createDriver } = require('../voice-follow/component-driver');
   const key = JSON.parse(fs.readFileSync(keyFile, 'utf8'));
-  const pcm = readWav(wav).subarray(0, key.seconds * RATE);
+  const from = (key.from || 0) * RATE; // where in the recording the clip begins
+  const pcm = readWav(wav).subarray(from, from + key.seconds * RATE);
   const events = [];
+  // Ardas, katha and announcements: when Autopilot puts the screen on hold for them, and for which.
+  const sessionLog = require('../../www/main/addons/voice-follow/engine/session-log');
+  const { logEvent } = sessionLog;
+  sessionLog.logEvent = (type, fields = {}) => {
+    if (type === 'not_gurbani_hold') {
+      events.push({ t: Math.round(audioMs) / 1000, type: 'hold', kind: fields.kind || null });
+    }
+    return logEvent(type, fields);
+  };
+  // The speech-or-singing classifier (Ardas, katha, announcements) works beside the rest in the app.
+  // Here the recording waits for each answer, so every run gives the same result.
+  const speechMusic = require('../../www/main/addons/voice-follow/engine/speech-music');
+  if (!(await speechMusic.ensure())) throw new Error('the speech-or-singing model did not load');
+  const { classify } = speechMusic;
+  let listening = null;
+  speechMusic.classify = (...args) => {
+    listening = classify(...args);
+    return listening;
+  };
   const driver = await createDriver({
     userData,
     replay: true,
@@ -89,18 +114,30 @@ function readWav(file) {
       }
     },
   });
+  // "Next pangti speed" as the app starts with it, or the one asked for.
+  const { settings } = require('../../www/configs/user-settings.json');
+  require('../../www/main/addons/voice-follow/engine').setPaathEarly(
+    speed === undefined ? settings['autopilot-paath-early'].initialValue : Number(speed),
+  );
   await driver.start();
   for (let i = 0; i + CHUNK <= pcm.length; i += CHUNK) {
     audioMs = ((i + CHUNK) / RATE) * 1000;
     // one piece of audio at a time, as from a microphone
     // eslint-disable-next-line no-await-in-loop
     await driver.push(pcm.subarray(i, i + CHUNK), audioMs / 1000);
+    if (listening) {
+      await listening; // eslint-disable-line no-await-in-loop
+      await new Promise(setImmediate); // eslint-disable-line no-await-in-loop
+      listening = null;
+    }
   }
   const seconds = pcm.length / RATE;
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, `${JSON.stringify({ seconds, events }, null, 1)}\n`);
   const wall = (RealDate.now() - started) / 1000;
-  console.log(`${path.basename(wav)}: ${seconds.toFixed(0)} s of audio in ${wall.toFixed(0)} s`);
+  console.log(
+    `${path.basename(out, '.json')}: ${seconds.toFixed(0)} s of audio in ${wall.toFixed(0)} s`,
+  );
   process.exit(0); // the model's threads would keep the process open
 })().catch((e) => {
   console.error(e);
