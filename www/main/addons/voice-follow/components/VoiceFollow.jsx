@@ -6467,7 +6467,11 @@ const VoiceFollow = () => {
               leaders[0].shabadId !== cand.shabadId &&
               (await isSameGurbani(leaders[0].shabadId, cand.shabadId))
             )
-              leaders = [{ ...leaders[0], shabadId: cand.shabadId }, ...leaders.slice(1)];
+              // (its verse ID is the other copy's: not one of this Shabad's pangtis)
+              leaders = [
+                { ...leaders[0], shabadId: cand.shabadId, verseId: null },
+                ...leaders.slice(1),
+              ];
             if (
               !isCurrentTranscript() ||
               lockingRef.current ||
@@ -6485,7 +6489,7 @@ const VoiceFollow = () => {
             )
               return;
             lockRouteRef.current = 'find'; // bench trace only
-            autopilotLock(cand);
+            autopilotLock({ ...cand, heardVerseId: leaders[0].verseId });
           }
           return;
         }

@@ -10,11 +10,13 @@
 // of it (told apart by verse ID) have been found...
 const ARDAS_READ_LINES = 3;
 const ARDAS_READ_SPAN_MS = 4000; // ...the last at least this long after the first
-const ARDAS_READ_KEEP_MS = 60000; // ...and all of them within this
+const ARDAS_READ_KEEP_MS = 90000; // ...and all of them within this (a slow reading too)
 // The Ardas ends with a Jaikara and the Fateh (simran.js, callAt). Heard this long or more after the
 // Ardas was recognised, the Ardas is over: from then on the first Shabad found is shown at once, so
 // the Hukamnama does not wait. (91 Ardas in field logs of Dec 26-28 2026: such a call came after
-// the Ardas in 63, in the middle of it in 1. It is not 0 for a Fateh said near the start.)
+// the Ardas in 63, in the middle of it in 1.) Not sooner: a Jaikara or Fateh is also said near the
+// start. In 78 of those Ardas played through the app, such an opening one came up to 93 s after the
+// Ardas was recognised, and the earliest closing one 160 s after.
 const ARDAS_CALL_MS = 120000;
 // The Ardas recognised again within this of its start is the same Ardas: its start stays.
 const ARDAS_SAME_MS = 10 * 60 * 1000;
@@ -46,20 +48,22 @@ function ardasSeen(ng, now) {
 
 // Is what these pangtis are of (a Shabad, or a Bani) being read on? Notes the pangti found now.
 // Without a verse ID the pangtis cannot be told apart: then the same one found again
-// ARDAS_READ_SPAN_MS later counts.
+// ARDAS_READ_SPAN_MS later counts. heardVerseId: the pangti heard now, where cand.verseId is the one
+// the search first found of this Shabad and stays the same.
 function noteLine(ng, of, cand, now) {
   if (!ng.heldLines) ng.heldLines = {};
   const seen = ng.heldLines[of] || {};
   Object.keys(seen).forEach((k) => {
     if (now - seen[k] > ARDAS_READ_KEEP_MS) delete seen[k];
   });
-  const key = cand.verseId != null ? `v${cand.verseId}` : 'shabad';
+  const verseId = cand.heardVerseId != null ? cand.heardVerseId : cand.verseId;
+  const key = verseId != null ? `v${verseId}` : 'shabad';
   const times = Object.values(seen);
   const first = times.length ? Math.min(...times) : null;
   if (seen[key] == null) seen[key] = now;
   ng.heldLines[of] = seen;
   if (first == null || now - first < ARDAS_READ_SPAN_MS) return false;
-  if (cand.verseId == null) return true;
+  if (verseId == null) return true;
   return Object.keys(seen).filter((k) => k !== 'shabad').length >= ARDAS_READ_LINES;
 }
 

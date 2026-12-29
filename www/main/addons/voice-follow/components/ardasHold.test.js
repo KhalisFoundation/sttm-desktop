@@ -92,6 +92,26 @@ test("the sevadaar's own pick is never on probation, and the Ardas start is kept
   assert.equal(A.keptByLock(ng, true).ardasAt, T);
 });
 
+test('the pangti heard now is counted, not the one the search first found of the Shabad', () => {
+  const ng = fresh();
+  raise(ng, 'ardas', T);
+  const heard = (heardVerseId, s) =>
+    A.endsArdas(ng, { shabadId: 200, verseId: 7001, heardVerseId }, T + s * S);
+  assert.equal(heard(7001, 30), false);
+  assert.equal(heard(null, 34), false, 'not known: the one first found');
+  assert.equal(heard(7002, 38), false);
+  assert.equal(heard(7002, 42), false);
+  assert.equal(heard(7003, 46), true);
+});
+
+test('a slow reading, a pangti every 40 s, is a reading', () => {
+  const ng = fresh();
+  raise(ng, 'ardas', T);
+  assert.equal(find(ng, 200, 7001, T + 30 * S), false);
+  assert.equal(find(ng, 200, 7002, T + 70 * S), false);
+  assert.equal(find(ng, 200, 7003, T + 110 * S), true);
+});
+
 test('without a verse ID the same Shabad found again later counts', () => {
   const ng = fresh();
   raise(ng, 'ardas', T);
