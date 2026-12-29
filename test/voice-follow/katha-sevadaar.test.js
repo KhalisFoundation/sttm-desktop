@@ -32,7 +32,7 @@ const SPOKEN = { speech: 0.9, singing: 0, music: 0 };
 const SUNG = { speech: 0, singing: 0.9, music: 0.9 };
 
 let corpus; // read once for all the tests
-async function diwan(t) {
+async function diwan(t, { shabad = true } = {}) {
   corpus = corpus || readCorpus(userData);
   const all = await corpus;
   const rows = all.filter((x) => x.shabadId === SHABAD);
@@ -40,6 +40,7 @@ async function diwan(t) {
   const engine = require('../../www/main/addons/voice-follow/engine');
   const { speechMusic } = engine;
   let sound = SUNG;
+  let words = null; // what the speech model hears
   const scripted = async (lines) => ({
     cur: 0,
     verseIds: lines.map((l) => l.verseId),
@@ -58,7 +59,7 @@ async function diwan(t) {
     ready: async () => {},
     isReady: () => true,
     createRecognizer: async () => ({
-      push: async () => null,
+      push: async () => words && { text: words, audioSec: 0.5 },
       createFinder: () => ({ look: async () => null }),
     }),
     createFollower: scripted,
@@ -83,8 +84,9 @@ async function diwan(t) {
   });
   await driver.start();
   // Hears this for some seconds; how long until the slide went up in that time, or null.
-  const hear = async (what, seconds) => {
+  const hear = async (what, seconds, text = null) => {
     sound = what;
+    words = text;
     const from = now;
     const seen = slides.length;
     for (let i = 0; i < seconds * 2; i += 1) {
@@ -95,12 +97,14 @@ async function diwan(t) {
     const up = slides.slice(seen).find((e) => e.up);
     return up ? up.t - from : null;
   };
-  await driver.lock({
-    shabadId: SHABAD,
-    verseId: verses[1],
-    verse: rows.find((x) => x.verseId === verses[1]).ascii,
-  });
-  await hear(SUNG, 25);
+  if (shabad) {
+    await driver.lock({
+      shabadId: SHABAD,
+      verseId: verses[1],
+      verse: rows.find((x) => x.verseId === verses[1]).ascii,
+    });
+    await hear(SUNG, 25);
+  }
   // The switch judge settles on another Shabad, though none of its pangtis was clearly heard.
   const quote = async (shabadId = OTHER, line = 0) => {
     const found = all.filter((x) => x.shabadId === shabadId);
@@ -183,3 +187,27 @@ test('katha: no weak match, with the slide up or down', { skip: !userData }, asy
   assert.notEqual(shown, SHABAD, 'read on');
   assert.equal(await quote(SHABAD), shown, 'before the slide is back');
 });
+
+test('a Bani just opened is given longer before the slide', { skip: !userData }, async (t) => {
+  const { driver, hear, quote } = await diwan(t);
+  await hear(SPOKEN, 20);
+  for (let line = 0; line < 5 && driver.snapshot().current === SHABAD; line += 1) {
+    await quote(OTHER, line);
+    if (driver.snapshot().current === SHABAD) await hear(SPOKEN, 4);
+  }
+  assert.equal(driver.snapshot().current, 'bani:1000');
+  const after = await hear(SPOKEN, 25);
+  assert.ok(after >= 11 && after < 20, `after ${after} s`);
+});
+
+test(
+  'Simran before any Shabad, then a Bani read: the first Shabad is not held back',
+  { skip: !userData },
+  async (t) => {
+    const { driver, hear, quote } = await diwan(t, { shabad: false });
+    assert.notEqual(await hear(SUNG, 25, 'ਵਾਹਿਗੁਰੂ'), null, 'the slide is up for the Simran');
+    await hear(SPOKEN, 14);
+    assert.equal(driver.snapshot().current, null);
+    assert.notEqual(await quote(SHABAD), null);
+  },
+);

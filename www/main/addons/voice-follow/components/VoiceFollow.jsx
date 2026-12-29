@@ -3312,8 +3312,10 @@ const VoiceFollow = () => {
         ng.katha = null;
       } else if (
         // our slide is up already (Simran, a search, a hold singing ended) and someone speaks under it.
-        // Not after a quiet room or an Ardas: a Hukamnama or a Bani read out is spoken too.
+        // Not after a quiet room or an Ardas, nor before a Shabad is found: a Hukamnama or a Bani read
+        // out is spoken too.
         !ng.katha &&
+        phaseRef.current === 'following' &&
         ng.ours &&
         !ng.quietUp &&
         !(ng.ardasAt && now - ng.ardasAt < ARDAS_SAME_MS) &&
@@ -3349,7 +3351,7 @@ const VoiceFollow = () => {
         ngRaise('simran', null);
       }
       // A pangti said in the katha is over and the katha goes on: the Waheguru slide again, over a Bani that
-      // one pangti opened too.
+      // one pangti opened too (later: it may be a reading that has just begun). Never over an Akhand Paath.
       if (
         ng.katha &&
         autopilotRef.current &&
@@ -3361,10 +3363,13 @@ const VoiceFollow = () => {
         !seekingRef.current &&
         !lockingRef.current &&
         ngScreenOurs() &&
+        !(paathSeqRef.current && paathSeqRef.current.on) &&
         kathaBack(
           ng.sm,
           now,
           Math.max(ng.lastFit, ng.lastProgress, lastAutoDecisionRef.current || 0),
+          baniIdOf(currentShabadIdRef.current) != null ||
+            !!(followerRef.current && followerRef.current.readBani),
         )
       ) {
         sessionLog.logEvent('talk_detected', {

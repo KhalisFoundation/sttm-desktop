@@ -61,6 +61,8 @@ test('a pangti said in the katha: the slide comes back when it is over, not whil
   assert.equal(kathaBack(heard('PPPPPP'), NOW, NOW - 6000), true);
   assert.equal(kathaBack(heard('PPPPPP'), NOW, NOW - 2000), false, 'still heard');
   assert.equal(kathaBack(heard('PPmmmmm'), NOW, NOW - 6000), false, 'someone sings');
+  assert.equal(kathaBack(heard('PPPPPP'), NOW, NOW - 6000, true), false, 'a Bani may be read');
+  assert.equal(kathaBack(heard('PPPPPP'), NOW, NOW - 13000, true), true);
 });
 
 test('the Shabad read on, move after move, is not a pangti quoted', () => {
