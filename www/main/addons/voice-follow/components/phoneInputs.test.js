@@ -2,7 +2,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { isPhoneInput, phoneInputs, namesHidden, phonePageUrl } = require('./phoneInputs');
+const { isPhoneInput, phoneInputs, namesHidden, noInputs, phonePageUrl } = require('./phoneInputs');
 
 const input = (deviceId, label) => ({ kind: 'audioinput', deviceId, label });
 
@@ -56,5 +56,15 @@ describe('Phone as the microphone', () => {
       'https://example.org/mic?c=ABC-DEF&api=http%3A%2F%2Flocalhost%3A9000',
     );
     assert.equal(phonePageUrl(page, '', ''), '');
+  });
+
+  it('knows a computer that offers no microphone at all', () => {
+    assert.equal(noInputs([]), true);
+    assert.equal(noInputs([{ kind: 'audiooutput', deviceId: 'a', label: 'Speakers' }]), true);
+    assert.equal(noInputs([input('a', 'USB Audio CODEC')]), false);
+    // Names hidden (not allowed yet) is still an input.
+    assert.equal(noInputs([input('', '')]), false);
+    // A list not read yet is not "none".
+    assert.equal(noInputs(undefined), false);
   });
 });
