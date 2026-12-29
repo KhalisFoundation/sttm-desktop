@@ -1,6 +1,7 @@
 import { handleRequestControl, getFontSizeSlot } from '../utils';
 import { changeFontSize } from '../../../quick-tools-utils';
 import { trackShabadOpen } from '../../../common/analytics';
+import cleanAnnouncement from '../../../common/utils/clean-announcement';
 
 const remote = require('@electron/remote');
 
@@ -65,11 +66,12 @@ const useSocketListeners = (
         });
       },
       text: (payload) => {
+        const text = cleanAnnouncement(payload.text);
         if (!isMiscSlide) {
           setIsMiscSlide(true);
         }
-        if (miscSlideText !== payload.text) {
-          setMiscSlideText(payload.text);
+        if (miscSlideText !== text) {
+          setMiscSlideText(text);
         }
         if (isMiscSlideGurmukhi !== payload.isGurmukhi) {
           setIsMiscSlideGurmukhi(payload.isGurmukhi);
@@ -83,7 +85,7 @@ const useSocketListeners = (
           category: 'controller',
           action: 'send text',
           label: 'text',
-          value: payload.text,
+          value: text,
         });
       },
       bani: (payload) => {

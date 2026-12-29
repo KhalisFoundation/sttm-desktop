@@ -2,6 +2,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState } from 'easy-peasy';
 import ReactHtmlParser from 'html-react-parser';
+import cleanAnnouncement from '../../common/utils/clean-announcement';
 
 const SlideAnnouncement = ({ getFontSize }) => {
   const { announcementsFontSize, leftAlign } = useStoreState((state) => state.userSettings);
@@ -20,7 +21,7 @@ const SlideAnnouncement = ({ getFontSize }) => {
         style={getFontSize(announcementsFontSize)}
         className={gurmukhi ? 'gurmukhi-announcement-slide' : ''}
       >
-        {ReactHtmlParser(miscSlideText)}
+        {ReactHtmlParser(cleanAnnouncement(miscSlideText))}
       </span>
     </div>
   );

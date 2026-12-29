@@ -41,7 +41,6 @@ const ViewerContent = () => {
         ref={webviewRef}
         /* eslint-disable react/no-unknown-property */
         nodeintegration="true"
-        nodeintegrationinsubframes="true"
         webpreferences="contextIsolation=no"
       />
     </div>
