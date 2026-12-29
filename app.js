@@ -39,6 +39,9 @@ const maxChangeLogSeenCount = 5;
 /* eslint-disable import/no-unresolved, import/extensions */
 const Store = require('./www/js/store');
 const {
+  registerRetrievalService,
+} = require('./www/js/addons/voice-follow/engine/retrieval/main-service');
+const {
   savedSettingsCamelCase,
 } = require('./www/js/common/store/user-settings/get-saved-user-settings');
 /* eslint-enable */
@@ -100,6 +103,15 @@ if (currentTheme === undefined) {
 }
 
 let mainWindow;
+const voiceFollowRetrieval = registerRetrievalService({
+  ipcMain,
+  userData: app.getPath('userData'),
+  isAllowed: (sender) =>
+    !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents,
+});
+app.once('will-quit', () => {
+  voiceFollowRetrieval.dispose().catch(() => {});
+});
 let viewerWindow = false;
 let projectionWindow = false;
 /** Embedded controller <webview> (in-app preview) — kept separate from external BrowserWindows */
@@ -337,15 +349,19 @@ function retrieveToken() {
   const userDataPath = app.getPath('userData');
   const tokenPath = path.join(userDataPath, 'userToken.enc');
 
-  if (fs.existsSync(tokenPath)) {
-    const encryptedToken = fs.readFileSync(tokenPath);
+  if (!fs.existsSync(tokenPath)) return null;
+  // A saved token this build cannot read (safe storage unavailable, or the token was written by
+  // a differently signed build) means logged out, never a crash.
+  try {
     if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error('Decryption is not available on this system');
+      log.warn('safe storage is not available: the saved login token cannot be read');
+      return null;
     }
-    return safeStorage.decryptString(encryptedToken);
+    return safeStorage.decryptString(fs.readFileSync(tokenPath));
+  } catch (err) {
+    log.warn(`the saved login token could not be read: ${err.message}`);
+    return null;
   }
-
-  return null;
 }
 
 function deleteToken() {
@@ -1093,7 +1109,7 @@ const showLine = async (line, socket = io) => {
 const updateOverlayVars = (overlayPrefs) => {
   if (overlayPrefs) {
     io.emit('update-prefs', overlayPrefs);
-  } else {
+  } else if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('get-overlay-prefs');
   }
 };
@@ -1168,7 +1184,7 @@ if (!singleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', (event, commandLine) => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) {
         mainWindow.restore();
       }
@@ -1183,6 +1199,12 @@ if (!singleInstanceLock) {
 
 app.on('open-url', (event, url) => {
   handleDeeplink(url);
+});
+
+// Any window or slide view whose process ends, in the log file (userData/logs/main.log).
+app.on('render-process-gone', (_event, contents, details) => {
+  const page = contents.getURL().split('/').pop();
+  log.error(`[renderer] ${page} gone: ${details.reason} ${details.exitCode}`);
 });
 
 app.on('ready', () => {
@@ -1313,6 +1335,10 @@ app.on('ready', () => {
     syncViewerWindows();
   });
   mainWindow.loadURL(`file://${__dirname}/www/index.html`);
+  // Why a window went white or failed, in the log file (userData/logs/main.log).
+  mainWindow.webContents.on('did-fail-load', (_e, code, description, url) => {
+    log.error(`[renderer] failed to load ${url}: ${code} ${description}`);
+  });
 
   if (!store.get('user-agent')) {
     store.set('user-agent', mainWindow.webContents.getUserAgent());
@@ -1640,6 +1666,20 @@ ipcMain.on('update-global-setting', (event, setting) => {
 
 ipcMain.on('set-user-setting', (event, settingChanger) => {
   mainWindow.webContents.send('set-user-setting', settingChanger);
+});
+
+// Voice Autopilot's start screen: the system microphone permission, read without asking.
+// 'denied'/'restricted' show the "Microphone access needed" screen; 'unknown' where the
+// system has no such setting (Linux).
+ipcMain.handle('voice-follow:mic-access', () => {
+  try {
+    if ((platform === 'darwin' || platform === 'win32') && systemPreferences.getMediaAccessStatus) {
+      return systemPreferences.getMediaAccessStatus('microphone');
+    }
+  } catch (error) {
+    // Fall through: the screen then relies on the capture error instead.
+  }
+  return 'unknown';
 });
 
 ipcMain.on('get-media-access-status', async (event, mediaType) => {

@@ -103,8 +103,9 @@
 // Devanagari: avoid synthetic bold stroke thickening that overlaps conjuncts/matras at large sizes
 .slide-translation.devanagari,
 .slide-transliteration.devanagari {
-  font-family: 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'ITF Devanagari', 'Nirmala UI',
-    'Mangal', 'Devanagari Sangam MN', sans-serif;
+  font-family:
+    'Noto Sans Devanagari', 'Kohinoor Devanagari', 'ITF Devanagari', 'Nirmala UI', 'Mangal',
+    'Devanagari Sangam MN', sans-serif;
   font-synthesis: none;
   font-weight: normal;
   line-height: 1.4;
@@ -116,8 +117,8 @@
   margin: 10px 0;
 
   &.shahmukhi {
-    font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', 'Geeza Pro', 'Segoe UI', 'Arial',
-      sans-serif;
+    font-family:
+      'Noto Nastaliq Urdu', 'Noto Sans Arabic', 'Geeza Pro', 'Segoe UI', 'Arial', sans-serif;
     font-synthesis: none;
     font-weight: normal;
     line-height: 1.6;
@@ -242,25 +243,40 @@
   }
 }
 
-// CSSTransition classes
-.fade-enter {
-  opacity: 0;
-}
+// CSSTransition classes. The viewer gives every element a 0.2s transition by id, so these
+// need the id as well to keep the two fades in step.
+#viewer-container {
+  .fade-enter {
+    opacity: 0;
+    transition: none;
+  }
 
-.fade-enter-active {
-  opacity: 1;
-  transition: opacity 300ms ease-in;
-}
+  .fade-enter-active {
+    opacity: 1;
+    transition: opacity 300ms linear;
+  }
 
-.fade-enter-done {
-  opacity: 1;
-}
+  // The pangti that is leaving lies over the same place while the next one comes in. It fades
+  // from where it is: on a quick step it may not have come in fully yet.
+  .fade-exit {
+    left: 0;
+    position: absolute;
+    right: 0;
+    top: 0;
+  }
 
-/* Define exit and exit-active states */
-.fade-exit {
-  opacity: 0;
-}
+  .fade-exit-active {
+    opacity: 0;
+    transition: opacity 300ms linear;
+  }
 
-.fade-exit-active {
-  opacity: 0;
+  .slide-change-fade-out-in {
+    .fade-enter-active {
+      transition: opacity 250ms linear 250ms;
+    }
+
+    .fade-exit-active {
+      transition: opacity 250ms linear;
+    }
+  }
 }

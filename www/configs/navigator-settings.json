@@ -18,7 +18,6 @@
 
   "lineNumber": null,
 
-
   "isMiscSlide": false,
   "miscSlideText": "",
   "isMiscSlideGurmukhi": false,
@@ -61,7 +60,7 @@
     "activeVerse": "",
     "versesRead": [],
     "homeVerse": false,
-    "content":"",
+    "content": "",
     "baniType": ""
   },
   "pane2": {
@@ -70,7 +69,7 @@
     "activeVerse": "",
     "versesRead": [],
     "homeVerse": false,
-    "content":"",
+    "content": "",
     "baniType": ""
   },
   "pane3": {
@@ -79,10 +78,7 @@
     "activeVerse": "",
     "versesRead": [],
     "homeVerse": false,
-    "content":"",
+    "content": "",
     "baniType": ""
-  },
-
-  "disabledContent": [],
-  "filteredBaniOptions": []
+  }
 }

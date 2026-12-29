@@ -115,6 +115,16 @@
     background-color: $statusbar-bg;
   }
 
+  .search-pane-tabs {
+    .search-pane-tab {
+      color: $grey;
+    }
+
+    .search-pane-tab-active {
+      color: $dark-grey;
+    }
+  }
+
   .misc-pane {
     .misc-header {
       a {
@@ -132,7 +142,7 @@
       .clear-pane {
         background-color: $not-so-white;
 
-        .quick-tray>i {
+        .quick-tray > i {
           color: $white;
         }
 
@@ -234,7 +244,7 @@
       background-color: $current-focus !important;
       color: $base-text !important;
 
-      &+i {
+      & + i {
         background-color: $current-focus !important;
         color: $base-text !important;
       }
@@ -284,11 +294,11 @@
       }
     }
 
-    input:focus+div {
+    input:focus + div {
       background: $dialog-bg;
     }
 
-    >button {
+    > button {
       color: $base-text;
     }
   }
@@ -355,7 +365,6 @@
   }
 
   .verse-block {
-
     .search-li,
     .shabad-li {
       &:hover {
@@ -368,7 +377,7 @@
   }
 
   .shabad-pane-header {
-    >i {
+    > i {
       &:hover {
         background-color: $transparent-light-black;
       }
@@ -381,16 +390,15 @@
         color: $base-text;
       }
     }
-    
+
     .live-pane {
-      box-shadow: rgba($transparent-light-black, 0.25) 0px 13px 27px -5px,
-      rgba($transparent-light-black, 0.3) 0px 8px 16px -8px;
+      box-shadow:
+        rgba($transparent-light-black, 0.25) 0px 13px 27px -5px,
+        rgba($transparent-light-black, 0.3) 0px 8px 16px -8px;
     }
   }
 
-
   .pane-tools {
-
     button,
     select,
     div > i {
