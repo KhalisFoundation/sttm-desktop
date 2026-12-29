@@ -208,6 +208,7 @@ const {
   ardasReadOn,
   ardasCheckOver,
   ardasGoesOn,
+  holdRaised,
   keptByLock,
 } = require('./ardasHold');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
@@ -2584,8 +2585,13 @@ const VoiceFollow = () => {
     }
     // The Shabad on screen when the Ardas began, and its lines (see the lock gate).
     if (kind && !prev) {
-      ng.before = currentShabadIdRef.current;
-      ng.beforeLines = (curLinesComparedRef.current || []).slice();
+      const recentArdas = ng.recentKind === 'ardas' && !!ng.talkRecent;
+      holdRaised(
+        ng,
+        currentShabadIdRef.current,
+        curLinesComparedRef.current || [],
+        kind === 'ardas' && recentArdas && Date.now() - ng.talkRecent < NG_ARDAS_RECENT_MS,
+      );
     }
     sessionLog.logEvent('not_gurbani_hold', {
       session: sessionIdRef.current || ng.session,

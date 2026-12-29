@@ -112,6 +112,44 @@ test('a slow reading, a pangti every 40 s, is a reading', () => {
   assert.equal(find(ng, 200, 7003, T + 110 * S), true);
 });
 
+test('a short Hukamnama of which only two pangtis are found still ends the hold', () => {
+  const ng = fresh();
+  raise(ng, 'ardas', T);
+  assert.equal(find(ng, 200, 7001, T + 30 * S), false);
+  assert.equal(find(ng, 200, 7002, T + 38 * S), false);
+  assert.equal(find(ng, 200, 7001, T + 60 * S), false);
+  assert.equal(find(ng, 200, 7002, T + 90 * S), true);
+});
+
+test('one pangti said again and again never ends the hold', () => {
+  const ng = fresh();
+  raise(ng, 'ardas', T);
+  for (let i = 0; i < 40; i += 1) {
+    assert.equal(find(ng, 200, 7001, T + (30 + i * 4) * S), false);
+  }
+});
+
+test('a Shabad from the middle of the Ardas can come back; the one before the Ardas is kept apart', () => {
+  let ng = fresh();
+  A.holdRaised(ng, 50, ['x'], false);
+  assert.deepEqual([ng.before, ng.beforeLines], [50, ['x']]);
+  raise(ng, 'ardas', T);
+  ng = lock(ng, 200, T + 70 * S);
+  A.holdRaised(ng, 200, ['y'], true);
+  assert.deepEqual([ng.before, ng.beforeLines, ng.probation], [null, [], null]);
+});
+
+test('the slide never comes back over a Shabad after the closing Jaikara', () => {
+  const ng = fresh();
+  raise(ng, 'ardas', T);
+  const at = T + 170 * S;
+  ng.probation = A.startProbation(ng, 200, at);
+  ng.sm = voice(at, 6);
+  assert.equal(A.ardasGoesOn(ng, at + A.ARDAS_BACK_MS), true);
+  ng.simran.callAt = at + 5 * S;
+  assert.equal(A.ardasGoesOn(ng, at + A.ARDAS_BACK_MS), false);
+});
+
 test('without a verse ID the same Shabad found again later counts', () => {
   const ng = fresh();
   raise(ng, 'ardas', T);
@@ -196,9 +234,13 @@ test('the first fix of the follower is not a move, wherever it is', () => {
   A.noteNextMove(p, null, 1, T + 5 * S);
   A.noteNextMove(p, undefined, 1, T + 5 * S);
   A.noteNextMove(p, 1, 1, T + 6 * S);
-  A.noteNextMove(p, 1, 3, T + 7 * S);
+  A.noteNextMove(p, 1, 4, T + 7 * S);
+  A.noteNextMove(p, 4, 1, T + 7 * S);
   assert.deepEqual(p.next, { n: 0, t: T });
-  [2, 3, 4].forEach((l) => A.noteNextMove(p, l - 1, l, T + l * 5 * S));
+  A.noteNextMove(p, 1, 2, T + 10 * S);
+  A.noteNextMove(p, 2, 4, T + 15 * S); // one pangti missed
+  assert.equal(A.ardasReadOn(p), false);
+  A.noteNextMove(p, 4, 5, T + 20 * S);
   assert.equal(p.next.n, 3);
   assert.equal(A.ardasReadOn(p), true);
   A.noteNextMove(null, 1, 2, T); // nothing on probation

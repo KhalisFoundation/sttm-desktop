@@ -10,6 +10,9 @@
 // of it (told apart by verse ID) have been found...
 const ARDAS_READ_LINES = 3;
 const ARDAS_READ_SPAN_MS = 4000; // ...the last at least this long after the first
+// ...or two, when they are still being found this long after the first: a short Hukamnama, or one of
+// which only two pangtis are recognised. (Two pangtis said together in the Ardas take about 10 s.)
+const ARDAS_READ_TWO_MS = 60000;
 const ARDAS_READ_KEEP_MS = 90000; // ...and all of them within this (a slow reading too)
 // The Ardas ends with a Jaikara and the Fateh (simran.js, callAt). Heard this long or more after the
 // Ardas was recognised, the Ardas is over: from then on the first Shabad found is shown at once, so
@@ -21,7 +24,7 @@ const ARDAS_CALL_MS = 120000;
 // The Ardas recognised again within this of its start is the same Ardas: its start stays.
 const ARDAS_SAME_MS = 10 * 60 * 1000;
 // A Shabad shown during an Ardas has been read on once the follower has gone to the very next
-// pangti ARDAS_NEXT_MOVES times. Until then the Waheguru slide comes back as soon as, for
+// pangti (or, one missed, the one after it) ARDAS_NEXT_MOVES times. Until then the Waheguru slide comes back as soon as, for
 // ARDAS_BACK_MS, there was no such move, hardly anything heard fitted the Shabad on screen
 // (ARDAS_FIT_SHARE of the decodes), a voice was heard in ARDAS_BACK_VOICED of the classifier
 // windows (the voice flag misses the Ardas voice over the hall for a window or two) and nobody was
@@ -31,7 +34,7 @@ const ARDAS_BACK_MS = 12000;
 const ARDAS_FIT_SHARE = 0.2;
 const ARDAS_BACK_VOICED = 0.3;
 const ARDAS_BACK_SUNG = 0.3;
-const ARDAS_CHECK_MS = 120000;
+const ARDAS_CHECK_MS = 60000;
 const PROBATION_MS = 20000; // a Shabad found during katha must move on, or it was a quote
 
 // The Jaikara or Fateh that ends the Ardas was heard.
@@ -64,7 +67,8 @@ function noteLine(ng, of, cand, now) {
   ng.heldLines[of] = seen;
   if (first == null || now - first < ARDAS_READ_SPAN_MS) return false;
   if (verseId == null) return true;
-  return Object.keys(seen).filter((k) => k !== 'shabad').length >= ARDAS_READ_LINES;
+  const lines = Object.keys(seen).filter((k) => k !== 'shabad').length;
+  return lines >= ARDAS_READ_LINES || (lines === 2 && now - first >= ARDAS_READ_TWO_MS);
 }
 
 // Is this Shabad being read on? A Bani whose pangtis are spread over many Shabad IDs (Jaap Sahib)
@@ -112,15 +116,18 @@ function probationPassed(ng) {
 
 // The follower is on pangti lineIndex; followLine is where it was (null: its first fix, no move).
 function noteNextMove(p, followLine, lineIndex, now) {
-  if (!p || followLine == null || lineIndex !== followLine + 1) return;
+  if (!p || followLine == null) return;
+  if (lineIndex !== followLine + 1 && lineIndex !== followLine + 2) return;
   p.next = { n: p.next.n + 1, t: now };
 }
 
 const ardasReadOn = (p) => p.next.n >= ARDAS_NEXT_MOVES;
 const ardasCheckOver = (p, now) => now - p.since >= ARDAS_CHECK_MS;
 
-// By what was heard, the Ardas goes on after a Shabad was shown during it.
+// By what was heard, the Ardas goes on after a Shabad was shown during it. Never after its closing
+// Jaikara or Fateh: then the Shabad on screen is the Hukamnama.
 function ardasGoesOn(ng, now) {
+  if (ardasEnded(ng)) return false;
   if (now - ng.probation.next.t < ARDAS_BACK_MS) return false;
   const lo = now - ARDAS_BACK_MS;
   const sm = ng.sm.filter((x) => x.t >= lo);
@@ -129,6 +136,16 @@ function ardasGoesOn(ng, now) {
   if (sm.filter((x) => x.sung).length > sm.length * ARDAS_BACK_SUNG) return false;
   const hops = ng.hops.filter((h) => h.t >= lo);
   return hops.filter((h) => h.fit).length <= hops.length * ARDAS_FIT_SHARE;
+}
+
+// A hold is raised over what is on screen (shabadId, its lines). before: the Shabad from before the
+// Ardas, which the search drifts back to, so the lock gate asks more of it. A Shabad that came up in
+// the middle of the Ardas is not that one: it may be the Hukamnama, and must be able to come back.
+// Nothing stays on probation under a hold.
+function holdRaised(ng, shabadId, lines, midArdas) {
+  ng.before = midArdas ? null : shabadId;
+  ng.beforeLines = midArdas ? [] : lines.slice();
+  ng.probation = null;
 }
 
 // What a lock keeps of the hold state (the rest starts afresh with the new Shabad). manual: the
@@ -158,5 +175,6 @@ module.exports = {
   ardasReadOn,
   ardasCheckOver,
   ardasGoesOn,
+  holdRaised,
   keptByLock,
 };
