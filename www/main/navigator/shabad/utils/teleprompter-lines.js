@@ -3,9 +3,9 @@
 // comma some Banis have as a divider).
 const teleprompterLines = (verses, isLeftOut = () => false) =>
   verses
-    .map(({ verse, verseId }, index) => ({ index, verseId, text: verse }))
+    .map(({ verse, verseId, visraam }, index) => ({ index, verseId, text: verse, visraam }))
     .filter(({ text, verseId }) => text && text !== ',' && !isLeftOut(verseId))
-    .map(({ index, text }) => ({ index, text }));
+    .map(({ index, text, visraam }) => ({ index, text, visraam }));
 
 // Row of the current pangti, or null. A pangti can come more than once in a Bani, so the row the
 // list has marked counts first, and only then the pangti's id.

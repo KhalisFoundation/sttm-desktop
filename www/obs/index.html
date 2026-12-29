@@ -9,6 +9,7 @@
   <script src="socket.io.js"></script>
   <script src="fitty.js"></script>
   <script src="overlay-parts.js"></script>
+  <script src="pangti-words.js"></script>
 
   <script>
     const getElements = (selector) => {
@@ -74,6 +75,7 @@
         : null;
     };
 
+    // A slide or an announcement: the pangtis are written by pangti-words.js.
     const assist = (line, overlayLarivaar, larivaarAssist) => {
       return line
         .split(' ')
@@ -86,6 +88,18 @@
         })
         // Larivaar has no spaces to wrap at: a line may only turn between two words.
         .join(overlayLarivaar ? '<wbr>' : ' ');
+    };
+
+    let vishraamSource;
+    const pangti = ({ Gurmukhi, Visraam }) => {
+      const { overlayLarivaar, larivaarAssist, showVishraam } = overlayPrefs || {};
+      return pangtiHtml(Gurmukhi, {
+        larivaar: overlayLarivaar,
+        assist: larivaarAssist,
+        vishraam: showVishraam,
+        visraam: Visraam,
+        source: vishraamSource,
+      });
     };
 
     // Every pangti is shown whole. A Gurbani word is never broken over two lines: when one is wider
@@ -159,11 +173,10 @@
     window.addEventListener('resize', keepWhole);
     document.fonts.addEventListener('loadingdone', keepWhole);
 
-    const writeLine = (Line, larivaar, larivaarAssist, languageSettings, akhand) => {
+    const writeLine = ({ Line, languageSettings, akhand }) => {
       document.body.classList.remove('text-mode');
-      lineBeforeAnnouncement = { Line, larivaar, larivaarAssist, languageSettings, akhand };
-      getElements('.o-gurbani').setProperty('innerHTML',
-        assist(Line.Gurmukhi, larivaar, larivaarAssist));
+      lineBeforeAnnouncement = { Line, languageSettings, akhand };
+      getElements('.o-gurbani').setProperty('innerHTML', pangti(Line));
 
       let translation = '';
       let transliteration = '';
@@ -181,7 +194,7 @@
 
       document.querySelector('.overlay-wrapper').hidden =
         Line.Gurmukhi === '' && Line.English === '';
-      writeAkhand(akhand, larivaar, larivaarAssist, languageSettings);
+      writeAkhand(akhand, languageSettings);
       spaceLines();
       keepWhole();
     };
@@ -189,7 +202,7 @@
     // Akhand Paath view (sent while STTM shows it): the pangti before (dimmed) and the current
     // one, each with its translation right under it, in smaller text. Written into the overlay's
     // own Gurbani place, so it follows the overlay's Position, colours, fonts and background.
-    const writeAkhand = (akhand, larivaar, larivaarAssist, languageSettings) => {
+    const writeAkhand = (akhand, languageSettings) => {
       const lines = (akhand && akhand.lines) || [];
       const cur = lines.findIndex((l) => l.current);
       document.body.classList.toggle('akp-mode', cur >= 0);
@@ -210,7 +223,7 @@
       const block = (l, cls) => {
         const tr = overlayValue('showTranslation', prefs) ? l[lang] || l.English || '' : '';
         const pu = prefs.showPunjabi === true ? l.Punjabi || '' : '';
-        return `<span class="${cls}"><span class="akp-g">${assist(l.Gurmukhi, larivaar, larivaarAssist)}</span>` +
+        return `<span class="${cls}"><span class="akp-g">${pangti(l)}</span>` +
           (pu ? `<span class="akp-t" style="${punjabiStyle}">${pu}</span>` : '') +
           (tr ? `<span class="akp-t" style="${trStyle}">${tr}</span>` : '') + '</span>';
       };
@@ -324,6 +337,8 @@
       document.body.classList.toggle('translation-off', !setting('showTranslation'));
       document.body.classList.toggle('punjabi-on', !!setting('showPunjabi'));
       document.body.classList.toggle('translit-on', !!setting('showTransliterationLine'));
+      document.body.style.setProperty('--vishraam-color', setting('vishraamColor'));
+      document.body.style.setProperty('--yamki-color', setting('yamkiColor'));
       document.body.style.setProperty('--logo-size', `${setting('logoSize')}vw`);
 
       if (toggleAnnouncement) {
@@ -333,8 +348,7 @@
         }
       } else {
         if (Object.keys(lineBeforeAnnouncement).length) {
-          const { Line, larivaar, larivaarAssist, languageSettings, akhand } = lineBeforeAnnouncement;
-          writeLine(Line, larivaar, larivaarAssist, languageSettings, akhand);
+          writeLine(lineBeforeAnnouncement);
         }
       }
 
@@ -399,20 +413,24 @@
 
       const $gurbaniWrapper = document.querySelectorAll('.o-gurbani');
 
+      const { Line } = lineBeforeAnnouncement;
+      const showsPangti = Line && !document.body.classList.contains('text-mode');
       $gurbaniWrapper.forEach($gurbani => {
         let line = '';
         const { overlayLarivaar, larivaarAssist } = overlayPrefs;
         // Akhand Paath view: rewritten whole below, never from the block as one text.
         if ($gurbani.querySelector('.akp-cur')) return;
+        if (showsPangti) {
+          $gurbani.innerHTML = pangti(Line);
+          return;
+        }
         if ($gurbani.children.length) {
           line = [...$gurbani.querySelectorAll(':scope > span')].map(word => word.innerHTML).join(' ');
         }
         $gurbani.innerHTML = assist(line, overlayLarivaar, larivaarAssist);
       });
       if (document.body.classList.contains('akp-mode') && lineBeforeAnnouncement.akhand) {
-        const { overlayLarivaar, larivaarAssist } = overlayPrefs;
-        writeAkhand(lineBeforeAnnouncement.akhand, overlayLarivaar, larivaarAssist,
-          lineBeforeAnnouncement.languageSettings);
+        writeAkhand(lineBeforeAnnouncement.akhand, lineBeforeAnnouncement.languageSettings);
       }
 
       // Apply the font weight and italic to translation and transliteration
@@ -429,9 +447,8 @@
       // Before any Shabad is open there is no pangti in it.
       if (!preview && request.Line && request.Line.Gurmukhi !== undefined) {
         if (overlayPrefs) {
-          const { overlayLarivaar, larivaarAssist } = overlayPrefs;
           hasAnnouncement = false; // a pangti is up: the announcement is over
-          writeLine(request.Line, overlayLarivaar, larivaarAssist, request.languageSettings, request.akhand);
+          writeLine(request);
         } else {
           // A page that just opened can get the pangti before its settings: kept until they come.
           earlyLine = request;
@@ -459,6 +476,14 @@
     // The Blank slide: nothing of the overlay is shown until something else goes up.
     socket.on('overlay-blank', blank => {
       if (!preview) document.body.classList.toggle('overlay-off', !!blank);
+    });
+
+    // The Vishraam Source in Settings comes with the teleprompter's look. A slide or an announcement
+    // that is up stays as it is.
+    socket.on('teleprompter-prefs', (data) => {
+      if (data.vishraamSource === vishraamSource) return;
+      vishraamSource = data.vishraamSource;
+      if (overlayPrefs && !document.body.classList.contains('text-mode')) applyOverlayPrefs();
     });
 
     socket.on('update-prefs', data => {
@@ -509,7 +534,7 @@
   <!-- TODO: Refactor the above code to use gurbani and translation divs for each layout -->
   <script type="text/javascript">
     if (preview) {
-      writeLine(previewData);
+      writeLine({ Line: previewData });
     }
   </script>
 </body>
