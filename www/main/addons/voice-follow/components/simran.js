@@ -12,6 +12,8 @@ const SIMRAN_TRIG = 4000; // Simran this long: the slide goes up (about 10 s aft
 const SIMRAN_END = 10000; // stopped this long: Simran is over (a short Dhan Guru line is not)
 const SIMRAN_NOW_W = 6000; // 'heard right now' (the lock gate): the last few seconds only
 
+const ROW_GAP_MS = 3000; // no transcript for this long: the row of Waheguru is not one row any more
+
 const STRIP = /[\s।॥|0-9੦-੯.,;:!?-]+/g; // as the engine's norm (engine/infer.js); heard words only
 const norm = (s) => (s || '').replace(STRIP, '');
 // Dandas, numbers, spaces and punctuation are skipped while comparing, never removed from the text:
@@ -164,8 +166,35 @@ function waheguruLine(text) {
   return words.length > 0 && hits * 2 >= words.length;
 }
 
+// Does this pangti have ਵਾਹਿਗੁਰੂ in it, as written?
+function hasWaheguru(text) {
+  const words = String(text || '')
+    .split(/\s+/)
+    .filter(hasLetters);
+  return words.some(
+    (w, i) =>
+      sameLetters(w, WAHEGURU) || (i + 1 < words.length && sameLetters(w + words[i + 1], WAHEGURU)), // written as two words
+  );
+}
+
+// Is what was heard mostly Waheguru?
+function mostlyWaheguru(text) {
+  const words = String(text || '')
+    .split(/\s+/)
+    .filter(Boolean);
+  const { hits, total } = countSimran(words);
+  // satkar-ok: heard side only (model output): Waheguru the model wrote joined to the next one
+  const joined = words.filter((w) => !isWaheguru(w) && w.includes(WAHEGURU)).length;
+  return hits + joined > 0 && (hits + joined) * 2 >= total;
+}
+
 const createSimran = () => ({
   heard: [],
+  lastAt: 0, // the last transcript with a Waheguru in it
+  row: 0, // about how many Waheguru were heard one after another, up to now
+  rowAt: 0, // the last transcript counted
+  rowOther: false, // that transcript had something else in it
+  rowNow: false, // that transcript was mostly Waheguru: nothing else is being sung yet
   onSince: null,
   offSince: null,
   on: false,
@@ -174,11 +203,27 @@ const createSimran = () => ({
   boleAt: 0, // ਬੋਲੇ last heard on its own: a Jaikara may be starting
 });
 
+// How many Waheguru in a row. Transcripts overlap (each is the last windowS seconds, twice a second),
+// so each adds only its share for the time since the one before. A transcript with less than a third
+// Waheguru is something else being sung: the count starts again. One short transcript (a word or two)
+// without it is only a word the model lost between two Waheguru: it takes two of them.
+function noteRow(s, now, text, hits, total, call, windowS) {
+  const dt = now - s.rowAt;
+  const other = hits * 3 < total;
+  if (call || dt > ROW_GAP_MS || (other && (total >= 3 || s.rowOther))) s.row = 0;
+  if (!call && hits > 0 && hits * 2 >= total) {
+    s.row = Math.max(hits, s.row + (s.row ? (hits * dt) / (windowS * 1000) : 0));
+  }
+  s.rowOther = other;
+  s.rowNow = !call && mostlyWaheguru(text);
+  s.rowAt = now;
+}
+
 // A recognizer transcript (its last few seconds of audio). Words the model hears imperfectly
 // and other words in between are common, so what counts is how many transcripts have a
 // Waheguru, not how many of the words are.
-function noteHeard(s, now, text, joined = false) {
-  const { hits } = countSimran(
+function noteHeard(s, now, text, joined = false, windowS = 4) {
+  const { hits, total } = countSimran(
     String(text || '')
       .split(/\s+/)
       .filter(Boolean),
@@ -190,6 +235,8 @@ function noteHeard(s, now, text, joined = false) {
   if (call) s.callAt = now;
   else if (BOLE_HEARD.test(String(text || ''))) s.boleAt = now;
   s.heard.push({ t: now, has, call });
+  if (has && !call) s.lastAt = now;
+  noteRow(s, now, text, hits, total, call, windowS);
   if (fatehIn(text)) s.fatehAt = now;
   while (s.heard.length && now - s.heard[0].t > SIMRAN_W) s.heard.shift();
 }
@@ -226,6 +273,20 @@ function simranStep(s, now) {
   return null;
 }
 
+// A Simran whose slide the sevadaar took down (or picked a Shabad over) has ended: no Waheguru for
+// SIMRAN_END. The slide can go up on the row alone, before s.on, and then simranStep never says 'end'.
+function simranOver(s, now) {
+  return !s.on && now - s.lastAt >= SIMRAN_END;
+}
+
+// The slide after a lock, while Simran goes on: true = not before this Simran is over (the sevadaar
+// picked this Shabad, or had taken the slide down), 'lock' = Autopilot found the Shabad itself (the
+// slide waits for it to be sung no more), false = no Simran.
+function skipAtLock(s, now, skip, manual) {
+  if ((manual || skip === true) && !simranOver(s, now)) return true;
+  return s.on && 'lock';
+}
+
 // Simran heard right now (the last SIMRAN_NOW_W): no first Shabad is opened over it. Short, so a
 // Shabad sung after the Simran is found within seconds.
 function simranNow(s, now) {
@@ -257,6 +318,10 @@ module.exports = {
   callNow,
   fatehLine,
   waheguruLine,
+  hasWaheguru,
+  mostlyWaheguru,
+  simranOver,
+  skipAtLock,
   createSimran,
   noteHeard,
   simranStep,

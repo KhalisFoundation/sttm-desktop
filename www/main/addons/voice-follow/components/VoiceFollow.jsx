@@ -191,6 +191,10 @@ const {
   simranHeard,
   simranGone,
   waheguruLine,
+  hasWaheguru,
+  mostlyWaheguru,
+  simranOver,
+  skipAtLock,
   countSimran,
   callNow,
   besideCall,
@@ -398,7 +402,18 @@ const NG_ARDAS_RECENT_MS = 120000; // a hold raised again this soon after an Ard
 const NG_RET_TEXT_MS = 8000; // heard text probed against the index: the last this much
 const NG_RET_EVERY_MS = 1500;
 const NG_KEEP_MS = Math.max(NG_TALK_MS, NG_TALK_W) + 5000; // classifier windows, decodes kept
-const NG_SIMRAN_FIT_MS = 90000; // no Simran slide while the Shabad on screen fitted this recently
+// No Simran slide while the Shabad on screen fitted this recently. A Shabad with ਵਾਹਿਗੁਰੂ in its own
+// pangtis (the Bhatt Swaiye's refrain) sounds like Simran while it is sung, so it keeps the long wait.
+// Any other Shabad cannot be mistaken for Simran: NG_SIMRAN_WAIT_MS (0 = NG_SIMRAN_FIT_MS for all), and
+// a transcript that is mostly Waheguru does not count as that Shabad heard again.
+const NG_SIMRAN_FIT_MS = 90000;
+const NG_SIMRAN_WAIT_MS = 10000;
+// Such a Shabad does not wait even that long once about this many Waheguru were heard in a row (owner,
+// Dec 27 2026: Simran in the middle of kirtan, 7 or more in a row), NG_SIMRAN_ROW_FIT_MS after it was
+// last sung. Its pangti sung again takes the slide down after NG_SIMRAN_BACK_MS.
+const NG_SIMRAN_ROW = 7;
+const NG_SIMRAN_ROW_FIT_MS = 2500;
+const NG_SIMRAN_BACK_MS = 1500;
 // The Fateh said aloud (simran.js): the Waheguru slide NG_FATEH_WAIT_MS after it, when nobody is
 // singing (the speech-music classifier) and the Shabad on screen has not been sung or read again
 // since; not once it is NG_FATEH_KEEP_MS old. (A ragi says it mid-kirtan too: Renton rn56, where
@@ -2533,6 +2548,7 @@ const VoiceFollow = () => {
     probation: null,
     session: null,
     lastFit: 0,
+    lastSung: 0, // as lastFit, without the transcripts that are mostly Waheguru (ngSimranWait)
     hops: [],
     lastProgress: 0,
     lastFollow: 0,
@@ -2605,6 +2621,20 @@ const VoiceFollow = () => {
   // Read through a ref: Stop and the lock path are stable callbacks from an earlier render.
   const ngScreenStateRef = useRef({});
   ngScreenStateRef.current = { isCeremonyBani };
+  // How long after the Shabad on screen was last sung the Simran slide may go up, or 0 for the long
+  // wait (NG_SIMRAN_FIT_MS): a Shabad or Bani with ਵਾਹਿਗੁਰੂ in its own pangtis, read as written.
+  const ngWaheguruIn = useRef({ lines: null, has: true });
+  const ngSimranWait = () => {
+    const lines = curProfileRef.current && curProfileRef.current.rawLines; // eslint-disable-line no-use-before-define
+    if (!(NG_SIMRAN_WAIT_MS > 0) || !lines || !lines.length) return 0;
+    if (ngWaheguruIn.current.lines !== lines) {
+      ngWaheguruIn.current = {
+        lines,
+        has: lines.some((v) => hasWaheguru(anvaad.unicode(v || ''))),
+      };
+    }
+    return ngWaheguruIn.current.has ? 0 : NG_SIMRAN_WAIT_MS;
+  };
   // Is the misc slide on screen still ours? Dismissed (isMiscSlide off) or replaced by the
   // sevadaar's own slide (an announcement, Dhan Guru, a controller slide: see the effect below).
   const ngSlideStillOurs = () => isMiscSlideRef.current;
@@ -2624,7 +2654,10 @@ const VoiceFollow = () => {
     if (!ng.ours) return;
     ng.ours = false;
     ng.quietUp = false;
-    if (ng.simranUp) ng.simranSkip = true; // not again until this Simran is over
+    // Not again until this Simran is over; but when the Shabad was heard again, Simran may well go on
+    // after the pangti, and the wait for the Shabad's last fit is enough.
+    if (ng.simranUp && !(NG_SIMRAN_WAIT_MS > 0 && (why === 'gurbani' || why === 'simran_over')))
+      ng.simranSkip = true;
     ng.simranUp = false;
     ng.back = 0;
     if (!ngSlideStillOurs()) return; // the sevadaar replaced or dismissed it: leave theirs
@@ -3159,6 +3192,7 @@ const VoiceFollow = () => {
         ng.back = 0;
         ng.hops = [];
         ng.lastFit = now;
+        ng.lastSung = now;
         ng.lastProgress = now;
         ng.quietSkip = !!ng.quietUp;
         ng.quietUp = false;
@@ -3196,7 +3230,7 @@ const VoiceFollow = () => {
         }
       }
       if (!ng.hold) ngTalkCheck(now);
-      if (simranStep(ng.simran, now) === 'end') ng.simranSkip = false;
+      if (simranStep(ng.simran, now) === 'end' || simranOver(ng.simran, now)) ng.simranSkip = false;
       // Waheguru Simran while searching (before the first Shabad, or searching again): the
       // Waheguru slide too, not a blank screen. Only over a blank screen or what Autopilot put
       // there, never the sevadaar's own; the Shabad found takes it down (the lock).
@@ -3237,11 +3271,13 @@ const VoiceFollow = () => {
           else if (ng.hold && !ngScreenOurs()) ngSetHold(null);
         }
         ng.lastFit = now;
+        ng.lastSung = now;
         ng.hops = [];
         ng.back = 0;
         return;
       }
       if (!ng.lastFit) ng.lastFit = now;
+      if (!ng.lastSung) ng.lastSung = now;
       // Waheguru Simran or the Fateh said aloud (simran.js) while a Shabad is followed: the Waheguru
       // slide, no hold (the Shabad sung again takes it down, as for kirtan that sings Simran between
       // its pangtis). Simran never while what is heard fits the Shabad on screen (the Bhatt
@@ -3271,10 +3307,13 @@ const VoiceFollow = () => {
         ngRaise('fateh', null);
       } else if (
         free &&
-        ng.simran.on &&
         simranHeard(ng.simran, now) && // heard right now, not a few Waheguru words before a pause
-        !ng.simranSkip &&
-        now - ng.lastFit > NG_SIMRAN_FIT_MS
+        (!ng.simranSkip || (ng.simranSkip === 'lock' && ngSimranWait() > 0)) &&
+        (ngSimranWait() > 0
+          ? ng.simran.rowNow && // not as the pangti comes back
+            ((ng.simran.on && now - ng.lastSung > ngSimranWait()) ||
+              (ng.simran.row >= NG_SIMRAN_ROW && now - ng.lastSung > NG_SIMRAN_ROW_FIT_MS))
+          : ng.simran.on && now - ng.lastFit > NG_SIMRAN_FIT_MS)
       ) {
         ng.simranUp = true;
         sessionLog.logEvent('simran_detected', {
@@ -3290,8 +3329,10 @@ const VoiceFollow = () => {
       if (d && d.hop) {
         ng.hops.push({ t: now, s: d.s, fit: d.s >= NG_FIT, word: d.word });
         while (ng.hops.length && now - ng.hops[0].t > NG_KEEP_MS) ng.hops.shift();
+        ng.heardSimran = !!d.simran && ngSimranWait() > 0; // Simran, never this Shabad's own pangti
         if (d.s >= NG_FIT) {
           ng.lastFit = now;
+          if (!ng.heardSimran) ng.lastSung = now;
           ng.quietUp = false;
           ng.quietSkip = false;
           const lv = ngLevel();
@@ -3299,24 +3340,26 @@ const VoiceFollow = () => {
         }
         if (ng.ours) {
           // Only the Shabad on screen heard again, decode after decode, takes the slide down.
-          if (d.s < NG_BACK_FIT) ng.back = 0;
+          if (d.s < NG_BACK_FIT || ng.heardSimran) ng.back = 0;
           else if (!ng.back) ng.back = now; // since when
           // (Never while the Ardas hold is on: the Shabad on screen may be one the Ardas words
           // matched, and the pauri read aloud fits it, so the slide flickered. The hold ends
           // through sustained singing, a reading found twice, a pick, Stop or the cap.)
-          if (ng.back && now - ng.back >= NG_BACK_MS && !ng.hold) ngTakeDown('gurbani');
+          const backMs = ng.simranUp && ngSimranWait() > 0 ? NG_SIMRAN_BACK_MS : NG_BACK_MS;
+          if (ng.back && now - ng.back >= backMs && !ng.hold) ngTakeDown('gurbani');
         }
       } else if (d) {
         // The follower moved on through the Shabad: Gurbani. With no hold on, three such moves
         // in a row mean this Shabad is being sung or read again: our slide comes down.
         ng.lastFit = now;
+        if (!ng.heardSimran) ng.lastSung = now;
         ng.lastProgress = now;
         ng.quietUp = false;
         ng.quietSkip = false;
         ng.progress.push(now);
         while (ng.progress.length && now - ng.progress[0] > NG_KEEP_MS) ng.progress.shift();
         if (ng.probation) ng.probation.progress += 1;
-        if (ng.ours && !ng.hold) {
+        if (ng.ours && !ng.hold && !ng.heardSimran) {
           ng.followMoves = (ng.followMoves || []).filter((t) => now - t <= 10000);
           ng.followMoves.push(now);
           if (ng.followMoves.length >= 3) ngTakeDown('gurbani');
@@ -3400,7 +3443,7 @@ const VoiceFollow = () => {
       const now = Date.now();
       const raw = (rout.text || '').trim();
       if (raw) ng.texts.push({ t: now, text: raw });
-      if (raw) noteSimran(ng.simran, now, raw, SIMRAN_MODE > 0);
+      if (raw) noteSimran(ng.simran, now, raw, SIMRAN_MODE > 0, rout.audioSec);
       if (simranHeard(ng.simran, now)) ng.simranLastAt = now; // SWITCH_WAHEGURU_LINE_HOLD_S
       while (ng.texts.length && now - ng.texts[0].t > NG_RET_TEXT_MS) ng.texts.shift();
       if (now - (ng.retAt || 0) < NG_RET_EVERY_MS) return;
@@ -3449,7 +3492,7 @@ const VoiceFollow = () => {
         ),
       );
       const wordLike = rout.confidence == null || rout.confidence >= HEARD_MIN_CONF;
-      ngTickRef.current({ hop: true, s, word: wordLike });
+      ngTickRef.current({ hop: true, s, word: wordLike, simran: mostlyWaheguru(text) });
     } catch (_) {
       /* never in the way of following */
     }
@@ -4751,16 +4794,25 @@ const VoiceFollow = () => {
         }
         // A lock: take down our not-Gurbani slide if up (a lock to the same Shabad or a Bani
         // open does not dismiss misc slides on its own) and start its clocks again.
+        const simranSkip = skipAtLock(
+          ngRef.current.simran,
+          Date.now(),
+          ngRef.current.simranSkip, // before the take-down: that one is the lock's, not the sevadaar's
+          !!opts.manual,
+        );
         ngTakeDown('lock');
         ngRef.current = {
           ...ngFresh(),
           lastFit: Date.now(),
+          lastSung: Date.now(),
           lastProgress: Date.now(),
           gurbaniLevel: ngRef.current.gurbaniLevel,
           levels: ngRef.current.levels,
-          // A Shabad found during a Simran: the Simran goes on being heard, the slide stays down.
+          // A Shabad found during a Simran: the Simran goes on being heard, the slide stays down (until
+          // the Shabad has not been sung for ngSimranWait, if it has no ਵਾਹਿਗੁਰੂ pangti). A Shabad the
+          // sevadaar picked is not covered before this Simran is over.
           simran: ngRef.current.simran,
-          simranSkip: ngRef.current.simran.on,
+          simranSkip,
           fatehDone: ngRef.current.simran.fatehAt, // a Fateh before the lock is not over this Shabad
           floor: ngRef.current.floor, // the room's background noise is not undone by a lock
           floorNow: ngRef.current.floorNow,
@@ -8399,7 +8451,7 @@ const VoiceFollow = () => {
       if (ngRef.current.ours && SHADOW_BUILD) shadowBus.system({ slide: null });
       ngSetHold(null);
       setNgHoldView(null);
-      ngRef.current = { ...ngFresh(), lastFit: Date.now() };
+      ngRef.current = { ...ngFresh(), lastFit: Date.now(), lastSung: Date.now() };
       isMiscSlideRef.current = isMiscSlide;
       visibleRef.current = true;
       if (recognizerRef.current) vfRunReady(); // the hidden run is already listening
