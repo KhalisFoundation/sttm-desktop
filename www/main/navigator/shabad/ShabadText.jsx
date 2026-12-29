@@ -295,9 +295,14 @@ export const ShabadText = ({
     // Mantar: activeVerseId 2 == the clicked verse's web verseId 2), which
     // stops the handler from ever setting savedCrossPlatformId on the first
     // change — the display would then stay stuck on the opening verse. Position
-    // drives it regardless. id-match remains the fallback for shabad and native
-    // (mobile) controllers, which send a crossPlatformId but no line position.
+    // drives it regardless. id-match remains the fallback for native (mobile)
+    // controllers, which send a crossPlatformId but no line position.
     const isPosition = baniType === 'bani' || baniType === 'ceremony';
+    // savedCrossPlatformId and lineNumber belong to the last bani or ceremony
+    // a controller moved through. In a shabad they point at an unrelated
+    // line: opening one made the desktop jump there and send it to every
+    // controller and Sangat Sync phone straight after the right line.
+    if (!isPosition) return;
     const positionIndex = lineNumber != null ? lineNumber - 1 : -1;
     const hasValidPosition =
       isPosition && positionIndex >= 0 && positionIndex < filteredItems.length;

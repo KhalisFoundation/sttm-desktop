@@ -187,8 +187,11 @@ const useSocketListeners = (
           activeShabadId,
           activeVerseId,
           homeVerse,
-          ceremonyId,
-          sundarGutkaBaniId,
+          // The ids stay set after the bani or ceremony is closed, so a
+          // controller joining while a shabad is on screen was told to open
+          // the old bani. Report only what is actually showing.
+          isCeremonyBani ? ceremonyId : null,
+          isSundarGutkaBani ? sundarGutkaBaniId : null,
           baniLength,
           // mangalPosition,
         ),
