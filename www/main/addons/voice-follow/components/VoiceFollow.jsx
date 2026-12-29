@@ -3182,12 +3182,15 @@ const VoiceFollow = () => {
       return false;
     return true;
   };
-  // Someone speaking over a Shabad (spoken.js): never over a Bani or a reading, which is spoken too.
+  // A Bani or a reading is followed: it is spoken too, so speech alone says nothing about katha.
+  const ngReading = () =>
+    baniIdOf(currentShabadIdRef.current) != null ||
+    !!(followerRef.current && followerRef.current.readBani) ||
+    !!(paathSeqRef.current && paathSeqRef.current.on);
+  // Someone speaking over a Shabad (spoken.js): never over a reading.
   const ngSpoken = (now) => {
     const ng = ngRef.current;
-    if (baniIdOf(currentShabadIdRef.current) != null) return false;
-    if (followerRef.current && followerRef.current.readBani) return false;
-    if (paathSeqRef.current && paathSeqRef.current.on) return false;
+    if (ngReading()) return false;
     if (afterArdas(ng, now)) return false; // the Hukamnama is read out: only the 30 s katha check
     return spokenSlide(ng.sm, now, {
       heardAt: Math.max(ng.lastFit, ng.lastProgress),
@@ -3334,6 +3337,7 @@ const VoiceFollow = () => {
         // Not after a quiet room or an Ardas, nor before a Shabad is found: a Hukamnama or a Bani read
         // out is spoken too.
         !ng.katha &&
+        !ngReading() &&
         phaseRef.current === 'following' &&
         ng.ours &&
         !ng.quietUp &&
@@ -3471,7 +3475,7 @@ const VoiceFollow = () => {
         // The Simran is over. Someone speaks after it: the slide stays, until the Shabad is heard again.
         // The Shabad is sung again: down now, not after the follower finds its place (clip04: 7.5 s of
         // sung Gurbani under the slide).
-        if (spokenOn(ng.sm, now) && now - ng.lastFit > NG_BACK_MS) {
+        if (!ngReading() && spokenOn(ng.sm, now) && now - ng.lastFit > NG_BACK_MS) {
           ng.simranUp = false;
           ngKathaStarts();
         } else ngTakeDown('simran_over');

@@ -29,6 +29,7 @@ const userData = process.env.VF_BANIDB_USER_DATA;
 const SHABAD = 4721;
 const OTHER = 333375; // a pangti of this Shabad is quoted in the katha
 const HUKAMNAMA = 2803; // a Shabad that is not part of a Bani
+const SPEECH = 'ਸੰਗਤ ਜੀ ਲੰਗਰ ਤਿਆਰ ਹੈ'; // an announcement, not Gurbani: nothing on screen is heard
 const SPOKEN = { speech: 0.9, singing: 0, music: 0 };
 const SUNG = { speech: 0, singing: 0.9, music: 0.9 };
 
@@ -122,7 +123,7 @@ async function diwan(t, { shabad = true } = {}) {
   }
   // The switch judge settles on another Shabad, though none of its pangtis was clearly heard.
   const quote = async (shabadId = OTHER, line = 0, opts = undefined) => {
-    const found = all.filter((x) => x.shabadId === shabadId);
+    const found = all.filter((x) => x.shabadId === (shabadId === 'bani:1000' ? OTHER : shabadId));
     const { verseId, ascii } = found[line];
     await driver.lock({ shabadId, verseId, verse: ascii }, opts);
     return driver.snapshot().current;
@@ -139,7 +140,8 @@ async function diwan(t, { shabad = true } = {}) {
     }
     assert.equal(driver.snapshot().current, shabadId === OTHER ? 'bani:1000' : shabadId);
   };
-  return { driver, verses, hear, quote, say, readOn, why };
+  const slideUp = () => slides.length > 0 && slides[slides.length - 1].up;
+  return { driver, verses, hear, quote, say, readOn, why, slideUp };
 }
 
 test('the slide goes up soon after someone starts speaking', { skip: !userData }, async (t) => {
@@ -279,4 +281,28 @@ test('a Shabad picked before the speaking starts has its 20 s', { skip: !userDat
   assert.equal(driver.snapshot().current, HUKAMNAMA);
   const after = await hear(SPOKEN, 40);
   assert.ok(after == null || after >= 20, `after ${after} s`);
+});
+
+// Simran in the middle of what is on screen, then someone speaks.
+const afterSimran = async ({ hear, slideUp }) => {
+  await hear(SUNG, 25, 'ਵਾਹਿਗੁਰੂ');
+  assert.equal(slideUp(), true, 'the slide is up for the Simran');
+  await hear(SPOKEN, 10); // already speaking when the first words are made out
+  await hear(SPOKEN, 15, SPEECH);
+};
+
+test('a Bani read on after Simran is not covered', { skip: !userData }, async (t) => {
+  const { driver, hear, quote, slideUp } = await diwan(t);
+  await quote('bani:1000', 0, { manual: true });
+  assert.equal(driver.snapshot().current, 'bani:1000');
+  await hear(SUNG, 95);
+  await afterSimran({ hear, slideUp });
+  assert.equal(slideUp(), false, 'the slide stayed over the reading');
+  assert.equal(await hear(SPOKEN, 20, SPEECH), null, 'the slide came back over the reading');
+});
+
+test('katha after Simran keeps the slide', { skip: !userData }, async (t) => {
+  const { hear, slideUp } = await diwan(t);
+  await afterSimran({ hear, slideUp });
+  assert.equal(slideUp(), true);
 });
