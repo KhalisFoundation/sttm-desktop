@@ -41,12 +41,17 @@ async function diwan(t, { shabad = true } = {}) {
   const { speechMusic } = engine;
   let sound = SUNG;
   let words = null; // what the speech model hears
+  let saying = null; // { line, words }: said along this pangti, a word at a time, for so many words
   const scripted = async (lines) => ({
     cur: 0,
     verseIds: lines.map((l) => l.verseId),
     adopt: () => true,
     seek: () => true,
-    push: async () => null, // speaking: the follower does not move on
+    push: async () => {
+      if (!saying || saying.word >= saying.words) return null; // speaking: the follower does not move on
+      saying.word += 1;
+      return { lineIndex: saying.line, wordIndex: saying.word, confidence: 0.95 };
+    },
   });
   const own = {
     ready: engine.ready,
@@ -112,7 +117,19 @@ async function diwan(t, { shabad = true } = {}) {
     await driver.lock({ shabadId, verseId, verse: ascii });
     return driver.snapshot().current;
   };
-  return { driver, verses, hear, quote };
+  const say = (line, count) => {
+    saying = { line, words: count, word: 0 };
+  };
+  // Another Shabad's pangtis are found one after the other, until it opens.
+  const readOn = async () => {
+    const before = driver.snapshot().current;
+    for (let line = 0; line < 5 && driver.snapshot().current === before; line += 1) {
+      await quote(OTHER, line);
+      if (driver.snapshot().current === before) await hear(SPOKEN, 4);
+    }
+    assert.equal(driver.snapshot().current, 'bani:1000');
+  };
+  return { driver, verses, hear, quote, say, readOn };
 }
 
 test('the slide goes up soon after someone starts speaking', { skip: !userData }, async (t) => {
@@ -189,13 +206,9 @@ test('katha: no weak match, with the slide up or down', { skip: !userData }, asy
 });
 
 test('a Bani just opened is given longer before the slide', { skip: !userData }, async (t) => {
-  const { driver, hear, quote } = await diwan(t);
+  const { hear, readOn } = await diwan(t);
   await hear(SPOKEN, 20);
-  for (let line = 0; line < 5 && driver.snapshot().current === SHABAD; line += 1) {
-    await quote(OTHER, line);
-    if (driver.snapshot().current === SHABAD) await hear(SPOKEN, 4);
-  }
-  assert.equal(driver.snapshot().current, 'bani:1000');
+  await readOn();
   const after = await hear(SPOKEN, 25);
   assert.ok(after >= 11 && after < 20, `after ${after} s`);
 });
@@ -211,3 +224,30 @@ test(
     assert.notEqual(await quote(SHABAD), null);
   },
 );
+
+test('one pangti said word by word is not a reading', { skip: !userData }, async (t) => {
+  const { hear, readOn, say } = await diwan(t);
+  await hear(SPOKEN, 20);
+  await readOn();
+  say(1, 10); // about 5 s
+  assert.notEqual(await hear(SPOKEN, 35), null, 'the slide comes back after it');
+});
+
+test('the slide taken down just as the pangti under it is said', { skip: !userData }, async (t) => {
+  const { driver, hear, say } = await diwan(t);
+  assert.notEqual(await hear(SPOKEN, 20), null);
+  say(1, 3);
+  await hear(SPOKEN, 1.5);
+  driver.dismissSlide();
+  assert.equal(await hear(SPOKEN, 40), null);
+});
+
+test('katha, then an Ardas: the Hukamnama is not a quote', { skip: !userData }, async (t) => {
+  const { driver, hear, readOn } = await diwan(t);
+  await hear(SPOKEN, 20);
+  driver.ardas();
+  assert.equal(driver.snapshot().hold, 'ardas');
+  await hear(SPOKEN, 70);
+  await readOn();
+  assert.equal(await hear(SPOKEN, 16), null, 'the slide covered it');
+});

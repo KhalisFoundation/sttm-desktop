@@ -409,7 +409,7 @@ ${comparisonMarker}`,
         marker,
         `
         __capture({ visibleRef, start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
-          ngTakeDown, ngTheirSlide, sevadaarLineRef,
+          ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
@@ -496,6 +496,8 @@ ${comparisonMarker}`,
       await bridge.autopilotLock(candidate);
       await settle();
     },
+    // The Ardas is recognised.
+    ardas: () => bridge.ngRaise('ardas', 'ardas'),
     // What the sevadaar does on the screen (React effects do not run here, so what they call is called).
     dismissSlide: () => {
       bridge.isMiscSlideRef.current = false;

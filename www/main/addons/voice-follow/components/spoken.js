@@ -17,9 +17,9 @@ const SPOKEN_AFTER_LOCK_MS = 20000; // a Shabad just found is given this long fi
 
 // Katha: a pangti said in it is shown only when it is clearly the one heard, and the slide comes back this
 // long after it was last heard, while someone goes on speaking...
-const KATHA_BACK_MS = 5000;
-const KATHA_BACK_BANI_MS = 12000; // over a Bani: it may be a reading that has just begun, not a quote
-// ...until the follower has moved on this many times: the Shabad is being read, not quoted.
+// (A pangti read again and again has pauses of 5 to 8 s, and a Bani opened may be a reading just begun.)
+const KATHA_BACK_MS = 12000;
+// ...until the follower has moved on to the next pangti this many times: the Shabad is being read, not quoted.
 const KATHA_READ_MOVES = 3;
 
 const last = (sm, n, now) => {
@@ -52,8 +52,7 @@ const kathaMove = (katha) => ({ ...katha, moves: katha.moves + 1 });
 const kathaRead = (katha) => katha.moves >= KATHA_READ_MOVES;
 
 // The pangti said in the katha is over and the katha goes on: does the slide come back?
-const kathaBack = (sm, now, heardAt, bani = false) =>
-  now - (heardAt || 0) >= (bani ? KATHA_BACK_BANI_MS : KATHA_BACK_MS) && spokenOn(sm, now);
+const kathaBack = (sm, now, heardAt) => now - (heardAt || 0) >= KATHA_BACK_MS && spokenOn(sm, now);
 
 // A Shabad is opened while someone may be speaking: what is kept. ng: { sm, katha, chosen, spokenSkip } before it.
 // - The sevadaar's pick: no slide over it, and no quoted pangti in its place, before the speaking is over.

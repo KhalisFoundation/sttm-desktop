@@ -412,7 +412,6 @@ const NG_TALK_PROBATION_MS = PROBATION_MS; // a Shabad found during katha must m
 const NG_TALK_RECENT_MS = 180000;
 const NG_TALK_RETRIG = 20000;
 const NG_ARDAS_RECENT_MS = 120000; // a hold raised again this soon after an Ardas hold is the Ardas
-const NG_MOVE_CLEARS_MS = 1500; // the slide went away this soon after the follower moved on: its move cleared it
 const NG_RET_TEXT_MS = 8000; // heard text probed against the index: the last this much
 const NG_RET_EVERY_MS = 1500;
 const NG_KEEP_MS = Math.max(NG_TALK_MS, NG_TALK_W) + 5000; // classifier windows, decodes kept
@@ -2672,11 +2671,24 @@ const VoiceFollow = () => {
   // moved to a pangti): no slide over it before the speaking is over (spokenOver).
   const ngSevadaarChose = () => {
     const ng = ngRef.current;
+    if (ng.hold && ng.hold.kind === 'ardas') return; // the Hukamnama is to be found after it
     const talk = !!ng.hold && ng.hold.kind === 'talk';
     if (!talk && !ng.katha && !spokenOn(ng.sm, Date.now())) return;
     ng.spokenSkip = true;
     ng.chosen = { moves: 0 };
     ng.katha = null;
+  };
+  // The follower is at the next pangti: read on, what is on screen is neither a quote nor only explained.
+  const ngKathaNext = () => {
+    const ng = ngRef.current;
+    if (ng.katha && !ng.ours) {
+      ng.katha = kathaMove(ng.katha);
+      if (kathaRead(ng.katha)) ng.katha = null;
+    }
+    if (ng.chosen) {
+      ng.chosen = kathaMove(ng.chosen);
+      if (kathaRead(ng.chosen)) ng.chosen = null;
+    }
   };
   const ngTakeDown = (why) => {
     const ng = ngRef.current;
@@ -2832,6 +2844,12 @@ const VoiceFollow = () => {
       !(Date.now() < (ng.noHoldUntil || 0));
     ngSetHold(canHold ? kind : null);
     if (why === 'talk' || why === 'spoken') ngKathaStarts();
+    if (kind === 'ardas') {
+      // The katha before the Ardas is over: the Hukamnama after it is not a pangti said in that katha.
+      ng.katha = null;
+      ng.chosen = null;
+      ng.spokenSkip = false;
+    }
     // Katha under Akhand Paath following: the reading has stopped; the next Shabad or
     // reading found starts afresh.
     if (kind === 'talk' && paathSeqRef.current && paathSeqRef.current.on) {
@@ -3258,9 +3276,8 @@ const VoiceFollow = () => {
       if (pcm) ngNoteLevel(pcm, now);
       if (pcm) ngFeedSpeech(pcm, now);
       if (ng.ours && !ngSlideStillOurs()) {
-        // Dismissed (a pangti click, or a follower line move clearing the misc slide): it is
+        // Dismissed by the sevadaar (a pangti click; the follower writes no line under our slide): it is
         // not ours any more. Start the clocks again so it does not flash straight back up.
-        const moved = now - ng.lastProgress < NG_MOVE_CLEARS_MS;
         ng.ours = false;
         ng.back = 0;
         ng.hops = [];
@@ -3269,8 +3286,7 @@ const VoiceFollow = () => {
         ng.lastProgress = now;
         ng.quietSkip = !!ng.quietUp;
         ng.quietUp = false;
-        // The sevadaar's: not again for this katha. (Not when the follower's own move just cleared it.)
-        if (!moved) ngSevadaarChose();
+        ngSevadaarChose(); // not again for this katha
         if (ng.simranUp) ng.simranSkip = true;
         ng.simranUp = false;
         if (ng.hold) ngSetHold(null);
@@ -3318,6 +3334,7 @@ const VoiceFollow = () => {
         phaseRef.current === 'following' &&
         ng.ours &&
         !ng.quietUp &&
+        !(ng.hold && ng.hold.kind === 'ardas') &&
         !(ng.ardasAt && now - ng.ardasAt < ARDAS_SAME_MS) &&
         spokenOn(ng.sm, now)
       ) {
@@ -3351,7 +3368,7 @@ const VoiceFollow = () => {
         ngRaise('simran', null);
       }
       // A pangti said in the katha is over and the katha goes on: the Waheguru slide again, over a Bani that
-      // one pangti opened too (later: it may be a reading that has just begun). Never over an Akhand Paath.
+      // one pangti opened too. Never over an Akhand Paath.
       if (
         ng.katha &&
         autopilotRef.current &&
@@ -3368,8 +3385,6 @@ const VoiceFollow = () => {
           ng.sm,
           now,
           Math.max(ng.lastFit, ng.lastProgress, lastAutoDecisionRef.current || 0),
-          baniIdOf(currentShabadIdRef.current) != null ||
-            !!(followerRef.current && followerRef.current.readBani),
         )
       ) {
         sessionLog.logEvent('talk_detected', {
@@ -3491,14 +3506,6 @@ const VoiceFollow = () => {
         ng.progress.push(now);
         while (ng.progress.length && now - ng.progress[0] > NG_KEEP_MS) ng.progress.shift();
         if (ng.probation) ng.probation.progress += 1;
-        if (ng.katha && !ng.ours) {
-          ng.katha = kathaMove(ng.katha);
-          if (kathaRead(ng.katha)) ng.katha = null;
-        }
-        if (ng.chosen) {
-          ng.chosen = kathaMove(ng.chosen);
-          if (kathaRead(ng.chosen)) ng.chosen = null;
-        }
         if (ng.ours && !ng.hold && !ng.heardSimran) {
           ng.followMoves = (ng.followMoves || []).filter((t) => now - t <= 10000);
           ng.followMoves.push(now);
@@ -7936,6 +7943,12 @@ const VoiceFollow = () => {
             ngf.followLine = out.lineIndex;
             ngf.followWord = out.wordIndex == null ? -1 : out.wordIndex;
             if (moved) ngf.lastMove = Date.now(); // the reading goes on, however surely heard
+            // Katha: pangti after pangti is a reading, not a pangti said (on along the same one is not).
+            if (out.confidence >= NG_FOLLOW_CONF) {
+              const on = out.lineIndex - (ngf.kathaLine == null ? out.lineIndex : ngf.kathaLine);
+              ngf.kathaLine = out.lineIndex;
+              if (on === 1 || on === 2) ngKathaNext();
+            }
             if (moved && out.confidence >= NG_FOLLOW_CONF && Date.now() - ngf.lastFollow >= 500) {
               ngf.lastFollow = Date.now();
               ngTickRef.current({ follow: true });
