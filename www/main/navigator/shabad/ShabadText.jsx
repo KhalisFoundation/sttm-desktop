@@ -448,7 +448,6 @@ export const ShabadText = ({
     paneAttributes.versesRead,
     // The overlay switches to/from its Akhand Paath block with the view.
     akhandpatt,
-    vishraamSource,
   ]);
 
   // Display 2: full DOM list (no Virtuoso windowing). Scroll active row into view.
