@@ -41,6 +41,13 @@ const PROBATION_MS = 20000; // a Shabad found during katha must move on, or it w
 const ardasEnded = (ng) =>
   !!ng.ardasAt && ((ng.simran && ng.simran.callAt) || 0) - ng.ardasAt >= ARDAS_CALL_MS;
 
+// Is this the time after an Ardas, when the Hukamnama is read out? From when the Ardas was last going on
+// (ng.ardasOn), not from its start: an Ardas can be long.
+const afterArdas = (ng, now) => {
+  const at = Math.max(ng.ardasAt || 0, ng.ardasOn || 0);
+  return at > 0 && now - at < ARDAS_SAME_MS;
+};
+
 // The Ardas was recognised. Recognised again after a Shabad came up in the middle of it, it is
 // still the same Ardas; after its closing Jaikara or Fateh, or much later, it is another one.
 function ardasSeen(ng, now) {
@@ -154,6 +161,7 @@ const keptByLock = (ng, manual = false) => ({
   talkRecent: ng.talkRecent, // a hold just ended: the shorter re-trigger
   recentKind: ng.recentKind,
   probation: manual ? null : ng.probation, // a Shabad found during katha or the Ardas: must move on
+  ardasOn: ng.ardasOn,
   ardasAt: ng.ardasAt, // the Ardas may still be going on: its closing Jaikara is timed from here
 });
 
@@ -168,6 +176,7 @@ module.exports = {
   ardasSeen,
   readOn,
   endsArdas,
+  afterArdas,
   startProbation,
   moveProbation,
   probationPassed,

@@ -8,7 +8,7 @@ const SHADOW_SOUND_LEVEL = 0.006;
 const SHADOW_CPU_PAUSE = 0.9;
 const SHADOW_CPU_RESUME = 0.6;
 // The Voice Autopilot release this build carries.
-const VF_FEATURE_VERSION = '10.3.4';
+const VF_FEATURE_VERSION = '10.3.5';
 
 module.exports = {
   SHADOW_BUILD,
