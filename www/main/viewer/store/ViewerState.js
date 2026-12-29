@@ -1,5 +1,6 @@
 import { createStore, action } from 'easy-peasy';
 import GlobalState from '../../common/store/GlobalState';
+import { getSavedPadding } from '../../common/store/user-settings/saved-padding';
 
 global.platform = require('../../desktop_scripts');
 
@@ -74,12 +75,7 @@ const ViewerState = createStore({
     }),
   },
   viewerSettings: {
-    containerPadding: {
-      left: 48,
-      top: 20,
-      right: 0,
-      bottom: 0,
-    },
+    containerPadding: getSavedPadding(),
     quickToolsOpen: false,
     paddingToolsOpen: false,
     // Change the draft and return nothing. Returning it freezes the slide: when a value is

@@ -3,6 +3,7 @@ import React from 'react';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import { convertToCamelCase } from '../../common/utils';
 import { track } from '../../common/analytics';
+import { PADDING_MAX, PADDING_MIN } from '../../common/store/user-settings/saved-padding';
 
 const icons = [
   {
@@ -15,8 +16,6 @@ const icons = [
   },
 ];
 const PADDING_VARIANTS = ['top', 'right', 'bottom', 'left'];
-const PADDING_MAX = 48;
-const PADDING_MIN = 0;
 
 const PaddingTools = ({ isMiscSlide }) => {
   const viewerSettingsStore = useStoreState((state) => state.viewerSettings);
