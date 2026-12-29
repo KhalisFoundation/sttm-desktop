@@ -203,7 +203,7 @@ const {
 } = require('./simran');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
 const {
-  spokenNow,
+  spokenAtLock,
   spokenOn,
   spokenOver,
   spokenSlide,
@@ -2573,6 +2573,7 @@ const VoiceFollow = () => {
     gurbaniLevel: 0,
     levels: [],
     katha: null, // someone is speaking (spoken.js): { moves, found }, found: a pangti said in it was shown
+    chosen: null, // what the sevadaar chose while someone speaks: { moves }, until it is read on
     chosenAt: 0, // the sevadaar moved to another pangti of this Shabad
     spokenSkip: false, // the sevadaar took that slide down, or picked a Shabad: not again for this katha
     progress: [],
@@ -2674,6 +2675,7 @@ const VoiceFollow = () => {
     const talk = !!ng.hold && ng.hold.kind === 'talk';
     if (!talk && !ng.katha && !spokenOn(ng.sm, Date.now())) return;
     ng.spokenSkip = true;
+    ng.chosen = { moves: 0 };
     ng.katha = null;
   };
   const ngTakeDown = (why) => {
@@ -3052,16 +3054,22 @@ const VoiceFollow = () => {
         return true;
       }
       // Katha: only a pangti that is clearly the one heard is shown, or a Shabad read on pangti after pangti.
-      // Not while someone sings: then the Shabad is found as always.
+      // Over what the sevadaar chose, only a Shabad read on: a pangti quoted does not replace it.
+      // Not while someone sings: then the Shabad is found as always. Never the reading itself moving on.
       if (
-        ng.katha &&
-        ng.ours &&
+        (ng.katha || ng.chosen) &&
         (!ng.hold || ng.hold.kind === 'talk') &&
+        !opts.promote &&
+        !opts.window &&
+        !(paathSeqRef.current && paathSeqRef.current.on) &&
         cand.shabadId !== currentShabadIdRef.current &&
         spokenOn(ng.sm, now) &&
-        !candHeard &&
+        !(candHeard && !ng.chosen) &&
         !heldReadOn(ng, cand, now)
       ) {
+        // the switch judge starts over instead of holding a won slot for this candidate
+        switchCandRef.current = null;
+        backstopRef.current = null;
         if (now - ng.holdLogAt > 5000) {
           ng.holdLogAt = now;
           sessionLog.logEvent('hold_block', {
@@ -3300,6 +3308,7 @@ const VoiceFollow = () => {
       if (simranStep(ng.simran, now) === 'end' || simranOver(ng.simran, now)) ng.simranSkip = false;
       if (spokenOver(ng.sm, now)) {
         ng.spokenSkip = false;
+        ng.chosen = null;
         ng.katha = null;
       } else if (
         // our slide is up already (Simran, a search, a hold singing ended) and someone speaks under it.
@@ -3480,6 +3489,10 @@ const VoiceFollow = () => {
         if (ng.katha && !ng.ours) {
           ng.katha = kathaMove(ng.katha);
           if (kathaRead(ng.katha)) ng.katha = null;
+        }
+        if (ng.chosen) {
+          ng.chosen = kathaMove(ng.chosen);
+          if (kathaRead(ng.chosen)) ng.chosen = null;
         }
         if (ng.ours && !ng.hold && !ng.heardSimran) {
           ng.followMoves = (ng.followMoves || []).filter((t) => now - t <= 10000);
@@ -4929,6 +4942,10 @@ const VoiceFollow = () => {
           !!opts.manual,
         );
         ngTakeDown('lock');
+        const kept = spokenAtLock(ngRef.current, Date.now(), {
+          manual: !!opts.manual,
+          same: cand.shabadId === fromId,
+        });
         ngRef.current = {
           ...ngFresh(),
           lastFit: Date.now(),
@@ -4941,11 +4958,7 @@ const VoiceFollow = () => {
           // sevadaar picked is not covered before this Simran is over.
           simran: ngRef.current.simran,
           simranSkip,
-          // Picked by the sevadaar while someone speaks: not covered before they are done.
-          spokenSkip:
-            !!ngRef.current.spokenSkip ||
-            (!!opts.manual && (!!ngRef.current.katha || spokenNow(ngRef.current.sm, Date.now()))),
-          katha: opts.manual || !ngRef.current.katha ? null : { moves: 0, found: true }, // a pangti said in the katha
+          ...kept, // the katha going on, and what the sevadaar chose in it
           fatehDone: ngRef.current.simran.fatehAt, // a Fateh before the lock is not over this Shabad
           floor: ngRef.current.floor, // the room's background noise is not undone by a lock
           floorNow: ngRef.current.floorNow,

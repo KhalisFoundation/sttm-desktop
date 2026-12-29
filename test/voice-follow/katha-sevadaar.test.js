@@ -27,13 +27,15 @@ const { readCorpus } = require('./canonical-corpus');
 
 const userData = process.env.VF_BANIDB_USER_DATA;
 const SHABAD = 4721;
+const OTHER = 333375; // a pangti of this Shabad is quoted in the katha
 const SPOKEN = { speech: 0.9, singing: 0, music: 0 };
 const SUNG = { speech: 0, singing: 0.9, music: 0.9 };
 
 let corpus; // read once for all the tests
 async function diwan(t) {
   corpus = corpus || readCorpus(userData);
-  const rows = (await corpus).filter((x) => x.shabadId === SHABAD);
+  const all = await corpus;
+  const rows = all.filter((x) => x.shabadId === SHABAD);
   const verses = [...new Set(rows.map((x) => x.verseId))].sort((a, b) => a - b);
   const engine = require('../../www/main/addons/voice-follow/engine');
   const { speechMusic } = engine;
@@ -99,7 +101,14 @@ async function diwan(t) {
     verse: rows.find((x) => x.verseId === verses[1]).ascii,
   });
   await hear(SUNG, 25);
-  return { driver, verses, hear };
+  // The switch judge settles on another Shabad, though none of its pangtis was clearly heard.
+  const quote = async (shabadId = OTHER, line = 0) => {
+    const found = all.filter((x) => x.shabadId === shabadId);
+    const { verseId, ascii } = found[line];
+    await driver.lock({ shabadId, verseId, verse: ascii });
+    return driver.snapshot().current;
+  };
+  return { driver, verses, hear, quote };
 }
 
 test('the slide goes up soon after someone starts speaking', { skip: !userData }, async (t) => {
@@ -148,4 +157,29 @@ test('their own slide closed again: back to the Shabad', { skip: !userData }, as
   await hear(SPOKEN, 10);
   driver.dismissSlide();
   assert.equal(await hear(SPOKEN, 60), null);
+});
+
+test('a pangti quoted does not replace what the sevadaar chose', { skip: !userData }, async (t) => {
+  const { driver, verses, hear, quote } = await diwan(t);
+  await hear(SPOKEN, 8);
+  driver.chooseLine(verses[2]);
+  await hear(SPOKEN, 10);
+  assert.equal(await quote(), SHABAD);
+  await hear(SUNG, 12);
+  assert.notEqual(await quote(), SHABAD, 'kirtan again: Shabads are found as always');
+});
+
+test('katha: no weak match, with the slide up or down', { skip: !userData }, async (t) => {
+  const { driver, hear, quote } = await diwan(t);
+  await hear(SPOKEN, 20);
+  assert.equal(await quote(), SHABAD, 'under the slide');
+  // Its pangtis are read one after the other: shown, and the slide is down.
+  for (let line = 0; line < 5; line += 1) {
+    await quote(OTHER, line);
+    await hear(SPOKEN, 4);
+    if (driver.snapshot().current !== SHABAD) break;
+  }
+  const shown = driver.snapshot().current;
+  assert.notEqual(shown, SHABAD, 'read on');
+  assert.equal(await quote(SHABAD), shown, 'before the slide is back');
 });

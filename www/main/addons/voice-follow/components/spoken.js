@@ -53,7 +53,22 @@ const kathaRead = (katha) => katha.moves >= KATHA_READ_MOVES;
 // The pangti said in the katha is over and the katha goes on: does the slide come back?
 const kathaBack = (sm, now, heardAt) => now - (heardAt || 0) >= KATHA_BACK_MS && spokenOn(sm, now);
 
+// A Shabad is opened while someone may be speaking: what is kept. ng: { sm, katha, chosen, spokenSkip } before it.
+// - The sevadaar's pick: no slide over it, and no quoted pangti in its place, before the speaking is over.
+// - Autopilot's: a pangti said in the katha (found), so the slide comes back after it. What the sevadaar had
+//   chosen is no longer on screen, unless it is the same Shabad.
+const spokenAtLock = (ng, now, { manual, same }) => {
+  if (manual) {
+    const talk = !!ng.spokenSkip || !!ng.katha || spokenOn(ng.sm, now);
+    return { spokenSkip: talk, chosen: talk ? { moves: 0 } : null, katha: null };
+  }
+  if (same && ng.spokenSkip) return { spokenSkip: true, chosen: ng.chosen, katha: null };
+  const talk = !!ng.katha || (!!ng.spokenSkip && spokenOn(ng.sm, now));
+  return { spokenSkip: false, chosen: null, katha: talk ? { moves: 0, found: true } : null };
+};
+
 module.exports = {
+  spokenAtLock,
   spokenNow,
   spokenOn,
   spokenOver,

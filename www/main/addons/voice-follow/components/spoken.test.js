@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {
+  spokenAtLock,
   spokenNow,
   spokenOn,
   spokenOver,
@@ -67,4 +68,22 @@ test('the Shabad read on, move after move, is not a pangti quoted', () => {
   katha = kathaMove(kathaMove(katha));
   assert.equal(kathaRead(katha), false, 'two pangtis said together');
   assert.equal(kathaRead(kathaMove(katha)), true);
+});
+
+test('a Shabad opened while someone speaks: whose it is decides what comes next', () => {
+  const sm = heard('PPPPPP');
+  const auto = { manual: false, same: false };
+  const found = { moves: 0, found: true };
+  const chosen = { spokenSkip: true, chosen: { moves: 0 }, katha: null };
+  const picked = spokenAtLock({ sm, katha: { moves: 1 } }, NOW, { manual: true, same: false });
+  assert.deepEqual(picked, chosen, 'the sevadaar picked it: it stays');
+  assert.deepEqual(
+    spokenAtLock({ sm, ...chosen }, NOW, auto),
+    { spokenSkip: false, chosen: null, katha: found },
+    'another Shabad in place of theirs: the slide may come back',
+  );
+  assert.deepEqual(spokenAtLock({ sm, ...chosen }, NOW, { manual: false, same: true }), chosen);
+  assert.deepEqual(spokenAtLock({ sm, katha: { moves: 2 } }, NOW, auto).katha, found);
+  const sung = spokenAtLock({ sm: heard('mmmmmm'), ...chosen }, NOW, auto);
+  assert.deepEqual(sung, { spokenSkip: false, chosen: null, katha: null }, 'kirtan began');
 });
