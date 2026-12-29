@@ -35,6 +35,16 @@ test('the slide that is up stays on less, and speaking is over only when none of
   assert.equal(spokenOver(heard('PPmmm.mmmmmmmmmmm'), NOW), true);
   assert.equal(spokenOver(heard('mmmmmmmmmmPmmmmmm'), NOW), false);
   assert.equal(spokenOver([], NOW), false, 'nothing known');
+  assert.equal(spokenOver(heard('mmmmmmmmmm'), NOW), false, 'less than 28 s heard');
+});
+
+test('speaking is over on a slow computer too, with fewer and longer windows', () => {
+  const slow = (s, every) =>
+    Array.from(s, (c, i) => ({ t: NOW - (s.length - 1 - i) * every, plain: c === 'P' }));
+  assert.equal(spokenOver(slow('mmmmmmmmmmmm', 3000), NOW), true);
+  assert.equal(spokenOver(slow('mmmmmmmm', 4500), NOW), true);
+  assert.equal(spokenOver(slow('mmmmmmmPmmmm', 3000), NOW), false);
+  assert.equal(spokenOver(slow('mmm', 15000), NOW), false, 'too little known');
 });
 
 test('the slide goes up only when the Shabad has not been heard, and not just after it was found', () => {

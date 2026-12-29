@@ -7,7 +7,10 @@ const SPOKEN_OF = 6; // of this many windows in a row (about 12 s)...
 const SPOKEN_MIN = 5; // ...this many are plainly spoken: someone is speaking
 const SPOKEN_KEEP_OF = 5; // the slide is up already (Simran just ended) and of this many windows...
 const SPOKEN_KEEP_MIN = 3; // ...this many are plainly spoken: it stays up
-const SPOKEN_OVER_OF = 15; // none of this many (about 30 s) is spoken: they are done. (A few sound like music.)
+// Nothing spoken for this long: they are done. (A few sound like music.) By time, not by a number of windows:
+// a slow computer has fewer, longer ones.
+const SPOKEN_OVER_MS = 28000;
+const SPOKEN_OVER_MIN = 6; // windows heard in that time, or too little is known
 const SPOKEN_FRESH_MS = 5000; // the last window is this recent, or nothing is known
 const SPOKEN_FIT_MS = 8000; // the Shabad on screen has not been heard for this long
 const SPOKEN_AFTER_LOCK_MS = 20000; // a Shabad just found is given this long first
@@ -32,8 +35,9 @@ const spokenOn = (sm, now) => plainOf(last(sm, SPOKEN_KEEP_OF, now)) >= SPOKEN_K
 
 // Nobody is speaking any more: a slide the sevadaar took down may go up again the next time.
 const spokenOver = (sm, now) => {
-  const w = last(sm, SPOKEN_OVER_OF, now);
-  return w.length > 0 && plainOf(w) === 0;
+  if (!last(sm, 1, now).length || now - sm[0].t < SPOKEN_OVER_MS) return false;
+  const w = sm.filter((x) => now - x.t <= SPOKEN_OVER_MS);
+  return w.length >= SPOKEN_OVER_MIN && plainOf(w) === 0;
 };
 
 // Does the slide go up? heardAt: when the Shabad on screen was last heard; lockedAt: when it was found.

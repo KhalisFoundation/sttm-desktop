@@ -2573,6 +2573,7 @@ const VoiceFollow = () => {
     gurbaniLevel: 0,
     levels: [],
     katha: null, // someone is speaking (spoken.js): { moves, found }, found: a pangti said in it was shown
+    chosenAt: 0, // the sevadaar moved to another pangti of this Shabad
     spokenSkip: false, // the sevadaar took that slide down, or picked a Shabad: not again for this katha
     progress: [],
     sm: [],
@@ -2666,9 +2667,20 @@ const VoiceFollow = () => {
   const ngKathaStarts = () => {
     ngRef.current.katha = { moves: 0 };
   };
+  // The sevadaar chose what is on screen while someone speaks (took our slide down, put up their own,
+  // moved to a pangti): no slide over it before the speaking is over (spokenOver).
+  const ngSevadaarChose = () => {
+    const ng = ngRef.current;
+    const talk = !!ng.hold && ng.hold.kind === 'talk';
+    if (!talk && !ng.katha && !spokenOn(ng.sm, Date.now())) return;
+    ng.spokenSkip = true;
+    ng.katha = null;
+  };
   const ngTakeDown = (why) => {
     const ng = ngRef.current;
     ng.followMoves = [];
+    // (During a lock Autopilot's own Shabad clears the slide: not the sevadaar.)
+    if (why === 'sevadaar' && !lockingRef.current) ngSevadaarChose();
     if (ng.hold) ngSetHold(null);
     if (!ng.ours) return;
     ng.ours = false;
@@ -3151,7 +3163,7 @@ const VoiceFollow = () => {
     if (paathSeqRef.current && paathSeqRef.current.on) return false;
     return spokenSlide(ng.sm, now, {
       heardAt: Math.max(ng.lastFit, ng.lastProgress),
-      lockedAt: lastAutoDecisionRef.current,
+      lockedAt: Math.max(lastAutoDecisionRef.current || 0, ng.chosenAt),
     });
   };
   // The Ardas goes on after a Shabad was shown during it (ardasHold.js).
@@ -3250,10 +3262,7 @@ const VoiceFollow = () => {
         ng.quietSkip = !!ng.quietUp;
         ng.quietUp = false;
         // The sevadaar's: not again for this katha. (Not when the follower's own move just cleared it.)
-        if (!moved && (spokenNow(ng.sm, now) || ng.katha)) {
-          ng.spokenSkip = true;
-          ng.katha = null;
-        }
+        if (!moved) ngSevadaarChose();
         if (ng.simranUp) ng.simranSkip = true;
         ng.simranUp = false;
         if (ng.hold) ngSetHold(null);
@@ -3524,17 +3533,21 @@ const VoiceFollow = () => {
       /* the not-Gurbani slide never gets in the way of following */
     }
   };
-  useEffect(() => {
-    // The sevadaar put their own slide over ours: it is theirs now, never ours to take down.
-    // (In shadow mode our slide is never on the real screen, so the real one says nothing.)
-    if (shadowing()) return;
-    if (ngRef.current.ours && (isAnnouncement || miscSlideText !== slideStrings.waheguru)) {
+  const ngTheirSlide = () => {
+    if (ngRef.current.ours) {
+      ngSevadaarChose(); // closing theirs goes back to the Shabad, not to our slide
       ngRef.current.ours = false;
       ngRef.current.quietUp = false;
       if (ngRef.current.simranUp) ngRef.current.simranSkip = true;
       ngRef.current.simranUp = false;
       ngRef.current.back = 0;
     }
+  };
+  useEffect(() => {
+    // The sevadaar put their own slide over ours: it is theirs now, never ours to take down.
+    // (In shadow mode our slide is never on the real screen, so the real one says nothing.)
+    if (shadowing()) return;
+    if (isAnnouncement || miscSlideText !== slideStrings.waheguru) ngTheirSlide();
   }, [miscSlideText, isAnnouncement]);
   // The sevadaar took over during a hold (cleared the Waheguru slide, or opened a Shabad or Bani
   // by hand): the hold is over and the screen is theirs.
@@ -3683,6 +3696,8 @@ const VoiceFollow = () => {
     curCursorRef.current = line;
     if (seqReadRef.current.id === cur) seqReadRef.current.last = line;
     lr.adopt(verseId, line, now, f, fromLine);
+    ngRef.current.chosenAt = now;
+    ngSevadaarChose(); // the pangti being explained in a katha stays
     setPos({ lineIndex: line, wordIndex: -1, confidence: 1, shabadId: cur });
     const fields = { session: sessionIdRef.current, shabadId: cur, from, to: verseId };
     sessionLog.logEvent('sevadaar_line', fields);
