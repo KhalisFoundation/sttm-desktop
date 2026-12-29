@@ -180,7 +180,8 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
     case 'switch':
       settingDOM = (
         <Switch
-          controlId={`${title}-switch`}
+          // Not from the title, which two settings can share: a click would then change the first one.
+          controlId={`${stateVar}-switch`}
           className={`control-item-switch-${title}`}
           value={userSettings[stateVar]}
           onToggle={handleInputChange}
