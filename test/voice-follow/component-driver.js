@@ -422,7 +422,7 @@ ${comparisonMarker}`,
       code = code.replace(
         marker,
         `
-        __capture({ visibleRef, start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
+        __capture({ closeIndex: () => warmIndex.reset(), visibleRef, start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
           ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
@@ -553,6 +553,10 @@ ${comparisonMarker}`,
         }
       }
     },
+    // The window goes away: the search index, kept warm across Start and Stop, is let go.
+    // A test file that starts many components calls this after stop, or each one's index stays
+    // in memory until the file ends.
+    close: () => bridge.closeIndex(),
   };
 }
 

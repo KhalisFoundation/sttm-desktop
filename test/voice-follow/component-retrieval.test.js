@@ -274,6 +274,9 @@ test(
     const preparation = deferred();
     const { driver, clients, events } = await fixture(t, { ready: preparation.promise });
     await driver.begin();
+    // The back-off applies to a failure after this run's Start, by the clock: a failure in the very
+    // millisecond of Start would be retried at once, so let the clock move on first.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     preparation.resolve(Promise.reject(new Error('fixture unavailable')));
     await tick();
     await driver.transcript(canonical.text, 1);
