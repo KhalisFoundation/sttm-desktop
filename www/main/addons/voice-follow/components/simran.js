@@ -190,6 +190,7 @@ function mostlyWaheguru(text) {
 
 const createSimran = () => ({
   heard: [],
+  lastAt: 0, // the last transcript with a Waheguru in it
   row: 0, // about how many Waheguru were heard one after another, up to now
   rowAt: 0, // the last transcript counted
   rowOther: false, // that transcript had something else in it
@@ -234,6 +235,7 @@ function noteHeard(s, now, text, joined = false, windowS = 4) {
   if (call) s.callAt = now;
   else if (BOLE_HEARD.test(String(text || ''))) s.boleAt = now;
   s.heard.push({ t: now, has, call });
+  if (has && !call) s.lastAt = now;
   noteRow(s, now, text, hits, total, call, windowS);
   if (fatehIn(text)) s.fatehAt = now;
   while (s.heard.length && now - s.heard[0].t > SIMRAN_W) s.heard.shift();
@@ -271,6 +273,20 @@ function simranStep(s, now) {
   return null;
 }
 
+// A Simran whose slide the sevadaar took down (or picked a Shabad over) has ended: no Waheguru for
+// SIMRAN_END. The slide can go up on the row alone, before s.on, and then simranStep never says 'end'.
+function simranOver(s, now) {
+  return !s.on && now - s.lastAt >= SIMRAN_END;
+}
+
+// The slide after a lock, while Simran goes on: true = not before this Simran is over (the sevadaar
+// picked this Shabad, or had taken the slide down), 'lock' = Autopilot found the Shabad itself (the
+// slide waits for it to be sung no more), false = no Simran.
+function skipAtLock(s, now, skip, manual) {
+  if ((manual || skip === true) && !simranOver(s, now)) return true;
+  return s.on && 'lock';
+}
+
 // Simran heard right now (the last SIMRAN_NOW_W): no first Shabad is opened over it. Short, so a
 // Shabad sung after the Simran is found within seconds.
 function simranNow(s, now) {
@@ -304,6 +320,8 @@ module.exports = {
   waheguruLine,
   hasWaheguru,
   mostlyWaheguru,
+  simranOver,
+  skipAtLock,
   createSimran,
   noteHeard,
   simranStep,

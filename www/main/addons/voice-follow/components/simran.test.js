@@ -12,6 +12,8 @@ const {
   waheguruLine,
   hasWaheguru,
   mostlyWaheguru,
+  simranOver,
+  skipAtLock,
   createSimran,
   noteHeard,
   simranStep,
@@ -286,4 +288,23 @@ test('about how many Waheguru in a row; a pangti in between starts the count aga
   assert.ok(s.row < 5, `${s.row}`);
   hear(s, r.t + 5000, 0.5, `${W} ${W}`); // after a silence: not the same row
   assert.strictEqual(s.row, 2);
+});
+
+test('a Shabad the sevadaar picks during Simran is not covered before that Simran is over', () => {
+  const s = createSimran();
+  assert.strictEqual(skipAtLock(s, 20000, false, true), false); // no Simran: nothing to wait for
+  let r = hear(s, 20000, 3, `${W} ${W} ${W} ${W} ${W} ${W} ${W}`);
+  assert.ok(s.row >= 7 && !s.on); // the slide can be up before s.on
+  assert.strictEqual(skipAtLock(s, r.t, false, true), true); // picked by hand
+  assert.strictEqual(skipAtLock(s, r.t, true, false), true); // taken down before Autopilot's own lock
+  assert.strictEqual(skipAtLock(s, r.t, false, false), false);
+  assert.strictEqual(simranOver(s, r.t), false);
+  r = hear(s, r.t, 12, SINGING); // Simran stopped before s.on: it is over all the same
+  assert.strictEqual(simranOver(s, r.t), true);
+  assert.strictEqual(skipAtLock(s, r.t, true, false), false);
+  r = hear(s, r.t, 30, `${W} ${W} ${W} ${W}`);
+  assert.ok(s.on);
+  assert.strictEqual(skipAtLock(s, r.t, false, false), 'lock');
+  assert.strictEqual(skipAtLock(s, r.t, 'lock', true), true);
+  assert.strictEqual(simranOver(s, r.t + 60000), false); // s.on: simranStep says when it ends
 });

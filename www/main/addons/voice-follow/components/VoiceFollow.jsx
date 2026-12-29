@@ -193,6 +193,8 @@ const {
   waheguruLine,
   hasWaheguru,
   mostlyWaheguru,
+  simranOver,
+  skipAtLock,
   countSimran,
   callNow,
   besideCall,
@@ -3195,7 +3197,7 @@ const VoiceFollow = () => {
         }
       }
       if (!ng.hold) ngTalkCheck(now);
-      if (simranStep(ng.simran, now) === 'end') ng.simranSkip = false;
+      if (simranStep(ng.simran, now) === 'end' || simranOver(ng.simran, now)) ng.simranSkip = false;
       // Waheguru Simran while searching (before the first Shabad, or searching again): the
       // Waheguru slide too, not a blank screen. Only over a blank screen or what Autopilot put
       // there, never the sevadaar's own; the Shabad found takes it down (the lock).
@@ -4761,6 +4763,12 @@ const VoiceFollow = () => {
         }
         // A lock: take down our not-Gurbani slide if up (a lock to the same Shabad or a Bani
         // open does not dismiss misc slides on its own) and start its clocks again.
+        const simranSkip = skipAtLock(
+          ngRef.current.simran,
+          Date.now(),
+          ngRef.current.simranSkip, // before the take-down: that one is the lock's, not the sevadaar's
+          !!opts.manual,
+        );
         ngTakeDown('lock');
         ngRef.current = {
           ...ngFresh(),
@@ -4770,9 +4778,10 @@ const VoiceFollow = () => {
           gurbaniLevel: ngRef.current.gurbaniLevel,
           levels: ngRef.current.levels,
           // A Shabad found during a Simran: the Simran goes on being heard, the slide stays down (until
-          // the Shabad has not been sung for ngSimranWait, if it has no ਵਾਹਿਗੁਰੂ pangti).
+          // the Shabad has not been sung for ngSimranWait, if it has no ਵਾਹਿਗੁਰੂ pangti). A Shabad the
+          // sevadaar picked is not covered before this Simran is over.
           simran: ngRef.current.simran,
-          simranSkip: ngRef.current.simran.on && 'lock',
+          simranSkip,
           fatehDone: ngRef.current.simran.fatehAt, // a Fateh before the lock is not over this Shabad
           floor: ngRef.current.floor, // the room's background noise is not undone by a lock
           floorNow: ngRef.current.floorNow,
