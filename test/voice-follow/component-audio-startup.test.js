@@ -41,7 +41,7 @@ async function lateAudio(mode, stage, restart, fail = false) {
   const driver = await createDriver({
     userData,
     initialNavigator: { activeShabadId: 300 },
-    onState: (v) => updates.push(v),
+    onState: (value, setter) => updates.push([setter, value]),
     audioHooks: {
       getUserMedia: async () => {
         if (requests++ === 0) {
@@ -110,7 +110,10 @@ for (const mode of ['autopilot', 'detect', 'manual']) {
           newStops: 0,
           extraBuilds: 0,
           extraNodes: 0,
-          lateUpdates: [],
+          // The microphone answered, so the "microphone is blocked" notice is cleared
+          // (startAudio: setMicDenied(false)). That is about the computer's microphone access,
+          // not about the old run. Nothing else may be written by the old run.
+          lateUpdates: [['setMicDenied', false]],
         });
       },
     );

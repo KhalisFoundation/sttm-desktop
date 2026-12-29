@@ -14,6 +14,7 @@ const deferred = () => {
   return { promise, resolve };
 };
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function fixture(
   t,
   { search, ready = Promise.resolve({ rows: rows.length }), databaseHooks = {} } = {},
@@ -85,12 +86,15 @@ for (const restart of [false, true]) {
       assert.equal(JSON.stringify(driver.snapshot()), before);
       assert.deepEqual(projections(events.slice(e)), []);
       assert.equal(clients[0].searches[0].signal.aborted, true);
-      assert.equal(clients[0].disposed, 1);
+      // The search index is one per window and stays warm across Stop (warmIndex.js): the old
+      // run's search is aborted, the index itself is not released and not built again.
+      assert.equal(clients[0].disposed, 0);
       if (restart) {
         await driver.transcript(canonical.text, 3);
         await driver.transcript(canonical.text, 4);
         assert.equal(driver.snapshot().current, canonical.shabadId, 'fresh session can acquire');
       }
+      assert.equal(clients.length, 1, 'the warm index is reused, never built per run');
     },
   );
 }
@@ -162,19 +166,31 @@ test('tied canonical leaders do not automatically acquire', { skip: !userData },
 });
 
 test(
-  'preparation completing after stop is disposed without publishing a ready index',
+  'preparation completing after stop stays warm for the next Start and changes nothing on screen',
   { skip: !userData },
   async (t) => {
     const preparation = deferred();
-    const { driver, clients, states } = await fixture(t, { ready: preparation.promise });
+    const { driver, clients, states, events } = await fixture(t, { ready: preparation.promise });
     await driver.begin();
     driver.cancelSession();
-    const boundary = states.length;
+    const boundary = states.length,
+      e = events.length,
+      before = JSON.stringify({ ...driver.snapshot(), retrievalReady: null });
     preparation.resolve({ rows: rows.length });
     await tick();
-    assert.equal(driver.snapshot().retrievalReady, false);
-    assert.equal(clients[0].disposed, 1);
+    // The index is the window's, not the stopped run's (warmIndex.js: kept across Start/Stop):
+    // it becomes ready and is not released. The stopped run itself must stay stopped.
+    assert.equal(driver.snapshot().retrievalReady, true);
+    assert.equal(clients[0].disposed, 0);
     assert.deepEqual(states.slice(boundary), []);
+    assert.deepEqual(projections(events.slice(e)), []);
+    assert.equal(JSON.stringify({ ...driver.snapshot(), retrievalReady: null }), before);
+    await driver.begin();
+    await driver.transcript(canonical.text, 1);
+    await driver.transcript(canonical.text, 2);
+    assert.equal(driver.snapshot().current, canonical.shabadId, 'the next Start uses it');
+    assert.equal(clients.length, 1, 'the next Start does not build a second index');
+    assert.equal(clients[0].disposed, 0);
   },
 );
 
@@ -184,20 +200,39 @@ test(
   async (t) => {
     const old = deferred(),
       fresh = deferred();
-    const { driver, clients } = await fixture(t, {
+    const { driver, clients, events } = await fixture(t, {
       ready: (index) => (index === 0 ? old.promise : fresh.promise),
     });
     await driver.begin();
     driver.cancelSession();
     await driver.begin();
+    // One index per window (warmIndex.js): the restarted run waits for the same preparation,
+    // it does not start a second one.
+    assert.equal(clients.length, 1);
+    await wait(5); // the failure is later than this run's start, on the clock too
     old.resolve(Promise.reject(new Error('obsolete preparation')));
     await tick();
+    // That preparation failed: this run holds (no automatic projection) and does not start a
+    // new preparation at every decode; the failed service is released once.
+    await driver.transcript(canonical.text, 1);
+    await driver.transcript(canonical.text, 2);
+    assert.equal(driver.snapshot().retrievalReady, false);
+    assert.equal(driver.snapshot().current, null);
+    assert.deepEqual(projections(events), []);
+    assert.equal(clients.length, 1);
+    assert.equal(clients[0].disposed, 1);
+    // The next Start prepares a replacement at once. The failure of the old one cannot clear
+    // the replacement or its readiness.
+    driver.cancelSession();
+    await driver.begin();
+    assert.equal(clients.length, 2);
     fresh.resolve({ rows: rows.length });
     await tick();
     assert.equal(driver.snapshot().retrievalReady, true);
-    await driver.transcript(canonical.text, 1);
-    await driver.transcript(canonical.text, 2);
+    await driver.transcript(canonical.text, 3);
+    await driver.transcript(canonical.text, 4);
     assert.equal(driver.snapshot().current, canonical.shabadId);
+    assert.equal(clients[0].disposed, 1);
     assert.equal(clients[1].disposed, 0);
   },
 );

@@ -105,8 +105,12 @@ async function createDriver({
     });
   }
   const state = { navigator: initialNavigator, userSettings: { baniLength: 'short' } };
+  // Every state setter reports to onState(value, setterName): the name is the one the component
+  // gives the setter (see the useState marker in load), so a test can say which state changed.
+  const useState = (value) => [value, (next) => onState(next)];
+  useState.named = (name) => (value) => [value, (next) => onState(next, name)];
   const react = {
-    useState: (value) => [value, onState],
+    useState,
     useRef: (value) => ({ current: value }),
     useCallback: (fn) => fn,
     useEffect: () => {},
@@ -391,6 +395,10 @@ async function createDriver({
     }
     let code = componentSource || fs.readFileSync(file, 'utf8');
     if (file === COMPONENT) {
+      // Name each state setter for onState (in memory only; the setter itself is unchanged).
+      const stateMarker = /(const \[\w*,\s*(\w+)\] = useState)\(/g;
+      if (!stateMarker.test(code)) throw new Error('useState marker changed; update driver.');
+      code = code.replace(stateMarker, "$1.named('$2')(");
       if (eventClock || replay) {
         // Tracking only affects final draining; live delivery never awaits it.
         code = code.replace(
@@ -454,20 +462,30 @@ ${comparisonMarker}`,
     }
     throw new Error('Component did not settle');
   }
+  // Start was pressed in the panel (takeOver in the component): the run is a visible one and
+  // drives the screen. Without it the component follows as a hidden run and writes nothing to
+  // the screen, so no test could see a late write. It stays set after Stop: a write that lands
+  // after Stop must then be held back by the component's own session checks.
+  const pressStart = () => {
+    bridge.visibleRef.current = true;
+  };
   return {
     // Raw startup entry points allow cancellation tests to complete without
     // requiring an audio handler that a cancelled start must never install.
-    begin: (mode = 'autopilot') =>
-      ({ autopilot: bridge.startAutopilot, detect: bridge.startDetect, manual: bridge.start })[
+    begin: (mode = 'autopilot') => {
+      pressStart();
+      return { autopilot: bridge.startAutopilot, detect: bridge.startDetect, manual: bridge.start }[
         mode
-      ](),
+      ]();
+    },
     start: async () => {
-      if (replay) bridge.visibleRef.current = true; // Start was pressed in the panel
+      pressStart();
       await bridge.startAutopilot();
       await settle();
       if (!port?.onmessage) throw new Error('No audio handler');
     },
     startManual: async () => {
+      pressStart();
       await bridge.start();
       await settle();
       if (!port?.onmessage) throw new Error('No manual audio handler');
