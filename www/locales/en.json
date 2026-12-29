@@ -366,6 +366,8 @@
     "SLIDE_CHANGE_INSTANT": "Instant",
     "SLIDE_CHANGE_CROSS_FADE": "Cross-fade",
     "SLIDE_CHANGE_FADE_OUT_IN": "Fade out, then in",
+    "AUTO_FIT": "Auto-fit Text",
+    "AUTO_FIT_MSG": "Smaller letters only when a slide does not fit",
     "SHABAD_INFO_OPTIONS": "Shabad Info",
     "SHABAD_INFO": "Show on Display",
     "SHABAD_INFO_OFF": "Off",
