@@ -773,6 +773,16 @@ ipcMain.on('viewer-runtime-error', (event, message) => {
   }
 });
 
+// Voice Autopilot failed while drawing and its panel went away (ErrorBoundary): tell us, so a crash at a
+// Gurdwara Sahib is not known only to the sevadaar. The stack names code, never what was heard.
+ipcMain.on('autopilot-crash', (event, message) => {
+  if (event.sender !== mainWindow?.webContents) return;
+  const text = String(message).slice(0, 2000);
+  log.error(`[autopilot] Panel failed: ${text}`);
+  trackApp('error', 'autopilot-crash', text.slice(0, 200));
+  if (sentryDsn) Sentry.captureMessage(`Voice Autopilot panel failed: ${text}`, 'error');
+});
+
 ipcMain.on('projection-render-state', (event, state) => {
   if (event.sender === projectionWindow?.webContents) {
     log.info(`[projection] React state: ${JSON.stringify(state)}`);

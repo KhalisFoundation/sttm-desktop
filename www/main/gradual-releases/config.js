@@ -25,8 +25,9 @@ const request = async () => {
 };
 
 let answer;
-// The server's answer for this launch: asked once, shared by everything that needs it.
-export const fetchConfig = () => {
-  answer = answer || request();
+// The server's answer: asked once per launch and shared by everything that needs it. `fresh` asks again
+// (an app left open for days must still hear that something was switched off).
+export const fetchConfig = ({ fresh = false } = {}) => {
+  if (fresh || !answer) answer = request();
   return answer;
 };

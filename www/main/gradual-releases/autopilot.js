@@ -7,6 +7,7 @@ const remote = require('@electron/remote');
 const { store } = remote.require('./app');
 
 const STORE_KEY = 'autopilotAccess';
+const RECHECK_MS = 6 * 60 * 60 * 1000;
 
 // In development, STTM_TEST_AUTOPILOT=open|signIn|waitlist npm start shows that level without the server.
 const testAnswer = () =>
@@ -37,13 +38,19 @@ export const loadAutopilotAccess = async (globalState) => {
   if (!bundledPack()) return;
 
   apply(store.get(STORE_KEY));
-  const config = await fetchConfig().catch(() => null);
-  if (!config) return;
-  const answer = {
-    country: config.country || null,
-    region: config.region || null,
-    autopilot: config.autopilot || null,
+  const ask = async (fresh) => {
+    const config = await fetchConfig({ fresh }).catch(() => null);
+    if (!config) return;
+    const answer = {
+      country: config.country || null,
+      region: config.region || null,
+      autopilot: config.autopilot || null,
+    };
+    store.set(STORE_KEY, answer);
+    apply(answer);
   };
-  store.set(STORE_KEY, answer);
-  apply(answer);
+  await ask(false);
+  // A Gurdwara Sahib computer can stay on for weeks: ask again now and then, so `disabled` or a changed
+  // list reaches it without a relaunch.
+  setInterval(() => ask(true), RECHECK_MS);
 };

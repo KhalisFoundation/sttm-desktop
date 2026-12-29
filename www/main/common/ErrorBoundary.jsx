@@ -1,6 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 
+const { ipcRenderer } = require('electron');
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
@@ -65,6 +66,11 @@ class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     persist(this.props.label || 'render', error, info && info.componentStack);
+    try {
+      ipcRenderer.send('autopilot-crash', `[${this.props.label || 'render'}] ${safeText(error)}`);
+    } catch (_) {
+      /* best-effort */
+    }
   }
 
   // Nothing in its place: the part that failed goes away and the rest of STTM carries on. The cause is
