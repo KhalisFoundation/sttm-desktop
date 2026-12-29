@@ -98,7 +98,6 @@ export const ShabadText = ({
     akhandpatt,
     defaultPaneId,
     teleprompterFontSize,
-    vishraamSource,
   } = useStoreState((state) => state.userSettings);
 
   const {
@@ -415,7 +414,6 @@ export const ShabadText = ({
           versesRead: paneAttributes.versesRead ? [...paneAttributes.versesRead] : [],
           homeVerse: paneAttributes.homeVerse,
           akhand: akhandLines ? { lines: akhandLines } : null,
-          vishraamSource,
         }),
       );
     }

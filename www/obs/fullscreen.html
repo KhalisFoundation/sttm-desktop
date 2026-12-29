@@ -96,6 +96,7 @@
     };
 
     let prefs = {};
+    let source; // the Vishraam Source in Settings
     let pangti = null; // the pangti that is up, or null for a slide or an announcement
     const writePangti = () => {
       const { fullscreenLarivaar: larivaar, fullscreenVishraam: vishraam } = prefs;
@@ -105,7 +106,8 @@
         return;
       }
       part('gurmukhi').innerHTML = pangtiHtml(pangti.text, {
-        ...pangti,
+        visraam: pangti.visraam,
+        source,
         larivaar,
         vishraam,
         assist: prefs.fullscreenLarivaarAssist,
@@ -127,7 +129,7 @@
         translation: Line[translationChoice] || Line[settings.translation] || Line.English,
         teeka: Line.Punjabi,
       });
-      pangti = { text: Line.Gurmukhi, visraam: Line.Visraam, source: request.vishraamSource };
+      pangti = { text: Line.Gurmukhi, visraam: Line.Visraam };
       writePangti();
       fit();
     });
@@ -142,6 +144,14 @@
       write({});
       target.innerHTML = text || '';
       target.hidden = false;
+      fit();
+    });
+
+    // The Vishraam Source comes with the teleprompter's look.
+    socket.on('teleprompter-prefs', (data) => {
+      if (data.vishraamSource === source) return;
+      source = data.vishraamSource;
+      writePangti();
       fit();
     });
 

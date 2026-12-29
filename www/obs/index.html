@@ -90,14 +90,15 @@
         .join(overlayLarivaar ? '<wbr>' : ' ');
     };
 
-    const pangti = ({ Gurmukhi, Visraam }, source) => {
+    let vishraamSource;
+    const pangti = ({ Gurmukhi, Visraam }) => {
       const { overlayLarivaar, larivaarAssist, showVishraam } = overlayPrefs || {};
       return pangtiHtml(Gurmukhi, {
         larivaar: overlayLarivaar,
         assist: larivaarAssist,
         vishraam: showVishraam,
         visraam: Visraam,
-        source,
+        source: vishraamSource,
       });
     };
 
@@ -172,10 +173,10 @@
     window.addEventListener('resize', keepWhole);
     document.fonts.addEventListener('loadingdone', keepWhole);
 
-    const writeLine = ({ Line, languageSettings, akhand, vishraamSource }) => {
+    const writeLine = ({ Line, languageSettings, akhand }) => {
       document.body.classList.remove('text-mode');
-      lineBeforeAnnouncement = { Line, languageSettings, akhand, vishraamSource };
-      getElements('.o-gurbani').setProperty('innerHTML', pangti(Line, vishraamSource));
+      lineBeforeAnnouncement = { Line, languageSettings, akhand };
+      getElements('.o-gurbani').setProperty('innerHTML', pangti(Line));
 
       let translation = '';
       let transliteration = '';
@@ -193,7 +194,7 @@
 
       document.querySelector('.overlay-wrapper').hidden =
         Line.Gurmukhi === '' && Line.English === '';
-      writeAkhand(akhand, languageSettings, vishraamSource);
+      writeAkhand(akhand, languageSettings);
       spaceLines();
       keepWhole();
     };
@@ -201,7 +202,7 @@
     // Akhand Paath view (sent while STTM shows it): the pangti before (dimmed) and the current
     // one, each with its translation right under it, in smaller text. Written into the overlay's
     // own Gurbani place, so it follows the overlay's Position, colours, fonts and background.
-    const writeAkhand = (akhand, languageSettings, vishraamSource) => {
+    const writeAkhand = (akhand, languageSettings) => {
       const lines = (akhand && akhand.lines) || [];
       const cur = lines.findIndex((l) => l.current);
       document.body.classList.toggle('akp-mode', cur >= 0);
@@ -222,7 +223,7 @@
       const block = (l, cls) => {
         const tr = overlayValue('showTranslation', prefs) ? l[lang] || l.English || '' : '';
         const pu = prefs.showPunjabi === true ? l.Punjabi || '' : '';
-        return `<span class="${cls}"><span class="akp-g">${pangti(l, vishraamSource)}</span>` +
+        return `<span class="${cls}"><span class="akp-g">${pangti(l)}</span>` +
           (pu ? `<span class="akp-t" style="${punjabiStyle}">${pu}</span>` : '') +
           (tr ? `<span class="akp-t" style="${trStyle}">${tr}</span>` : '') + '</span>';
       };
@@ -412,7 +413,7 @@
 
       const $gurbaniWrapper = document.querySelectorAll('.o-gurbani');
 
-      const { Line, vishraamSource } = lineBeforeAnnouncement;
+      const { Line } = lineBeforeAnnouncement;
       const showsPangti = Line && !document.body.classList.contains('text-mode');
       $gurbaniWrapper.forEach($gurbani => {
         let line = '';
@@ -420,7 +421,7 @@
         // Akhand Paath view: rewritten whole below, never from the block as one text.
         if ($gurbani.querySelector('.akp-cur')) return;
         if (showsPangti) {
-          $gurbani.innerHTML = pangti(Line, vishraamSource);
+          $gurbani.innerHTML = pangti(Line);
           return;
         }
         if ($gurbani.children.length) {
@@ -429,8 +430,7 @@
         $gurbani.innerHTML = assist(line, overlayLarivaar, larivaarAssist);
       });
       if (document.body.classList.contains('akp-mode') && lineBeforeAnnouncement.akhand) {
-        writeAkhand(lineBeforeAnnouncement.akhand, lineBeforeAnnouncement.languageSettings,
-          vishraamSource);
+        writeAkhand(lineBeforeAnnouncement.akhand, lineBeforeAnnouncement.languageSettings);
       }
 
       // Apply the font weight and italic to translation and transliteration
@@ -476,6 +476,14 @@
     // The Blank slide: nothing of the overlay is shown until something else goes up.
     socket.on('overlay-blank', blank => {
       if (!preview) document.body.classList.toggle('overlay-off', !!blank);
+    });
+
+    // The Vishraam Source in Settings comes with the teleprompter's look. A slide or an announcement
+    // that is up stays as it is.
+    socket.on('teleprompter-prefs', (data) => {
+      if (data.vishraamSource === vishraamSource) return;
+      vishraamSource = data.vishraamSource;
+      if (overlayPrefs && !document.body.classList.contains('text-mode')) applyOverlayPrefs();
     });
 
     socket.on('update-prefs', data => {

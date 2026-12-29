@@ -4,6 +4,7 @@ import { ipcRenderer } from 'electron';
 const PREFIX = 'webTeleprompter';
 
 // The look of the teleprompter page (Settings > Teleprompter), sent to it (app.js) whenever it changes.
+// The Vishraam Source goes with it: the Bani Overlay and Fullscreen pages take it from here too.
 export const useTeleprompterPrefs = (userSettings) => {
   const prefs = { vishraamSource: userSettings.vishraamSource };
   Object.keys(userSettings)
