@@ -5,7 +5,7 @@ const PREFIX = 'webTeleprompter';
 
 // The look of the teleprompter page (Settings > Teleprompter), sent to it (app.js) whenever it changes.
 export const useTeleprompterPrefs = (userSettings) => {
-  const prefs = {};
+  const prefs = { vishraamSource: userSettings.vishraamSource };
   Object.keys(userSettings)
     .filter((name) => name.startsWith(PREFIX))
     .forEach((name) => {
