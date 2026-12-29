@@ -57,7 +57,7 @@ const kathaBack = (sm, now, heardAt) => now - (heardAt || 0) >= KATHA_BACK_MS &&
 // A Shabad is opened while someone may be speaking: what is kept. ng: { sm, katha, chosen, spokenSkip } before it.
 // - The sevadaar's pick: no slide over it, and no quoted pangti in its place, before the speaking is over.
 // - Autopilot's: a pangti said in the katha (found), so the slide comes back after it. What the sevadaar had
-//   chosen is no longer on screen, unless it is the same Shabad.
+//   chosen is no longer on screen, unless it is the same Shabad or the Bani it is of.
 const spokenAtLock = (ng, now, { manual, same }) => {
   if (manual) {
     const talk = !!ng.spokenSkip || !!ng.katha || spokenOn(ng.sm, now);

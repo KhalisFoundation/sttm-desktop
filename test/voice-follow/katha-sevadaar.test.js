@@ -306,3 +306,12 @@ test('katha after Simran keeps the slide', { skip: !userData }, async (t) => {
   await afterSimran({ hear, slideUp });
   assert.equal(slideUp(), true);
 });
+
+test('a Shabad picked in the katha stays when its Bani opens', { skip: !userData }, async (t) => {
+  const { driver, hear, quote } = await diwan(t);
+  assert.notEqual(await hear(SPOKEN, 20), null);
+  await quote(OTHER, 0, { manual: true });
+  await quote('bani:1000', 0, { promote: true });
+  assert.equal(driver.snapshot().current, 'bani:1000');
+  assert.equal(await hear(SPOKEN, 40), null, 'the slide covered it');
+});

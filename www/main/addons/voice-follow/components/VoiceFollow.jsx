@@ -4963,7 +4963,7 @@ const VoiceFollow = () => {
         ngTakeDown('lock');
         const kept = spokenAtLock(ngRef.current, Date.now(), {
           manual: !!opts.manual,
-          same: cand.shabadId === fromId,
+          same: cand.shabadId === fromId || !!opts.promote, // promoted: the Bani that Shabad is of
         });
         ngRef.current = {
           ...ngFresh(),
