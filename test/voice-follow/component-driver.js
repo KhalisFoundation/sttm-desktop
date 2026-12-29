@@ -492,8 +492,8 @@ ${comparisonMarker}`,
       await settle();
       return bridge.snapshot();
     },
-    lock: async (candidate) => {
-      await bridge.autopilotLock(candidate);
+    lock: async (candidate, opts) => {
+      await bridge.autopilotLock(candidate, opts);
       await settle();
     },
     // The Ardas is recognised.

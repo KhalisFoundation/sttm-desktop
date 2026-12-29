@@ -28,6 +28,7 @@ const { readCorpus } = require('./canonical-corpus');
 const userData = process.env.VF_BANIDB_USER_DATA;
 const SHABAD = 4721;
 const OTHER = 333375; // a pangti of this Shabad is quoted in the katha
+const HUKAMNAMA = 2803; // a Shabad that is not part of a Bani
 const SPOKEN = { speech: 0.9, singing: 0, music: 0 };
 const SUNG = { speech: 0, singing: 0.9, music: 0.9 };
 
@@ -39,9 +40,16 @@ async function diwan(t, { shabad = true } = {}) {
   const verses = [...new Set(rows.map((x) => x.verseId))].sort((a, b) => a - b);
   const engine = require('../../www/main/addons/voice-follow/engine');
   const { speechMusic } = engine;
+  const sessionLog = require('../../www/main/addons/voice-follow/engine/session-log');
+  const { logEvent } = sessionLog;
+  const why = []; // why each slide went up
+  sessionLog.logEvent = (type, fields) => {
+    if (type === 'not_gurbani' && fields.visible) why.push(fields.why);
+    return null;
+  };
   let sound = SUNG;
   let words = null; // what the speech model hears
-  let saying = null; // { line, words }: said along this pangti, a word at a time, for so many words
+  let saying = null; // said from this pangti on, a word at a time, so many words, each pangti this many
   const scripted = async (lines) => ({
     cur: 0,
     verseIds: lines.map((l) => l.verseId),
@@ -50,7 +58,8 @@ async function diwan(t, { shabad = true } = {}) {
     push: async () => {
       if (!saying || saying.word >= saying.words) return null; // speaking: the follower does not move on
       saying.word += 1;
-      return { lineIndex: saying.line, wordIndex: saying.word, confidence: 0.95 };
+      const lineIndex = saying.line + Math.floor((saying.word - 1) / saying.each);
+      return { lineIndex, wordIndex: saying.word, confidence: 0.95 };
     },
   });
   const own = {
@@ -86,6 +95,7 @@ async function diwan(t, { shabad = true } = {}) {
   t.after(async () => {
     await driver.stop();
     Object.assign(engine, own);
+    sessionLog.logEvent = logEvent;
   });
   await driver.start();
   // Hears this for some seconds; how long until the slide went up in that time, or null.
@@ -111,25 +121,25 @@ async function diwan(t, { shabad = true } = {}) {
     await hear(SUNG, 25);
   }
   // The switch judge settles on another Shabad, though none of its pangtis was clearly heard.
-  const quote = async (shabadId = OTHER, line = 0) => {
+  const quote = async (shabadId = OTHER, line = 0, opts = undefined) => {
     const found = all.filter((x) => x.shabadId === shabadId);
     const { verseId, ascii } = found[line];
-    await driver.lock({ shabadId, verseId, verse: ascii });
+    await driver.lock({ shabadId, verseId, verse: ascii }, opts);
     return driver.snapshot().current;
   };
-  const say = (line, count) => {
-    saying = { line, words: count, word: 0 };
+  const say = (line, count, each = count) => {
+    saying = { line, words: count, word: 0, each };
   };
   // Another Shabad's pangtis are found one after the other, until it opens.
-  const readOn = async () => {
+  const readOn = async (shabadId = OTHER) => {
     const before = driver.snapshot().current;
     for (let line = 0; line < 5 && driver.snapshot().current === before; line += 1) {
-      await quote(OTHER, line);
+      await quote(shabadId, line);
       if (driver.snapshot().current === before) await hear(SPOKEN, 4);
     }
-    assert.equal(driver.snapshot().current, 'bani:1000');
+    assert.equal(driver.snapshot().current, shabadId === OTHER ? 'bani:1000' : shabadId);
   };
-  return { driver, verses, hear, quote, say, readOn };
+  return { driver, verses, hear, quote, say, readOn, why };
 }
 
 test('the slide goes up soon after someone starts speaking', { skip: !userData }, async (t) => {
@@ -250,4 +260,23 @@ test('katha, then an Ardas: the Hukamnama is not a quote', { skip: !userData }, 
   await hear(SPOKEN, 70);
   await readOn();
   assert.equal(await hear(SPOKEN, 16), null, 'the slide covered it');
+});
+
+test('a Hukamnama read slowly after an Ardas is not covered', { skip: !userData }, async (t) => {
+  const { driver, hear, readOn, say, why } = await diwan(t);
+  driver.ardas();
+  await hear(SPOKEN, 70);
+  await readOn(HUKAMNAMA);
+  say(0, 30, 6); // five pangtis read in 15 s, then not heard clearly
+  why.length = 0;
+  await hear(SPOKEN, 40);
+  assert.deepEqual(why, []);
+});
+
+test('a Shabad picked before the speaking starts has its 20 s', { skip: !userData }, async (t) => {
+  const { driver, hear, quote } = await diwan(t);
+  await quote(HUKAMNAMA, 0, { manual: true });
+  assert.equal(driver.snapshot().current, HUKAMNAMA);
+  const after = await hear(SPOKEN, 40);
+  assert.ok(after == null || after >= 20, `after ${after} s`);
 });

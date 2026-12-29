@@ -219,7 +219,7 @@ const {
   startProbation,
   moveProbation,
   probationPassed,
-  ARDAS_SAME_MS,
+  afterArdas,
   readOn: heldReadOn,
   noteNextMove,
   ardasReadOn,
@@ -2573,7 +2573,7 @@ const VoiceFollow = () => {
     levels: [],
     katha: null, // someone is speaking (spoken.js): { moves, found }, found: a pangti said in it was shown
     chosen: null, // what the sevadaar chose while someone speaks: { moves }, until it is read on
-    chosenAt: 0, // the sevadaar moved to another pangti of this Shabad
+    chosenAt: 0, // the sevadaar picked this Shabad, or moved to another pangti of it
     spokenSkip: false, // the sevadaar took that slide down, or picked a Shabad: not again for this katha
     progress: [],
     sm: [],
@@ -2586,6 +2586,7 @@ const VoiceFollow = () => {
     floor: [], // a quiet chunk (25th percentile) of every NG_FLOOR_BUCKET_MS in the last NG_FLOOR_MS
     floorNow: null, // { t, v: [] }: the chunk levels of the bucket being filled
     strongSeen: null, // { [shabadId]: t }: strong matches seen while talking or held
+    ardasOn: 0, // when an Ardas hold was last on
     ardasAt: 0, // when the Ardas going on (or last heard) was recognised
     heldLines: null, // { [shabadId]: { [verseId]: t } }: pangtis found while an Ardas hold is on
     holdLogAt: 0,
@@ -3187,6 +3188,7 @@ const VoiceFollow = () => {
     if (baniIdOf(currentShabadIdRef.current) != null) return false;
     if (followerRef.current && followerRef.current.readBani) return false;
     if (paathSeqRef.current && paathSeqRef.current.on) return false;
+    if (afterArdas(ng, now)) return false; // the Hukamnama is read out: only the 30 s katha check
     return spokenSlide(ng.sm, now, {
       heardAt: Math.max(ng.lastFit, ng.lastProgress),
       lockedAt: Math.max(lastAutoDecisionRef.current || 0, ng.chosenAt),
@@ -3296,6 +3298,7 @@ const VoiceFollow = () => {
           why: 'cleared',
         });
       }
+      if (ng.hold && ng.hold.kind === 'ardas') ng.ardasOn = now;
       if (ng.hold) {
         // A hold needs a Waheguru slide on screen (ours, or the sevadaar's own) and ends at
         // the failsafe cap.
@@ -3335,7 +3338,7 @@ const VoiceFollow = () => {
         ng.ours &&
         !ng.quietUp &&
         !(ng.hold && ng.hold.kind === 'ardas') &&
-        !(ng.ardasAt && now - ng.ardasAt < ARDAS_SAME_MS) &&
+        !afterArdas(ng, now) &&
         spokenOn(ng.sm, now)
       ) {
         ngKathaStarts();
@@ -4970,6 +4973,7 @@ const VoiceFollow = () => {
           // sevadaar picked is not covered before this Simran is over.
           simran: ngRef.current.simran,
           simranSkip,
+          chosenAt: opts.manual ? Date.now() : 0,
           ...kept, // the katha going on, and what the sevadaar chose in it
           fatehDone: ngRef.current.simran.fatehAt, // a Fateh before the lock is not over this Shabad
           floor: ngRef.current.floor, // the room's background noise is not undone by a lock
