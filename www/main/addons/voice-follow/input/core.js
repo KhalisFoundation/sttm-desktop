@@ -15,8 +15,8 @@ const PARAMS = {
   CLIP: 0.985, // a sample this close to full scale counts as cut off
   HOT_SHARE: 0.5, // too hot: at least this share of the last HOT_S had cut-off tops...
   HOT_S: 5,
-  CLEAN_SHARE: 0.05, // ...clean again: at most this share of the last CLEAN_S
-  CLEAN_S: 60,
+  CLEAN_SHARE: 0.2, // ...clean again: at most this share of the last CLEAN_S, and that long on the mic
+  CLEAN_S: 10, // (chosen on 9 hall recordings of 27 Dec 2026; shorter goes back and forth more)
   MIC_ALIVE_DB: -60, // never change to a microphone that hears nothing (muted, wrong device)
   FADE_S: 0.05, // from one source to the other
   TARGET_DB: -20, // a quiet input is raised towards this loudness...
@@ -193,6 +193,7 @@ function createCore(rate, P) {
         hotShare: share(line, hotLen),
         lineDb: line.levelDb,
         micDb: mic.levelDb,
+        micHotShare: share(mic, hotLen), // the microphone's own sound is cut off too
         gainDb: s.gainDb,
       };
     },

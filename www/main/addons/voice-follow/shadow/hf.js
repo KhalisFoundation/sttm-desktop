@@ -113,7 +113,7 @@ Audio captured from STTM Desktop (Voice-Follow experimental build).
 | File | Description |
 |------|-------------|
 | verse_timestamps.csv | verseId,timestamp_seconds rows |
-| sttm/ | Voice-Follow: the CSV as push_sttm_desktop_recording.py takes it, session timelines, score |
+| sttm/ | Voice-Follow: the CSV as push_sttm_desktop_recording.py takes it, session timelines, score, and mic.flac (the laptop's own microphone, when a line-in was too hot) |
 `;
 
 // The parquet shard datasets' push_to_hub writes for Dataset.from_dict({source_url, audio,
@@ -342,6 +342,16 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
     duration = await sessionToFlac(dir, flacFile);
   }
   if (!(duration > 1)) throw new Error(NO_AUDIO);
+  // The laptop's own microphone, when it was used (standby.js). The recording goes up without it if
+  // it cannot be read.
+  const micFile = path.join(out, 'mic.flac');
+  if (!fs.existsSync(micFile)) {
+    try {
+      if (!(await sessionToFlac(dir, micFile, 'mic'))) fs.rmSync(micFile, { force: true });
+    } catch (_) {
+      fs.rmSync(micFile, { force: true });
+    }
+  }
   const datasetType = datasetTypeOf(dir);
   fs.writeFileSync(path.join(out, `${timestamp}.csv`), verseCsv(dir));
   fs.writeFileSync(
@@ -386,6 +396,7 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
     ]
       .filter((f) => fs.existsSync(path.join(dir, f)))
       .map((f) => entry(f, `sttm/${f}`)),
+    ...(fs.existsSync(micFile) ? [entry('mic.flac', 'sttm/mic.flac')] : []),
   ];
   await ensureRepo(token, repo);
   await commit(

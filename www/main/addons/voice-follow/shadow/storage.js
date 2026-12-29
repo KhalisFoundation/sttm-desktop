@@ -32,7 +32,7 @@ function freeBytes(dir) {
 const canStart = (dir) => freeBytes(dir) >= SHADOW_MIN_FREE_START_BYTES;
 const mustStop = (dir) => freeBytes(dir) < SHADOW_MIN_FREE_RUN_BYTES;
 
-const isAudio = (f) => /^audio-(pre|\d+)\.(wav|webm)$/.test(f);
+const isAudio = (f) => /^(audio-(pre|\d+)\.(wav|webm)|mic-\d+\.wav)$/.test(f);
 
 const sizeOf = (full) => {
   try {

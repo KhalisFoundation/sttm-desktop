@@ -59,9 +59,10 @@ function flushActivity(upTo) {
       level: Math.round(S.act.level * 1000) / 1000,
       letters: S.act.letters,
     };
+    if (S.act.input) Object.assign(line, S.act.input);
     if (S.audio) line.text = S.act.text;
     writeLine('activity.jsonl', line);
-    S.act = { sec: S.act.sec + 1, level: 0, letters: 0, text: '' };
+    S.act = { sec: S.act.sec + 1, level: 0, letters: 0, text: '', input: S.act.input };
   }
 }
 
@@ -157,6 +158,25 @@ function level(rms) {
   if (rms > S.act.level) S.act.level = rms;
 }
 
+// What the models listen to this second and how loud it is (input/autoInput.js): the source, the gain
+// on it, each input's loudness (dB) and the share of its last 5 s with cut-off tops. null: nothing
+// listens just now.
+function input(v) {
+  if (!S) return;
+  if (!v) {
+    S.act.input = null;
+    return;
+  }
+  const two = (x) => Math.round(x * 100) / 100;
+  S.act.input = {
+    source: v.source,
+    gainDb: Math.round(v.gainDb * 10) / 10,
+    lineDb: Math.round(v.lineDb),
+    lineHot: two(v.hotShare),
+  };
+  if (v.mic) Object.assign(S.act.input, { micDb: Math.round(v.micDb), micHot: two(v.micHotShare) });
+}
+
 // Text of the latest recognised window ('' = nothing recognisable was heard).
 function heard(text) {
   const letters = text.replace(/\s+/g, '').length;
@@ -203,6 +223,7 @@ module.exports = {
   setPanel,
   lastOf,
   level,
+  input,
   heard,
   setPaused,
   setDriver,

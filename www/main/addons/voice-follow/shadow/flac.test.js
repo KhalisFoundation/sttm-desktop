@@ -77,6 +77,17 @@ describe('Hugging Face audio', () => {
     assert.equal(fs.existsSync(`${out}.part`), false);
   });
 
+  it('the laptop’s own microphone goes in a file of its own', async () => {
+    const [line, a, b] = [pcm(2, 3), pcm(1.5, 1), pcm(1, 2)];
+    segment('audio-000.wav', line);
+    segment('mic-000.wav', a);
+    segment('mic-001.wav', b);
+    const out = path.join(dir, 'mic.flac');
+    assert.equal(await sessionToFlac(dir, out, 'mic'), 2.5);
+    assert.ok(decode(out).equals(Buffer.concat([a, b])));
+    assert.equal(await sessionToFlac(dir, path.join(dir, 'x.flac')), 2);
+  });
+
   it('a session with no audio gives a length of 0', async () => {
     assert.equal(await sessionToFlac(dir, path.join(dir, 'x.flac')), 0);
   });

@@ -27,6 +27,7 @@ function speechModelName() {
 const pcm = require('../../../data-recording/pcm');
 const { openMic, onChosenMic, choiceChanged } = require('./mic');
 const autoInput = require('../input/autoInput');
+const { createStandby } = require('./standby');
 const storage = require('./storage');
 const { logDir } = require('../engine/session-log');
 const { vfAnalytics } = require('../components/vfAnalytics');
@@ -35,8 +36,10 @@ const { vfAnalytics } = require('../components/vfAnalytics');
 // tab (the sevadaar drives, both models listen: A/B/C) until both are off (recording.js), then
 // uploads. One folder per session under <userData>/voice-follow/shadow/<id>/:
 //   audio-000.wav ...  - what the microphone heard (16 kHz mono WAV), one per SHADOW_SEGMENT_MS
+//   mic-000.wav ...    - the laptop's own microphone, once it was used instead of a line-in that was too
+//                        hot (standby.js)
 //   human.jsonl        - the sevadaar's own screen changes (the human label; source.js)
-//   activity.jsonl     - per second: microphone loudness and letters heard
+//   activity.jsonl     - per second: microphone loudness, letters heard, and which input the models hear
 //   zipformer.jsonl, sidak.jsonl - what each model showed or would have shown (ab.js: one runs in the
 //                        panel, the other in the second window on the same audio)
 //   <model>-events.jsonl - the second window's own events: when it could listen, how fast it is
@@ -488,7 +491,15 @@ const ShadowCollector = () => {
         const abOff = ab().subscribe(() => {
           if (sessionRef.current === s && s.recording) listenSecond();
         });
-        s.off = () => [secondOff, nameSecond, abOff].forEach((f) => f());
+        s.standby = createStandby({
+          dir,
+          input: autoInput,
+          open: pcm.open,
+          event,
+          done: (file) => uploader.enqueue(dir, file),
+        });
+        const inputOff = autoInput.subscribe(bus.input);
+        s.off = () => [secondOff, nameSecond, abOff, inputOff].forEach((f) => f());
         const endSegment = () => {
           if (!s.recording) return;
           s.recording = false;
@@ -526,6 +537,7 @@ const ShadowCollector = () => {
           moveMic = false;
           try {
             endSegment();
+            s.standby.rotate();
           } catch (_) {
             /* already stopped */
           }
@@ -587,11 +599,12 @@ const ShadowCollector = () => {
       second.stop();
       if (s.off) s.off();
       if (s.heard) s.heard.release();
-      let written = Promise.resolve();
+      const written = [];
       try {
         writeRecorderHealth(s);
         s.recording = false;
-        written = s.rec.close();
+        written.push(s.rec.close());
+        if (s.standby) written.push(s.standby.stop());
       } catch (_) {
         /* already stopped */
       }
@@ -601,8 +614,8 @@ const ShadowCollector = () => {
         /* already gone */
       }
       bus.end();
-      // Upload once the last audio file is fully on disk.
-      if (quitting !== true) written.then(() => uploader.enqueueSession(s.dir));
+      // Upload once the last audio files are fully on disk.
+      if (quitting !== true) Promise.all(written).then(() => uploader.enqueueSession(s.dir));
     };
     const onUnload = () => stop(true);
     window.addEventListener('beforeunload', onUnload);

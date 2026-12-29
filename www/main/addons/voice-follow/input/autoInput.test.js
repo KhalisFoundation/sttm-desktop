@@ -31,12 +31,19 @@ const play = (core, seconds, line, micFn, from = 0) => {
 const peak = (x) => x.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
 const rmsDb = (x) => 10 * Math.log10(x.reduce((a, v) => a + v * v, 0) / x.length);
 
-test('a hot line-in goes to the microphone after 5 s, and back after a clean minute', () => {
+test('a hot line-in goes to the microphone after 5 s, and back after 10 clean seconds', () => {
   const core = createCore(RATE, PARAMS);
   assert.strictEqual(play(core, 4, cut(tone(2)), mic).end.source, 'line');
   assert.strictEqual(play(core, 2, cut(tone(2)), mic).end.source, 'mic');
-  assert.strictEqual(play(core, 55, tone(0.3), mic).end.source, 'mic');
-  assert.strictEqual(play(core, 8, tone(0.3), mic).end.source, 'line');
+  assert.strictEqual(play(core, 7, tone(0.3), mic).end.source, 'mic');
+  assert.strictEqual(play(core, 6, tone(0.3), mic).end.source, 'line');
+});
+
+test('a line-in still cut off a third of the time keeps the microphone', () => {
+  const core = createCore(RATE, PARAMS);
+  play(core, 7, cut(tone(2)), mic);
+  const some = (i) => (i % (3 * RATE) < RATE ? cut(tone(2))(i) : tone(0.3)(i));
+  assert.ok(play(core, 60, some, mic).states.every((s) => s.source === 'mic'));
 });
 
 test('one loud moment changes nothing', () => {

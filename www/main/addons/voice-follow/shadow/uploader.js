@@ -133,8 +133,8 @@ function scanPending() {
       if (!st.isFile()) return; // hf/ holds Hugging Face build files, not session data
       const { size } = st;
       const live = require('./bus').sessionDir() === dir; // eslint-disable-line global-require
-      // The live session's current audio segment is still being written: skip it.
-      if (live && /^audio-\d+\.(webm|wav)$/.test(file)) return;
+      // The live session's current audio segments are still being written: skip them.
+      if (live && /^(audio|mic)-\d+\.(webm|wav)$/.test(file)) return;
       if (live && LIVE_FILES.includes(file)) return;
       if (done[file] !== size) enqueue(dir, file);
     });

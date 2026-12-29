@@ -1,7 +1,7 @@
 // One listening graph for Voice Autopilot: the chosen input and, when that is a mixer's line-in,
 // the laptop's own microphone standing by. core.js decides which of them the models hear, and how
 // far a quiet one is raised. The recording is not made from this: it keeps the chosen input as it
-// came (shadow/ShadowCollector.jsx).
+// came (shadow/ShadowCollector.jsx), and the microphone beside it once it was used (shadow/standby.js).
 //
 // Both engines (this panel's and the A/B's second window) listen to the same graph, so they always hear the same source.
 // VF_AUTO_INPUT=0 switches it off: the chosen input as it is, as before.
@@ -68,7 +68,7 @@ const standbyFor = (label, devices) => {
 const live = (s) => s.getAudioTracks().some((t) => t.readyState === 'live');
 
 const listeners = new Set();
-let view = null; // { source, stay, gainDb, hotShare, lineDb, micDb, line, mic } while listening
+let view = null; // { source, stay, gainDb, hotShare, lineDb, micDb, micHotShare, line, mic } while listening
 const tell = (next, changed) => {
   view = next;
   listeners.forEach((f) => f(view, changed));
@@ -205,4 +205,16 @@ const stayOnLine = (on) => {
   if (graph) graph.node.port.postMessage({ stay: on });
 };
 
-module.exports = { listen, stayOnLine, subscribe, view: () => view, standbyFor, workletSrc };
+// The laptop's own microphone while it stands by, as it gives it (shadow/standby.js records it), or null.
+const micStream = () =>
+  graph && graph.micStream && live(graph.micStream) ? graph.micStream : null;
+
+module.exports = {
+  listen,
+  stayOnLine,
+  subscribe,
+  view: () => view,
+  micStream,
+  standbyFor,
+  workletSrc,
+};

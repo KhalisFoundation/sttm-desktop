@@ -121,11 +121,12 @@ async function wavPcm(file) {
 // Writes `out` (a 16 kHz mono FLAC) from the session's audio: the pre-roll first, then the
 // segments in order (WAV, or WebM from older builds). Returns the duration in seconds. A
 // segment that will not read (a crash mid-write) is skipped.
-async function sessionToFlac(dir, out) {
+// kind 'mic': the laptop's own microphone instead (standby.js).
+async function sessionToFlac(dir, out, kind = 'audio') {
   const files = fs.readdirSync(dir);
   const segs = [
-    ...files.filter((f) => f === 'audio-pre.wav'),
-    ...files.filter((f) => /^audio-\d+\.(webm|wav)$/.test(f)).sort(),
+    ...files.filter((f) => f === `${kind}-pre.wav`),
+    ...files.filter((f) => new RegExp(`^${kind}-\\d+\\.(webm|wav)$`).test(f)).sort(),
   ];
   const flac = await flacWriter(`${out}.part`);
   let samples = 0;

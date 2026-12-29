@@ -193,6 +193,27 @@ describe('shadow bus: usage log with recording off', () => {
     rows.forEach((r) => assert.equal('text' in r, false));
   });
 
+  it('each second says what the models listened to, and how loud it was', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-bus-'));
+    bus.begin(dir, Date.now() - 2500);
+    const v = { source: 'mic', gainDb: 0, hotShare: 0.512, lineDb: -2.4, micDb: -3.6 };
+    bus.input({ ...v, micHotShare: 0.333, mic: 'Microphone Array' });
+    bus.end();
+    const rows = activity(dir);
+    assert.ok(rows.length >= 2); // told about once a second: a second it misses keeps the last
+    rows.forEach(({ t, level, letters, text, ...heard }) =>
+      assert.deepEqual(heard, {
+        source: 'mic',
+        gainDb: 0,
+        lineDb: -2,
+        lineHot: 0.51,
+        micDb: -4,
+        micHot: 0.33,
+      }),
+    );
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it('a recording session still writes them', () => {
     const rows = run();
     assert.ok(rows.some((r) => r.text === 'abcdefgh ijk'));
