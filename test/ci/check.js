@@ -17,6 +17,11 @@ const METRICS = {
   slowestFindS: { label: 'Slowest Shabad to come up', unit: ' s', better: 'down', allow: 2 },
   rightPangtiPct: { label: 'Right pangti on screen', unit: '%', better: 'up', allow: 1 },
   pangtiLateS: { label: 'Pangti comes up after', unit: ' s', better: 'down', allow: 0.3 },
+  // Ardas, katha, announcements
+  holdAfterS: { label: 'Waheguru slide up after', unit: ' s', better: 'down', allow: 3 },
+  openedInTalkS: { label: 'A new Shabad opened during it', unit: ' s', better: 'down', allow: 1 },
+  // read Paath: minus is before the pangti is started
+  nextPangtiS: { label: 'Next pangti comes up', unit: ' s', better: 'near', allow: 0.3 },
 };
 
 function compare(now, before) {
@@ -24,9 +29,11 @@ function compare(now, before) {
     .filter((name) => name in now)
     .map((name) => {
       const { label, unit, better, allow } = METRICS[name];
-      const gain = (better === 'up' ? 1 : -1) * (now[name] - before[name]);
+      const change = now[name] - before[name];
+      // near: neither later nor sooner than the setting promises
+      const gain = better === 'near' ? -Math.abs(change) : (better === 'up' ? 1 : -1) * change;
       let result = 'same';
-      if (!Number.isFinite(gain) || gain < -allow - 1e-9) result = 'worse';
+      if (now[name] === null || !Number.isFinite(gain) || gain < -allow - 1e-9) result = 'worse';
       else if (gain > 1e-9) result = 'better';
       else if (gain < -1e-9) result = 'slightly worse, allowed';
       return { name, label, unit, before: before[name], now: now[name], result };
@@ -35,10 +42,15 @@ function compare(now, before) {
 
 function main() {
   const [clip, out, update] = process.argv.slice(2);
-  const key = JSON.parse(fs.readFileSync(path.join(__dirname, 'clips', `${clip}.json`), 'utf8'));
+  // paath-8: the recording paath with the next pangti speed at 8
+  const recording = clip.replace(/-\d$/, '');
+  const key = JSON.parse(
+    fs.readFileSync(path.join(__dirname, 'clips', `${recording}.json`), 'utf8'),
+  );
   const file = path.join(__dirname, 'baseline.json');
   const baseline = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const now = score(JSON.parse(fs.readFileSync(out, 'utf8')), key);
+  const replay = JSON.parse(fs.readFileSync(out, 'utf8'));
+  const now = score(replay, key);
   if (update === '--update') {
     baseline[clip] = now;
     fs.writeFileSync(file, `${JSON.stringify(baseline, null, 2)}\n`);
@@ -50,7 +62,9 @@ function main() {
   const better = rows.filter((r) => r.result === 'better');
   const show = (r, v) => (v === undefined ? 'none yet' : `${v}${r.unit}`);
   const text = [
-    `### Voice Autopilot on a known recording: ${key.name}`,
+    `### Voice Autopilot on a known recording: ${key.name}${
+      clip === recording ? '' : `, next pangti speed ${clip.slice(-1)}`
+    }`,
     '',
     '| | Before | This change | |',
     '|---|---|---|---|',
@@ -73,6 +87,16 @@ function main() {
     );
   }
   console.log(text.join('\n'));
+  if (worse.length) {
+    // what was on screen, by ID, to see where it went wrong
+    console.log(
+      `Now: ${JSON.stringify(now)}\nOn screen, second by second (IDs from the database):`,
+    );
+    replay.events.forEach((e) => {
+      const what = [e.shabadId, e.verseId, e.kind, e.visible].filter((x) => x != null);
+      console.log(`  ${e.t.toFixed(1)}  ${e.type}  ${what.join('  ')}`);
+    });
+  }
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text.join('\n')}\n`);
   }

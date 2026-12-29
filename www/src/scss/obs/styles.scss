@@ -1,5 +1,6 @@
 @import 'fonts';
 @import 'fullscreen';
+@import 'teleprompter';
 
 * {
   box-sizing: border-box;
@@ -61,7 +62,8 @@ body {
 
   span.normal-word,
   span.light-word {
-    word-break: break-word;
+    // A word is never broken: index.html makes the text smaller when one is wider than the box.
+    word-break: keep-all;
   }
 
   span.light-word {
@@ -94,11 +96,33 @@ body {
   display: none;
 }
 
-// Transliteration in the top/bottom layouts: off unless its switch is on; never in the
-// Akhand Paath view (two pangtis, each with its own translation) or when there is none.
-.translit-on:not(.akp-mode) .layout-top-bottom .o-transliteration:not(:empty) {
+// Punjabi translation and transliteration: shown when their switch is on (overlay-parts.js), never
+// in the Akhand Paath view (two pangtis, each with its own translations) or when there is none.
+.punjabi-on:not(.akp-mode) .o-teeka:not(:empty),
+.translit-on:not(.akp-mode) .o-transliteration:not(:empty) {
+  display: block;
+}
+
+.punjabi-on:not(.akp-mode) .layout-top-bottom .o-teeka:not(:empty),
+.translit-on:not(.akp-mode) .layout-top-bottom .o-transliteration:not(:empty),
+.punjabi-on.layout-classic:not(.akp-mode) .o-teeka:not(:empty),
+.translit-on.layout-classic:not(.akp-mode) .o-transliteration:not(:empty) {
   display: inline-block;
   white-space: pre-wrap;
+}
+
+// Not for a slide or an announcement, which is written in the translation's place.
+.translation-off:not(.text-mode) .o-translation {
+  display: none !important;
+}
+
+// "Fit text" writes a display of its own on the lines it has fitted: a line that is off, or not
+// for the Akhand Paath view, stays hidden all the same.
+body:not(.punjabi-on) .o-teeka,
+body:not(.translit-on) .o-transliteration,
+.akp-mode .o-teeka,
+.akp-mode .o-transliteration {
+  display: none !important;
 }
 
 .layout-top {
@@ -155,11 +179,6 @@ body {
       display: none;
     }
   }
-
-  .o-teeka,
-  .o-transliteration {
-    display: none;
-  }
 }
 
 .layout-vertical {
@@ -194,11 +213,6 @@ body {
       margin: auto;
     }
   }
-
-  .o-teeka,
-  .o-transliteration {
-    display: block;
-  }
 }
 
 .layout-vertical-left {
@@ -216,7 +230,9 @@ body {
 
   .content-bars-bottom {
     bottom: 0;
-    padding-right: 16vw;
+    // A large logo stands up out of the bar instead of losing its top.
+    overflow: visible;
+    padding-right: calc(var(--logo-size, 12vw) + 4vw);
     position: absolute;
     width: 100vw;
   }
@@ -230,18 +246,13 @@ body {
     padding-bottom: 3vh;
   }
 
-  .o-teeka,
-  .o-transliteration {
-    display: block;
-  }
-
   .content-bar {
     padding: 0.5% 3vw;
   }
 
   .logo-wrapper {
     bottom: 0;
-    height: 100%;
+    min-height: 100%;
     position: absolute;
     right: 0;
 
@@ -362,7 +373,7 @@ body {
 
   .sttm-logo-white {
     display: block;
-    width: 12vw;
+    width: var(--logo-size, 12vw);
   }
 }
 

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="bundle.css" />
   <script src="socket.io.js"></script>
   <script src="fitty.js"></script>
+  <script src="overlay-parts.js"></script>
 
   <script>
     const getElements = (selector) => {
@@ -83,10 +84,83 @@
           }
           return `<span class="${className}-word">${word}</span>`;
         })
-        .join(overlayLarivaar ? '' : ' ');
+        // Larivaar has no spaces to wrap at: a line may only turn between two words.
+        .join(overlayLarivaar ? '<wbr>' : ' ');
     };
 
+    // Every pangti is shown whole. A Gurbani word is never broken over two lines: when one is wider
+    // than its box, that box's Gurbani is made smaller until the word fits. Text too tall for its
+    // place is made smaller in the same way.
+    const keepWhole = () => {
+      if (!overlayPrefs) return;
+      const { layout, fitTextSwitch, gurbaniSize } = overlayPrefs;
+      if (fitTextSwitch && ['top', 'bottom'].includes(layout)) return;
+      const box = document.querySelector(
+        ['top', 'bottom'].includes(layout) ? '.layout-top-bottom' : '.other-layouts',
+      );
+      const parts = [
+        ['.o-gurbani', gurbaniSize],
+        ['.o-teeka', overlayValue('punjabiSize', overlayPrefs)],
+        ['.o-transliteration', overlayValue('transliterationSize', overlayPrefs)],
+        ['.o-translation', overlayPrefs.textSize],
+      ].map(([sel, size]) => ({ el: box.querySelector(sel), size }));
+      // The translation follows its box's size unless it has to be smaller.
+      parts.forEach(({ el, size }, i) => { el.style.fontSize = i === 3 ? '' : `${size}vh`; });
+
+      // For the Akhand Paath view's translations, which are written inside the Gurbani's place.
+      box.style.setProperty('--fit', 1);
+
+      const [{ el: gurbani }] = parts;
+      const style = getComputedStyle(gurbani);
+      const room = gurbani.parentElement.clientWidth -
+        parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const widest = Math.max(0, ...[...gurbani.querySelectorAll('.normal-word, .light-word')]
+        .map((word) => word.getBoundingClientRect().width));
+      if (room > 0 && widest > room) {
+        parts[0].size = (gurbaniSize * room * 0.98) / widest;
+        gurbani.style.fontSize = `${parts[0].size}vh`;
+      }
+
+      const top = box.querySelector('.content-top');
+      const bottom = box.querySelector('.content-bars-bottom');
+      const tooTall = (group) => {
+        if (group) {
+          // The rows inside give way before the group does, so they are looked at too.
+          return [group, ...group.querySelectorAll('div')]
+            .some((el) => el.scrollHeight > el.clientHeight + 1);
+        }
+        const height = top ? top.offsetHeight + bottom.offsetHeight : box.offsetHeight;
+        // A very short browser source: the box is never lower than its own least height.
+        const room = window.innerHeight * (layout === 'classic' ? 0.9 : 1);
+        return height > Math.max(room, parseFloat(getComputedStyle(box).minHeight) || 0) + 1;
+      };
+      const groups = layout.startsWith('vertical')
+        ? [top, box.querySelector('.content-bottom')]
+        : [null];
+      groups.forEach((group) => {
+        const mine = parts.filter(({ el }) => !group || group.contains(el));
+        for (let scale = 0.95; scale > 0.3 && tooTall(group); scale *= 0.95) {
+          box.style.setProperty('--fit', scale);
+          mine.forEach(({ el, size }) => { el.style.fontSize = `${size * scale}vh`; });
+        }
+      });
+    };
+
+    // The space above each part that is showing something, under the Gurbani.
+    const spaceLines = () => {
+      if (!overlayPrefs) return;
+      const gap = overlayValue('lineGap', overlayPrefs);
+      document.querySelectorAll('.o-translation, .o-teeka, .o-transliteration').forEach((el) => {
+        const shown = getComputedStyle(el).display !== 'none' && el.textContent.trim();
+        // No gap: the layout's own margins.
+        el.parentElement.style.marginTop = shown && gap ? `${gap}vh` : '';
+      });
+    };
+    window.addEventListener('resize', keepWhole);
+    document.fonts.addEventListener('loadingdone', keepWhole);
+
     const writeLine = (Line, larivaar, larivaarAssist, languageSettings, akhand) => {
+      document.body.classList.remove('text-mode');
       lineBeforeAnnouncement = { Line, larivaar, larivaarAssist, languageSettings, akhand };
       getElements('.o-gurbani').setProperty('innerHTML',
         assist(Line.Gurmukhi, larivaar, larivaarAssist));
@@ -108,6 +182,8 @@
       document.querySelector('.overlay-wrapper').hidden =
         Line.Gurmukhi === '' && Line.English === '';
       writeAkhand(akhand, larivaar, larivaarAssist, languageSettings);
+      spaceLines();
+      keepWhole();
     };
 
     // Akhand Paath view (sent while STTM shows it): the pangti before (dimmed) and the current
@@ -123,11 +199,19 @@
       const trStyle = [
         prefs.textFont ? `font-family: ${prefs.textFont}` : '',
         prefs.textColor ? `color: ${prefs.textColor}` : '',
-        prefs.textSize ? `font-size: ${Math.max(1.7, prefs.textSize * 0.62)}vh` : '',
+        prefs.textSize ? `font-size: calc(${Math.max(1.7, prefs.textSize * 0.62)}vh * var(--fit, 1))` : '',
       ].filter(Boolean).join('; ');
+      // Here the Punjabi translation is only shown when it was asked for, not by the layout.
+      const punjabiStyle = [
+        `font-family: ${overlayValue('punjabiFont', prefs)}`,
+        `color: ${overlayValue('punjabiColor', prefs)}`,
+        `font-size: calc(${Math.max(1.7, overlayValue('punjabiSize', prefs) * 0.62)}vh * var(--fit, 1))`,
+      ].join('; ');
       const block = (l, cls) => {
-        const tr = l[lang] || l.English || '';
+        const tr = overlayValue('showTranslation', prefs) ? l[lang] || l.English || '' : '';
+        const pu = prefs.showPunjabi === true ? l.Punjabi || '' : '';
         return `<span class="${cls}"><span class="akp-g">${assist(l.Gurmukhi, larivaar, larivaarAssist)}</span>` +
+          (pu ? `<span class="akp-t" style="${punjabiStyle}">${pu}</span>` : '') +
           (tr ? `<span class="akp-t" style="${trStyle}">${tr}</span>` : '') + '</span>';
       };
       getElements('.o-gurbani').setProperty('innerHTML',
@@ -137,6 +221,7 @@
 
     const writeText = (text, isGurmukhi, isAnnouncement) => {
       document.body.classList.remove('akp-mode');
+      document.body.classList.add('text-mode');
       let htmlCode;
       if (isAnnouncement && !isGurmukhi) {
         htmlCode = `<span>${text}</span>`;
@@ -147,24 +232,29 @@
         getElements('.o-gurbani').setProperty('innerHTML', htmlCode);
         getElements('.o-translation').setProperty('innerHTML', '');
       }
-      document.querySelector('.o-teeka').innerHTML = '';
+      getElements('.o-teeka').setProperty('innerHTML', '');
       getElements('.o-transliteration').setProperty('innerHTML', '');
     };
+
+    const LINES = 'span.o-gurbani, span.o-teeka, span.o-transliteration, span.o-translation';
 
     const applyOverlayPrefs = () => {
       const overlayColor = overlayPrefs.greenScreenToggle ? '#0f0' : 'transparent';
       const bgOpacity = Number(overlayPrefs.greenScreenToggle) || overlayPrefs.bgOpacity;
 
+      const setting = (name) => overlayValue(name, overlayPrefs);
+      const sideSpace = setting('sideSpace');
+
       const layoutContainer = document.querySelector('.layout-top-bottom');
       layoutContainer.style.color = overlayPrefs.textColor;
       layoutContainer.style.fontSize = `${(preview && overlayPrefs.fitTextSwitch) ? 3 : overlayPrefs.textSize}vh`;
-      layoutContainer.style.padding = `${overlayPrefs.fitTextSwitch ? '1vh 5%' : `${overlayPrefs.padding}vh 5%`}`;
+      layoutContainer.style.padding = `${overlayPrefs.fitTextSwitch ? 1 : overlayPrefs.padding}vh ${sideSpace}%`;
       layoutContainer.style.backgroundColor = `rgba(${hexToRgb(overlayPrefs.bgColor)}, ${bgOpacity})`;
 
       document.querySelectorAll('.content-top, .content-bottom').forEach(el => {
         el.style.color = overlayPrefs.textColor;
         el.style.fontSize = `${(preview && overlayPrefs.fitTextSwitch) ? 3 : overlayPrefs.textSize}vh`;
-        el.style.padding = `${overlayPrefs.fitTextSwitch ? '1vh 5%' : `${overlayPrefs.padding}vh 5%`}`;
+        el.style.padding = `${overlayPrefs.fitTextSwitch ? 1 : overlayPrefs.padding}vh ${sideSpace}%`;
         el.style.backgroundColor = `rgba(${hexToRgb(overlayPrefs.bgColor)}, ${bgOpacity})`;
       });
 
@@ -175,6 +265,7 @@
 
       if (!preview && ['top', 'bottom'].includes(overlayPrefs.layout)) {
         if (overlayPrefs.fitTextSwitch) {
+          (fitTextInstances || []).forEach((instance) => instance.unsubscribe());
           fitTextInstances = fitty('.layout-top-bottom .o-gurbani', {
             minSize: 18,
             maxSize: 36,
@@ -184,19 +275,21 @@
             maxSize: 24,
             multiLine: true,
           }));
-          if (overlayPrefs.showTransliteration) {
-            fitTextInstances.push(...fitty('.layout-top-bottom .o-transliteration', {
-              minSize: 14,
-              maxSize: 24,
-              multiLine: true,
-            }));
-          }
+          [['showPunjabi', '.o-teeka'], ['showTransliterationLine', '.o-transliteration']]
+            .filter(([name]) => setting(name))
+            .forEach(([, sel]) => {
+              fitTextInstances.push(...fitty(`.layout-top-bottom ${sel}`, {
+                minSize: 14,
+                maxSize: 24,
+                multiLine: true,
+              }));
+            });
         } else {
           if (fitTextInstances && fitTextInstances.length > 0) {
             fitTextInstances.forEach((instance) => instance.unsubscribe());
             fitTextInstances = [];
             document.querySelector('.layout-top-bottom .o-gurbani').style.whiteSpace = 'normal';
-            ['.o-translation', '.o-transliteration'].forEach((sel) => {
+            ['.o-translation', '.o-teeka', '.o-transliteration'].forEach((sel) => {
               const el = document.querySelector(`.layout-top-bottom ${sel}`);
               el.style.whiteSpace = 'normal';
               el.style.fontSize = 'inherit';
@@ -217,7 +310,6 @@
       const { gurbaniFont, textFont, toggleAnnouncement } = overlayPrefs;
       getElements('.o-gurbani').setProperty('fontFamily', gurbaniFont);
       getElements('.o-translation').setProperty('fontFamily', textFont);
-      getElements('.o-transliteration').setProperty('fontFamily', textFont);
 
       document.body.classList.add('layout-' + overlayPrefs.layout);
 
@@ -229,8 +321,10 @@
         document.querySelector('.layout-top-bottom').style.display = 'none';
       }
       document.body.classList.toggle('logo-off', !overlayPrefs.toggleLogo);
-      // Top/bottom layouts: the transliteration line shows only when its switch is on.
-      document.body.classList.toggle('translit-on', !!overlayPrefs.showTransliteration);
+      document.body.classList.toggle('translation-off', !setting('showTranslation'));
+      document.body.classList.toggle('punjabi-on', !!setting('showPunjabi'));
+      document.body.classList.toggle('translit-on', !!setting('showTransliterationLine'));
+      document.body.style.setProperty('--logo-size', `${setting('logoSize')}vw`);
 
       if (toggleAnnouncement) {
         if (hasAnnouncement && Object.keys(lastAnnouncement).length) {
@@ -246,10 +340,15 @@
 
       document.querySelectorAll('.content-top, .content-bars-bottom').forEach(el => {
         // Clear styles added by other overrides
-        document.querySelectorAll('span.o-gurbani, span.o-translation').forEach(spanEl => {
+        document.querySelectorAll(LINES).forEach(spanEl => {
           spanEl.style.backgroundColor = 'transparent';
+          spanEl.style.padding = '';
+          spanEl.style.lineHeight = '';
         });
-        document.querySelector('.overlay-wrapper').style.backgroundColor = 'transparent';
+        const wrapper = document.querySelector('.overlay-wrapper');
+        wrapper.style.backgroundColor = 'transparent';
+        wrapper.style.width = '';
+        wrapper.style.left = '';
       });
 
       // Special style overrides for vertical layout
@@ -262,7 +361,7 @@
             content.style.backgroundColor = 'transparent';
             content.style.padding = '0';
           });
-          el.style.width = `${overlayPrefs.padding} * 10%`;
+          el.style.width = `${setting('boxWidth')}%`;
           el.style.backgroundColor = `rgba(${hexToRgb(overlayPrefs.bgColor)}, ${bgOpacity})`;
         });
 
@@ -274,13 +373,27 @@
           const overlayBgColor = `rgba(${hexToRgb(overlayPrefs.bgColor)}, ${bgOpacity})`;
           el.style.padding = '0';
 
-          document.querySelectorAll('span.o-gurbani, span.o-translation').forEach(spanEl => {
+          document.querySelectorAll(LINES).forEach(spanEl => {
             spanEl.style.backgroundColor = overlayBgColor;
             spanEl.style.padding = `${overlayPrefs.padding}vh`;
             spanEl.style.lineHeight = '1.5em';
           });
-          document.querySelector('.overlay-wrapper').style.backgroundColor = 'transparent';
+          const wrapper = document.querySelector('.overlay-wrapper');
+          wrapper.style.backgroundColor = 'transparent';
+          wrapper.style.width = `${setting('boxWidth')}%`;
+          wrapper.style.left = `${(100 - setting('boxWidth')) / 2}%`;
         });
+
+      // The look of each part. While the text is fitted to the screen, its size is not set here.
+      const fitted = overlayPrefs.fitTextSwitch && ['top', 'bottom'].includes(overlayPrefs.layout);
+      [['.o-teeka', 'punjabi'], ['.o-transliteration', 'transliteration']].forEach(([sel, name]) => {
+        const lines = getElements(sel);
+        lines.setProperty('color', setting(`${name}Color`));
+        lines.setProperty('fontFamily', setting(`${name}Font`));
+        if (!fitted) lines.setProperty('fontSize', `${setting(`${name}Size`)}vh`);
+        else if (preview) lines.setProperty('fontSize', '');
+      });
+      spaceLines();
 
       document.body.style.backgroundColor = overlayColor;
 
@@ -289,10 +402,10 @@
       $gurbaniWrapper.forEach($gurbani => {
         let line = '';
         const { overlayLarivaar, larivaarAssist } = overlayPrefs;
-        // Akhand Paath view: rewritten whole below (splitting the whole block garbles it).
+        // Akhand Paath view: rewritten whole below, never from the block as one text.
         if ($gurbani.querySelector('.akp-cur')) return;
         if ($gurbani.children.length) {
-          line = [...$gurbani.children].map(word => word.innerHTML).join(' ');
+          line = [...$gurbani.querySelectorAll(':scope > span')].map(word => word.innerHTML).join(' ');
         }
         $gurbani.innerHTML = assist(line, overlayLarivaar, larivaarAssist);
       });
@@ -307,17 +420,25 @@
         el.style.fontWeight = overlayPrefs.textFormat.bold ? 900 : 400;
         el.style.fontStyle = overlayPrefs.textFormat.italic ? 'italic' : 'normal';
       });
+      keepWhole();
 
     };
 
-    socket.on('show-line', request => {
-      if (!preview) {
+    let earlyLine = null;
+    const showLine = (request) => {
+      // Before any Shabad is open there is no pangti in it.
+      if (!preview && request.Line && request.Line.Gurmukhi !== undefined) {
         if (overlayPrefs) {
           const { overlayLarivaar, larivaarAssist } = overlayPrefs;
+          hasAnnouncement = false; // a pangti is up: the announcement is over
           writeLine(request.Line, overlayLarivaar, larivaarAssist, request.languageSettings, request.akhand);
+        } else {
+          // A page that just opened can get the pangti before its settings: kept until they come.
+          earlyLine = request;
         }
       }
-    });
+    };
+    socket.on('show-line', showLine);
 
     socket.on('show-misc-text', request => {
       if (!preview) {
@@ -343,6 +464,11 @@
     socket.on('update-prefs', data => {
       overlayPrefs = data;
       applyOverlayPrefs();
+      if (earlyLine) {
+        const line = earlyLine;
+        earlyLine = null;
+        showLine(line);
+      }
     });
   </script>
 </head>
@@ -352,6 +478,7 @@
     <div class="layout-top-bottom">
       <div class="content-bar ">
         <div><span class="gurmukhi o-gurbani"> </span></div>
+        <div><span class="o-teeka"></span></div>
         <div><span class="o-transliteration"></span></div>
         <div><span class="o-translation"> </span></div>
       </div>

@@ -27,13 +27,16 @@ case "${1:-}" in
         > "$dir/user-preferences.json"
     ;;
   clip)
-    read -r url want < <(node -p "const c = require('./test/ci/clips/$2.json'); c.audio + ' ' + c.sha256")
-    file=.ci/$2.wav
     mkdir -p .ci
-    if [ ! -f "$file" ]; then
-      curl -fsSL --retry 3 -H "Authorization: Bearer ${VF_HF_TOKEN:?needed for the recordings}" -o "$file" "$url"
-    fi
-    test "$(sum "$file")" = "$want"
+    # the recording, and the one played after it if its key names one
+    for name in "$2" $(node -p "(require('./test/ci/clips/$2.json').then || { clip: '' }).clip"); do
+      read -r url want < <(node -p "const c = require('./test/ci/clips/$name.json'); c.audio + ' ' + c.sha256")
+      file=.ci/$name.wav
+      if [ ! -f "$file" ]; then
+        curl -fsSL --retry 3 -H "Authorization: Bearer ${VF_HF_TOKEN:?needed for the recordings}" -o "$file" "$url"
+      fi
+      test "$(sum "$file")" = "$want"
+    done
     ;;
   *) echo "see the top of test/ci/fetch.sh"; exit 2 ;;
 esac

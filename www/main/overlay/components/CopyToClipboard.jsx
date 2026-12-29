@@ -5,12 +5,12 @@ import { track } from '../../common/analytics';
 
 const copy = require('copy-to-clipboard');
 
-export const CopyToClipboard = ({ url, label = 'LIVE_URL' }) => {
+export const CopyToClipboard = ({ url, label = 'LIVE_URL', action = 'copy-overlay-url' }) => {
   const [copied, setCopied] = React.useState(false);
 
   const handleCopy = () => {
     copy(url);
-    if (!copied) track('overlay', 'copy-overlay-url');
+    if (!copied) track('overlay', action);
     setCopied(true);
   };
 
@@ -41,4 +41,5 @@ export const CopyToClipboard = ({ url, label = 'LIVE_URL' }) => {
 CopyToClipboard.propTypes = {
   url: PropTypes.string,
   label: PropTypes.string,
+  action: PropTypes.string,
 };

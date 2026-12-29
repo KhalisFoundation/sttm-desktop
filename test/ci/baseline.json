@@ -6,5 +6,62 @@
     "slowestFindS": 6.7,
     "rightPangtiPct": 89.8,
     "pangtiLateS": 0.9
+  },
+  "ardas": {
+    "rightShabadPct": 81.9,
+    "wrongShabadS": 0,
+    "blankS": 17.6,
+    "slowestFindS": 11.9,
+    "rightPangtiPct": 75.9,
+    "pangtiLateS": 0.7,
+    "holdAfterS": 7.3,
+    "openedInTalkS": 0
+  },
+  "katha": {
+    "rightShabadPct": 59.5,
+    "wrongShabadS": 0,
+    "blankS": 7.7,
+    "slowestFindS": 7.7,
+    "rightPangtiPct": 80.5,
+    "pangtiLateS": 2.9,
+    "holdAfterS": 51.5,
+    "openedInTalkS": 0
+  },
+  "paath-0": {
+    "rightShabadPct": 95.5,
+    "wrongShabadS": 0,
+    "blankS": 3.1,
+    "slowestFindS": 3.1,
+    "rightPangtiPct": 80.7,
+    "pangtiLateS": 0.5,
+    "nextPangtiS": 0.4
+  },
+  "paath-4": {
+    "rightShabadPct": 95.5,
+    "wrongShabadS": 0,
+    "blankS": 3.1,
+    "slowestFindS": 3.1,
+    "rightPangtiPct": 94.1,
+    "pangtiLateS": 0,
+    "nextPangtiS": -1
+  },
+  "paath-8": {
+    "rightShabadPct": 95.5,
+    "wrongShabadS": 0,
+    "blankS": 3.1,
+    "slowestFindS": 3.1,
+    "rightPangtiPct": 65,
+    "pangtiLateS": 0,
+    "nextPangtiS": -2.2
+  },
+  "announcement": {
+    "rightShabadPct": 85.9,
+    "wrongShabadS": 0,
+    "blankS": 4.1,
+    "slowestFindS": 4.1,
+    "rightPangtiPct": 88.2,
+    "pangtiLateS": 3.3,
+    "holdAfterS": 74,
+    "openedInTalkS": 0
   }
 }

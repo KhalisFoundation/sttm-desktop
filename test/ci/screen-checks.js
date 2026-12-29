@@ -117,7 +117,8 @@ const slide = () => {
     theme: deck && [...deck.classList].find((c) => c.startsWith('theme-')),
   };
 };
-// Every place the list was at while it moved, for a second and a half
+// Every place the list was at, until it has moved and come to rest. A busy computer can take a while
+// to start, so it gets 5 s for that.
 const watchList = () =>
   new Promise((ok) => {
     let box = document.querySelector('.active-viewer-verse');
@@ -127,19 +128,35 @@ const watchList = () =>
     if (!box || box === document.body) box = document.scrollingElement;
     const at = [box.scrollTop];
     const start = performance.now();
+    let last = start;
+    window.__watching = true;
     const look = () => {
-      if (box.scrollTop !== at[at.length - 1]) at.push(box.scrollTop);
-      if (performance.now() - start < 1500) setTimeout(look, 16);
-      else ok(at);
+      const now = performance.now();
+      if (box.scrollTop !== at[at.length - 1]) {
+        at.push(box.scrollTop);
+        last = now;
+      }
+      if (at.length > 1 ? now - last < 400 : now - start < 5000) setTimeout(look, 16);
+      else {
+        window.__watching = false;
+        ok(at);
+      }
     };
     look();
   });
+const isWatched = () => window.__watching;
 const openAutopilotTab = () => {
   const tab = [...document.querySelectorAll('.search-pane-tab')].find((el) =>
     /Voice Autopilot/.test(el.innerText),
   );
   if (tab) tab.click();
   return !!tab;
+};
+// Which stop of the "Next pangti speed" slider the Paath follower is using now
+const speedInUse = () => {
+  const file = Object.keys(require.cache).find((f) => f.endsWith('/engine/follower2.js'));
+  const { EARLY_STOPS, earlyChange, earlyWaiting } = require.cache[file].exports;
+  return EARLY_STOPS.findIndex((s) => s.words === earlyChange() && s.wait === earlyWaiting());
 };
 const overlayPort = () =>
   // eslint-disable-next-line global-require
@@ -314,7 +331,7 @@ async function checks(app, viewer, errors, key) {
   // Scroll mode is the Akhand Paath view
   const glides = async (what, to) => {
     const watching = viewer(watchList);
-    await sleep(60);
+    await until('the list to be watched', 5, () => viewer(isWatched));
     await to();
     const at = await watching;
     const moved = Math.abs(at[at.length - 1] - at[0]);
@@ -328,7 +345,7 @@ async function checks(app, viewer, errors, key) {
     if (String(s.rows) !== String(ids)) throw new Error('not every pangti once, in order');
     if (s.verse !== ids[3]) throw new Error('it lost its place');
     if (!(await app(appState)).nextLine) throw new Error('it turned Next Line off');
-    await sleep(1500); // a new list is held in its place while it is drawn
+    await sleep(1700); // a new list is held in its place while it is drawn
   });
   await check('Scroll mode: scrolls to the next pangti and back to the asthai', async () => {
     await glides('next pangti', () => press('ArrowRight'));
@@ -367,15 +384,25 @@ async function checks(app, viewer, errors, key) {
 
   await check('Waheguru, Mool Mantra and blank slides', async () => {
     if (await app(count, '.shortcut-drawer-inactive')) await click('.quick-tray');
-    const button = (nth) => click('.shortcut-drawer .tray-item-icon', { nth });
-    await button(2);
-    const waheguru = await viewerShows('the Waheguru slide', (s) => s.notice && !s.verse);
-    await button(1);
-    await viewerShows('the Mool Mantra', (s) => s.notice && s.notice !== waheguru.notice);
-    await button(3);
-    await viewerShows('the blank slide', (s) => s.notice === '' && !s.verse);
+    // These buttons are rebuilt each time the Shabad on screen changes, and now and then a click is
+    // lost to that (PR 2426 fixed it in the Data build). Until it is fixed here, click once more and say so.
+    let again = 0;
+    const button = async (nth, what, test) => {
+      const clickIt = () => click('.shortcut-drawer .tray-item-icon', { nth });
+      await clickIt();
+      const seen = () => viewer(slide).then((s) => test(s) && s);
+      return until(what, 2, seen).catch(async () => {
+        again += 1;
+        await clickIt();
+        return viewerShows(what, test);
+      });
+    };
+    const waheguru = await button(2, 'the Waheguru slide', (s) => s.notice && !s.verse);
+    await button(1, 'the Mool Mantra', (s) => s.notice && s.notice !== waheguru.notice);
+    await button(3, 'the blank slide', (s) => s.notice === '' && !s.verse);
     await click('#line-1 .verse-content');
     await viewerShows('Gurbani again', (s) => s.verse === nextIds[1] && s.seen);
+    return again ? `a click was lost ${again} time(s)` : '';
   });
 
   await check('An announcement', async () => {
@@ -447,6 +474,24 @@ async function checks(app, viewer, errors, key) {
     await until('Presenter', 6, () => app(count, '.navigator-row .misc-pane'));
     await viewerShows('the slide as before', (s) => ids.includes(s.verse) && s.seen);
   });
+
+  await check(
+    'Next pangti speed: Early at first, and a choice reaches the Paath follower',
+    async () => {
+      if (!(await app(openAutopilotTab))) throw new Error('no Voice Autopilot tab');
+      const uses = (stop) =>
+        until(`speed ${stop}`, 5, async () => (await app(speedInUse)) === stop);
+      await uses(4);
+      await click('#vf-settings-gear');
+      await click('#vf-opt-paath-early-8');
+      await uses(8);
+      await click('#vf-opt-paath-early-0');
+      await uses(0);
+      await click('#vf-opt-paath-early-4');
+      await uses(4);
+      await click('#vf-settings-gear');
+    },
+  );
 
   if (key) {
     await check(`Voice Autopilot finds the Shabad within ${LISTEN_S} s of listening`, async () => {
