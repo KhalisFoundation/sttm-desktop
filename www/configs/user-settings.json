@@ -24,6 +24,7 @@
         "vishraam-type",
         "vishraam-source",
         "slide-change",
+        "auto-fit",
         "reset-padding"
       ]
     },
@@ -311,6 +312,12 @@
         "fade-out-in": "SLIDE_CHANGE_FADE_OUT_IN"
       },
       "initialValue": "instant"
+    },
+    "auto-fit": {
+      "title": "AUTO_FIT",
+      "notes": "AUTO_FIT_MSG",
+      "dontApplyClass": true,
+      "initialValue": false
     },
     "shabad-info": {
       "title": "SHABAD_INFO",

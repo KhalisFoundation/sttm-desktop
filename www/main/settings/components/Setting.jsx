@@ -8,6 +8,7 @@ import { settings } from '../../../configs/user-settings.json';
 import { i18n } from '../../common/i18n';
 import { BASE_BANI_OPTIONS } from '../../banidb/constants';
 import { track, trackDebounced } from '../../common/analytics';
+import { DEFAULT_PADDING } from '../../common/store/user-settings/saved-padding';
 
 const remote = require('@electron/remote');
 
@@ -71,15 +72,9 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
   };
 
   const handleResetPadding = () => {
-    const defaultPadding = {
-      left: 48,
-      top: 20,
-      right: 0,
-      bottom: 0,
-    };
     Object.keys(containerPadding).forEach((key) => {
-      if (containerPadding[key] !== defaultPadding[key]) {
-        const payload = { type: key, value: defaultPadding[key] };
+      if (containerPadding[key] !== DEFAULT_PADDING[key]) {
+        const payload = { type: key, value: DEFAULT_PADDING[key] };
         global.platform.ipc.send(
           'update-global-setting',
           JSON.stringify({

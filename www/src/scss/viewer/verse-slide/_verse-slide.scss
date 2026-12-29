@@ -127,6 +127,24 @@
   text-align: left;
 }
 
+// Auto-fit (viewer/utils/auto-fit.js). The viewer eases everything, font sizes too: the text has to
+// be measured, and shown, at its size at once. The id is needed to win over that.
+#viewer-container .auto-fit {
+  * {
+    transition: none;
+  }
+
+  // the height of a line follows the size of its words
+  .slide-gurbani {
+    font-size: calc(45px * var(--auto-fit, 1));
+  }
+
+  // a line only breaks between words
+  .larivaar > span {
+    white-space: nowrap;
+  }
+}
+
 // Quick Tools Styles
 
 .slide-quicktools,
