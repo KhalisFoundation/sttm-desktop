@@ -87,10 +87,11 @@
         ]
       },
       "larivaar-title": {
-        "title": "LARIVAAR",
+        "title": "LARIVAAR_VISHRAAM",
         "type": "title",
         "subcategories": [
-          "larivaar-options"
+          "larivaar-options",
+          "vishraam-options"
         ]
       },
       "larivaar-options": {
@@ -99,6 +100,15 @@
         "settings": [
           "overlayLarivaar",
           "larivaarAssist"
+        ]
+      },
+      "vishraam-options": {
+        "title": "VISHRAAM",
+        "type": "color-input",
+        "toggle": "show-vishraam",
+        "settings": [
+          "vishraam-color",
+          "yamki-color"
         ]
       },
       "date-time": {
@@ -129,6 +139,22 @@
         "settings": [
           "fit-text-switch",
           "toggle-announcement"
+        ]
+      },
+      "fullscreen-title": {
+        "title": "FULLSCREEN_PAGE",
+        "type": "title",
+        "subcategories": [
+          "fullscreen-options"
+        ]
+      },
+      "fullscreen-options": {
+        "title": "",
+        "type": "switch",
+        "settings": [
+          "fullscreen-larivaar",
+          "fullscreen-larivaar-assist",
+          "fullscreen-vishraam"
         ]
       }
     },
@@ -178,6 +204,36 @@
       },
       "larivaarAssist": {
         "title": "LARIVAAR_ASSIST",
+        "initialValue": false
+      },
+      "show-vishraam": {
+        "type": "switch",
+        "title": "",
+        "initialValue": false
+      },
+      "vishraam-color": {
+        "title": "VISHRAAM_COLOR",
+        "type": "color-input",
+        "initialValue": null
+      },
+      "yamki-color": {
+        "title": "YAMKI_COLOR",
+        "type": "color-input",
+        "initialValue": null
+      },
+      "fullscreen-larivaar": {
+        "title": "LARIVAAR",
+        "controlId": "fullscreen-larivaar",
+        "initialValue": false
+      },
+      "fullscreen-larivaar-assist": {
+        "title": "LARIVAAR_ASSIST",
+        "controlId": "fullscreen-larivaar-assist",
+        "initialValue": false
+      },
+      "fullscreen-vishraam": {
+        "title": "VISHRAAM",
+        "controlId": "fullscreen-vishraam",
         "initialValue": false
       },
       "gurbani-size": {

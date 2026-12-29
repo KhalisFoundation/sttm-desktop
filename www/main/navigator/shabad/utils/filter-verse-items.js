@@ -18,6 +18,7 @@ export const filterRequiredVerseItems = (verses) => {
             ID: index,
             verseId: verse.ID,
             verse: verse.Gurmukhi,
+            visraam: verse.Visraam,
             english: verse.English ? verse.English : '',
             lineNo: currentLine,
             crossPlatformId: verse.crossPlatformID ? verse.crossPlatformID : '',
