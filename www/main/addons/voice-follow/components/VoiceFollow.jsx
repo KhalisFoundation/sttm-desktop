@@ -179,6 +179,7 @@ const {
   BANI_MIN_LENGTH,
   baniLengthFor,
   readRuleMayOpen,
+  isBhogAfterSalokM9,
 } = require('./baniLength');
 // Respecting the sevadaar's line moves (tag / adopt / hold), unit-tested in lineRespect.test.js.
 const { createLineRespect, lineOfVerse } = require('./lineRespect');
@@ -4910,6 +4911,29 @@ const VoiceFollow = () => {
           );
           return;
         }
+      }
+      // Salok Mahalla 9 read to its end, and now Mundavani: a Bhog. Raagmala comes next, so the
+      // reading goes on in Ang order.
+      if (
+        !opts.promote &&
+        !opts.manual &&
+        isBhogAfterSalokM9(baniIdOf(fromId), cand.shabadId) &&
+        session === sessionRef.current &&
+        autopilotRef.current &&
+        currentShabadIdRef.current === cand.shabadId &&
+        !lockingRef.current &&
+        autopilotLockRef.current
+      ) {
+        sessionLog.logEvent('paath_seq_on', {
+          session: sessionIdRef.current,
+          shabadId: cand.shabadId,
+          section: baniIdOf(fromId),
+        });
+        autopilotLockRef.current(
+          { shabadId: cand.shabadId, verseId: cand.verseId, verse: cand.verse },
+          { promote: true, window: true },
+        );
+        return;
       }
       // Two shabads of one Bani in recitation order: follow the whole Bani.
       if (

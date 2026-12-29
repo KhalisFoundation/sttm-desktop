@@ -73,6 +73,16 @@ async function createDriver({
     );
     return p;
   };
+  // A Shabad ID that does not exist (the one after Raagmala) is never answered; the component stops
+  // waiting for it after 4 s, and so does the driver.
+  const trackRead = (p) => {
+    let timer;
+    const limit = new Promise((resolve) => {
+      timer = setTimeout(resolve, 4500);
+    });
+    track(Promise.race([p, limit]).finally(() => clearTimeout(timer)));
+    return p;
+  };
   const actions = {
     navigator: {
       setActiveVerseId: (verseId) => emit('verse', { verseId }),
@@ -356,7 +366,7 @@ async function createDriver({
         const wrapped = { ...db };
         for (const key of ['query', 'loadShabad', 'loadFirstLetterIndex', 'getVerse']) {
           wrapped[key] = (...args) =>
-            track(
+            trackRead(
               db[key](...args).then((result) => {
                 const finish = () => {
                   if (key === 'query')
