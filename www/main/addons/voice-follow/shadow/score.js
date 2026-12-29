@@ -194,7 +194,7 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
 
   // blip: a human label run shorter than BLIP_S takes the label before it.
   let hkey = human.map(contentKey);
-  for (let i = 1; i < length;) {
+  for (let i = 1; i < length; ) {
     let j = i;
     while (j < length && hkey[j] === hkey[i]) j += 1;
     if (hkey[i] !== hkey[i - 1] && j - i < C.BLIP_S && j < length) {
@@ -517,7 +517,7 @@ function scoreTimelines({ human: humanEv, system: systemEv, activity, events, fi
   };
   const bad = (o) => o === 'wrong' || o === 'none' || o === 'behind' || o === 'falseAlarm';
   const listen = [];
-  for (let i = 0; i < length;) {
+  for (let i = 0; i < length; ) {
     if (!bad(outcome[i])) {
       i += 1;
       continue;

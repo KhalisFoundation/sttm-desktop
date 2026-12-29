@@ -30,7 +30,7 @@ class Compared {
     const t = typeof text === 'string' ? text : '';
     this.text = t; // as given, never changed
     const at = [];
-    for (let i = 0; i < t.length;) {
+    for (let i = 0; i < t.length; ) {
       const cp = t.codePointAt(i);
       const w = cp > 0xffff ? 2 : 1;
       if (!(w === 1 && IGNORED_UNIT[cp])) at.push(i);

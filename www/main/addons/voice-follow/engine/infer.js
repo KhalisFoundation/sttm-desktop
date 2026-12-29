@@ -1,5 +1,6 @@
 /* global BigInt, BigInt64Array */
-/* eslint-disable max-classes-per-file */
+// Kept as it is on experimental-release: the listening code is not rewritten to suit the linter.
+/* eslint-disable max-classes-per-file, prefer-destructuring, no-continue, no-restricted-syntax */
 // Shared karansea CTC inference core (JS port of the numpy bits).
 // onnxruntime-node is a native addon. Load it on first use, not when the app opens: on a PC that
 // cannot load it (old CPU, missing Microsoft C++ runtime) only Voice Autopilot fails, with a message,

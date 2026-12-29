@@ -35,7 +35,13 @@ function vsRedistDir(arch) {
   try {
     const out = execFileSync(
       vswhere,
-      ['-latest', '-products', '*', '-find', `VC\\Redist\\MSVC\\*\\${arch === 'ia32' ? 'x86' : arch}\\Microsoft.VC14*.CRT`],
+      [
+        '-latest',
+        '-products',
+        '*',
+        '-find',
+        `VC\\Redist\\MSVC\\*\\${arch === 'ia32' ? 'x86' : arch}\\Microsoft.VC14*.CRT`,
+      ],
       { encoding: 'utf8' },
     );
     const dirs = out.split(/\r?\n/).filter(Boolean).sort();
@@ -69,7 +75,9 @@ exports.default = async function afterPack(context) {
     arch,
   );
   if (!fs.existsSync(engineDir)) {
-    console.log(`  • vc-runtime: no speech engine for win32/${arch} (${engineDir}); nothing to add`);
+    console.log(
+      `  • vc-runtime: no speech engine for win32/${arch} (${engineDir}); nothing to add`,
+    );
     return;
   }
   const src = sourceDir(arch);
