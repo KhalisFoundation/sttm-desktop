@@ -4771,7 +4771,7 @@ const VoiceFollow = () => {
           ret: ngRef.current.ret,
           texts: ngRef.current.texts,
           retAt: ngRef.current.retAt,
-          ...keptByLock(ngRef.current), // the hold just ended, and the Ardas going on
+          ...keptByLock(ngRef.current, !!opts.manual), // the hold just ended, and the Ardas going on
         };
         // A commit resolves the uncertainty: take down our seeking slide if up
         // (opening the shabad already dismisses misc slides; this covers the
@@ -5382,6 +5382,7 @@ const VoiceFollow = () => {
                 shabadId: poolTop.shabadId,
                 verseId: poolTop.verseId,
                 verse: poolProfile.rawLines[at],
+                poolBani,
               });
               return;
             }
@@ -6327,7 +6328,12 @@ const VoiceFollow = () => {
             ) {
               poolStableRef.current = { bani: null, count: 0 };
               lockRouteRef.current = 'pool'; // bench trace only
-              autopilotLock({ shabadId: pooled.sid, verseId: row.verseId, verse: row.verse });
+              autopilotLock({
+                shabadId: pooled.sid,
+                verseId: row.verseId,
+                verse: row.verse,
+                poolBani: pooled.bani,
+              });
               return;
             }
           }

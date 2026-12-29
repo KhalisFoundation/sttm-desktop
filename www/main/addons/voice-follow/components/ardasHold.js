@@ -44,11 +44,12 @@ function ardasSeen(ng, now) {
   ng.ardasAt = now;
 }
 
-// Is this Shabad being read on? Notes the pangti found now. Without a verse ID the pangtis cannot
-// be told apart: then the same Shabad found again ARDAS_READ_SPAN_MS later counts.
-function readOn(ng, cand, now) {
+// Is what these pangtis are of (a Shabad, or a Bani) being read on? Notes the pangti found now.
+// Without a verse ID the pangtis cannot be told apart: then the same one found again
+// ARDAS_READ_SPAN_MS later counts.
+function noteLine(ng, of, cand, now) {
   if (!ng.heldLines) ng.heldLines = {};
-  const seen = ng.heldLines[cand.shabadId] || {};
+  const seen = ng.heldLines[of] || {};
   Object.keys(seen).forEach((k) => {
     if (now - seen[k] > ARDAS_READ_KEEP_MS) delete seen[k];
   });
@@ -56,10 +57,18 @@ function readOn(ng, cand, now) {
   const times = Object.values(seen);
   const first = times.length ? Math.min(...times) : null;
   if (seen[key] == null) seen[key] = now;
-  ng.heldLines[cand.shabadId] = seen;
+  ng.heldLines[of] = seen;
   if (first == null || now - first < ARDAS_READ_SPAN_MS) return false;
   if (cand.verseId == null) return true;
   return Object.keys(seen).filter((k) => k !== 'shabad').length >= ARDAS_READ_LINES;
+}
+
+// Is this Shabad being read on? A Bani whose pangtis are spread over many Shabad IDs (Jaap Sahib)
+// is counted as the one Bani too (cand.poolBani, set by the search that found it as that Bani).
+function readOn(ng, cand, now) {
+  const shabad = noteLine(ng, cand.shabadId, cand, now);
+  const bani = cand.poolBani != null && noteLine(ng, `pool:${cand.poolBani}`, cand, now);
+  return shabad || bani;
 }
 
 // Does this Shabad end the Ardas hold? At once when the Ardas is over, else when read on.
@@ -118,11 +127,12 @@ function ardasGoesOn(ng, now) {
   return hops.filter((h) => h.fit).length <= hops.length * ARDAS_FIT_SHARE;
 }
 
-// What a lock keeps of the hold state (the rest starts afresh with the new Shabad).
-const keptByLock = (ng) => ({
+// What a lock keeps of the hold state (the rest starts afresh with the new Shabad). manual: the
+// sevadaar's own pick, which is never on probation: the slide does not come back over it that way.
+const keptByLock = (ng, manual = false) => ({
   talkRecent: ng.talkRecent, // a hold just ended: the shorter re-trigger
   recentKind: ng.recentKind,
-  probation: ng.probation, // a Shabad found during katha or the Ardas: must move on
+  probation: manual ? null : ng.probation, // a Shabad found during katha or the Ardas: must move on
   ardasAt: ng.ardasAt, // the Ardas may still be going on: its closing Jaikara is timed from here
 });
 

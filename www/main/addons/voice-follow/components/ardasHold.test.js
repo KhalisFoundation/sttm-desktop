@@ -63,6 +63,35 @@ test('pangtis of different Shabads, or far apart, do not add up', () => {
   assert.equal(find(ng, 100, 5003, T + 43 * S + A.ARDAS_READ_KEEP_MS), false);
 });
 
+test('three pangtis of a Bani spread over many Shabad IDs are a reading of that Bani', () => {
+  const ng = fresh();
+  raise(ng, 'ardas', T);
+  const of = (shabadId, verseId, poolBani, s) =>
+    A.endsArdas(ng, { shabadId, verseId, poolBani }, T + s * S);
+  assert.equal(of(401, 8001, 4, 30), false);
+  assert.equal(of(402, 8002, 4, 36), false);
+  assert.equal(of(900, 9001, 6, 38), false, 'another Bani does not count');
+  assert.equal(of(403, 8003, 4, 42), true);
+});
+
+test('one or two pangtis of such a Bani said in the Ardas leave the slide up', () => {
+  const ng = fresh();
+  raise(ng, 'ardas', T);
+  for (let i = 0; i < 10; i += 1) {
+    const cand = { shabadId: 401 + (i % 2), verseId: 8001 + (i % 2), poolBani: 4 };
+    assert.equal(A.endsArdas(ng, cand, T + (30 + i * 4) * S), false);
+  }
+});
+
+test("the sevadaar's own pick is never on probation, and the Ardas start is kept", () => {
+  let ng = fresh();
+  raise(ng, 'ardas', T);
+  ng = lock(ng, 200, T + 70 * S);
+  assert.equal(A.keptByLock(ng).probation.kind, 'ardas');
+  assert.equal(A.keptByLock(ng, true).probation, null);
+  assert.equal(A.keptByLock(ng, true).ardasAt, T);
+});
+
 test('without a verse ID the same Shabad found again later counts', () => {
   const ng = fresh();
   raise(ng, 'ardas', T);
