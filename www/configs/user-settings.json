@@ -3,12 +3,7 @@
     "slide-layout": {
       "title": "SLIDE_LAYOUT",
       "type": "title",
-      "subcategories": [
-        "font-sizes",
-        "display-options",
-        "shabad-info-options",
-        "autoplay-options"
-      ]
+      "subcategories": ["font-sizes", "display-options", "shabad-info-options", "autoplay-options"]
     },
     "display-options": {
       "title": "DISPLAY_OPTIONS",
@@ -60,42 +55,27 @@
     "visibility": {
       "title": "VISIBILITY",
       "type": "checkbox",
-      "settings": [
-        "content1-visibility",
-        "content2-visibility",
-        "content3-visibility"
-      ]
+      "settings": ["content1-visibility", "content2-visibility", "content3-visibility"]
     },
     "autoplay-options": {
       "title": "AUTOPLAY_OPTIONS",
       "type": "switch",
-      "settings": [
-        "autoplay-toggle",
-        "autoplay-delay"
-      ]
+      "settings": ["autoplay-toggle", "autoplay-delay"]
     },
     "bani-and-languages": {
       "title": "BANI_AND_LANGUAGES",
       "type": "title",
-      "subcategories": [
-        "bani",
-        "language"
-      ]
+      "subcategories": ["bani", "language"]
     },
     "bani": {
       "title": "BANI_SETTINGS",
       "type": "dropdown",
-      "settings": [
-        "bani-length"
-      ]
+      "settings": ["bani-length"]
     },
     "language": {
       "title": "LANGUAGE_SETTINGS",
       "type": "dropdown",
-      "settings": [
-        "teeka-source",
-        "translation-english-source"
-      ]
+      "settings": ["teeka-source", "translation-english-source"]
     },
     "app-settings": {
       "title": "APP_SETTINGS",
@@ -105,47 +85,12 @@
     "app-layout": {
       "title": "APP_SETTINGS",
       "type": "switch",
-      "settings": [
-        "quick-tools",
-        "shortcut-tray",
-        "live-feed",
-        "intelligent-spacebar"
-      ]
+      "settings": ["quick-tools", "shortcut-tray", "live-feed", "intelligent-spacebar"]
     },
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
       "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "autopilot-recording"]
-    },
-    "teleprompter-settings": {
-      "title": "TELEPROMPTER",
-      "type": "title",
-      "subcategories": [
-        "teleprompter-page"
-      ]
-    },
-    "teleprompter-page": {
-      "title": "TELEPROMPTER_LOOK",
-      "type": "switch",
-      "settings": [
-        "web-teleprompter-view",
-        "web-teleprompter-background",
-        "web-teleprompter-color",
-        "web-teleprompter-current-color",
-        "web-teleprompter-dim",
-        "web-teleprompter-font",
-        "web-teleprompter-size",
-        "web-teleprompter-gap",
-        "web-teleprompter-align",
-        "web-teleprompter-place",
-        "web-teleprompter-larivaar",
-        "web-teleprompter-larivaar-assist",
-        "web-teleprompter-vishraam",
-        "web-teleprompter-vishraam-color",
-        "web-teleprompter-yamki-color",
-        "web-teleprompter-mirror",
-        "reset-web-teleprompter"
-      ]
     }
   },
   "settings": {
@@ -156,26 +101,17 @@
     "content1-font-size": {
       "title": "",
       "initialValue": 5,
-      "addon": [
-        "content1-visibility",
-        "content1"
-      ]
+      "addon": ["content1-visibility", "content1"]
     },
     "content2-font-size": {
       "title": "",
       "initialValue": 4,
-      "addon": [
-        "content2-visibility",
-        "content2"
-      ]
+      "addon": ["content2-visibility", "content2"]
     },
     "content3-font-size": {
       "title": "",
       "initialValue": 4,
-      "addon": [
-        "content3-visibility",
-        "content3"
-      ]
+      "addon": ["content3-visibility", "content3"]
     },
     "announcements-font-size": {
       "title": "ANNOUNCEMENTS",
@@ -441,165 +377,6 @@
         "Devanagari": "DEVANAGARI_LANGUAGE"
       },
       "initialValue": "English"
-    },
-    "web-teleprompter-view": {
-      "title": "TELEPROMPTER_VIEW",
-      "type": "dropdown",
-      "options": {
-        "all": "TELEPROMPTER_VIEW_ALL",
-        "next": "TELEPROMPTER_VIEW_NEXT",
-        "current": "TELEPROMPTER_VIEW_CURRENT"
-      },
-      "initialValue": "all",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-background": {
-      "title": "TELEPROMPTER_BACKGROUND",
-      "type": "color",
-      "initialValue": "#000000",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-color": {
-      "title": "TELEPROMPTER_COLOR",
-      "type": "color",
-      "initialValue": "#ffffff",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-current-color": {
-      "title": "TELEPROMPTER_CURRENT_COLOR",
-      "type": "color",
-      "initialValue": "#ffffff",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-dim": {
-      "title": "TELEPROMPTER_DIM",
-      "type": "range",
-      "min": 10,
-      "max": 100,
-      "step": 5,
-      "initialValue": 60,
-      "dontApplyClass": true
-    },
-    "web-teleprompter-font": {
-      "title": "TELEPROMPTER_FONT",
-      "type": "dropdown",
-      "options": {
-        "Gurbani Akhar": "FONT_GURBANI_AKHAR",
-        "Gurbani Akhar Heavy": "FONT_GURBANI_AKHAR_HEAVY",
-        "Gurbani Akhar Thick": "FONT_GURBANI_AKHAR_THICK",
-        "Anmol Lipi": "FONT_ANMOL_LIPI",
-        "Anmol Lipi Bold": "FONT_ANMOL_LIPI_BOLD",
-        "Noto Sans": "FONT_NOTO_SANS",
-        "Noto Sans Bold": "FONT_NOTO_SANS_BOLD",
-        "Prabhki": "FONT_PRABHKI"
-      },
-      "initialValue": "Gurbani Akhar Thick",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-size": {
-      "title": "TELEPROMPTER_SIZE",
-      "type": "range",
-      "min": 2,
-      "max": 25,
-      "step": 0.5,
-      "initialValue": 9,
-      "dontApplyClass": true
-    },
-    "web-teleprompter-gap": {
-      "title": "TELEPROMPTER_GAP",
-      "type": "range",
-      "min": 0,
-      "max": 15,
-      "step": 0.5,
-      "initialValue": 3,
-      "dontApplyClass": true
-    },
-    "web-teleprompter-align": {
-      "title": "TELEPROMPTER_ALIGN",
-      "type": "dropdown",
-      "options": {
-        "left": "TELEPROMPTER_LEFT",
-        "center": "TELEPROMPTER_CENTER"
-      },
-      "initialValue": "center",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-place": {
-      "title": "TELEPROMPTER_PLACE",
-      "type": "dropdown",
-      "options": {
-        "top": "TELEPROMPTER_TOP",
-        "center": "TELEPROMPTER_CENTER"
-      },
-      "condition": "web-teleprompter-view",
-      "conditionValue": "all",
-      "initialValue": "center",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-larivaar": {
-      "title": "LARIVAAR",
-      "type": "switch",
-      "initialValue": false,
-      "dontApplyClass": true
-    },
-    "web-teleprompter-larivaar-assist": {
-      "title": "LARIVAAR_ASSIST",
-      "type": "switch",
-      "condition": "web-teleprompter-larivaar",
-      "conditionValue": true,
-      "initialValue": false,
-      "dontApplyClass": true
-    },
-    "web-teleprompter-vishraam": {
-      "title": "SHOW_VISHRAAMS",
-      "type": "switch",
-      "initialValue": false,
-      "dontApplyClass": true
-    },
-    "web-teleprompter-vishraam-color": {
-      "title": "VISHRAAM_COLOR",
-      "type": "color",
-      "condition": "web-teleprompter-vishraam",
-      "conditionValue": true,
-      "initialValue": "#ff5e5e",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-yamki-color": {
-      "title": "YAMKI_COLOR",
-      "type": "color",
-      "condition": "web-teleprompter-vishraam",
-      "conditionValue": true,
-      "initialValue": "#ffc500",
-      "dontApplyClass": true
-    },
-    "web-teleprompter-mirror": {
-      "title": "TELEPROMPTER_MIRROR",
-      "notes": "TELEPROMPTER_MIRROR_MSG",
-      "type": "switch",
-      "initialValue": false,
-      "dontApplyClass": true
-    },
-    "reset-web-teleprompter": {
-      "title": "RESET_TELEPROMPTER",
-      "type": "reset-button",
-      "resetSettings": [
-        "web-teleprompter-view",
-        "web-teleprompter-background",
-        "web-teleprompter-color",
-        "web-teleprompter-current-color",
-        "web-teleprompter-dim",
-        "web-teleprompter-font",
-        "web-teleprompter-size",
-        "web-teleprompter-gap",
-        "web-teleprompter-align",
-        "web-teleprompter-place",
-        "web-teleprompter-larivaar",
-        "web-teleprompter-larivaar-assist",
-        "web-teleprompter-vishraam",
-        "web-teleprompter-vishraam-color",
-        "web-teleprompter-yamki-color",
-        "web-teleprompter-mirror"
-      ]
     },
     "quick-tools": {
       "title": "QUICK_TOOLS",

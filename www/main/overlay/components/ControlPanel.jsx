@@ -9,8 +9,6 @@ export const ControlPanel = ({ url }) => (
   <section className="control-panel">
     <OverlaySettings settingsObj={settingsObj} />
     <CopyToClipboard url={url} />
-    {/* Same line, filling a whole screen: for a browser on each extra display. */}
-    <CopyToClipboard url={`${url}fullscreen.html`} label="FULLSCREEN_URL" />
   </section>
 );
 

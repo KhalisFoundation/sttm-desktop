@@ -11,9 +11,8 @@ const createOverlaySettingsState = (settingsSchema, savedSettings, userConfigPat
     const stateVarName = convertToCamelCase(settingKey);
     const stateFuncName = `set${convertToCamelCase(settingKey, true)}`;
 
-    // A saved false (a switch turned off) is a choice too: only a missing one gets the default.
     userSettingsState[stateVarName] =
-      savedSettings.baniOverlay[settingKey] ?? settingsSchema[settingKey].initialValue;
+      savedSettings.baniOverlay[settingKey] || settingsSchema[settingKey].initialValue;
 
     userSettingsState[stateFuncName] = action((state, payload) => {
       // eslint-disable-next-line no-param-reassign

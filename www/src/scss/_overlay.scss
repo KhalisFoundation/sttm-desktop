@@ -35,8 +35,6 @@ $toolbar-width: 40px;
   background: #eee;
   height: 100vh;
   max-width: 320px;
-  // The URL rows at the bottom do not fit a 768-high window: let the panel scroll.
-  overflow-y: auto;
 
   hr {
     border-top: 2px solid blue;
@@ -548,34 +546,15 @@ input[type='color'] {
     text-align: left;
 
     .subcategory-title {
-      align-items: center;
-      display: flex;
-      justify-content: space-between;
-      margin: 10px 0 8px;
+      margin-bottom: 8px;
       width: 100%;
-    }
-
-    .size-value {
-      background: #fff;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      font-size: 12px;
-      height: 26px;
-      padding: 0 2px;
-      text-align: center;
-      width: 44px;
-
-      &::-webkit-inner-spin-button {
-        display: none;
-      }
     }
 
     .control-item {
       cursor: pointer;
 
       &.control-dropdown {
-        flex: 1 1 0;
-        min-width: 0;
+        flex-grow: 1;
         margin: 0 10px;
 
         select {
@@ -656,7 +635,6 @@ input[type='color'] {
       }
 
       .size-icon-container {
-        align-items: center;
         display: flex;
         flex-wrap: wrap;
         justify-content: space-evenly;
@@ -697,93 +675,5 @@ input[type='color'] {
         }
       }
     }
-  }
-}
-
-// The settings on the left: one white card for each part of the overlay, with its name and switch
-// on top and its color, font and size under it; the other settings are one to a row.
-.control-panel {
-  padding: 12px;
-
-  .overlay-settings-container {
-    border-bottom: 0;
-    padding: 0 0 16px;
-  }
-
-  .overlay-window-text {
-    font-size: 13px;
-    margin: 0;
-    padding: 8px 4px;
-  }
-
-  .controls-container {
-    background: #fff;
-    border-radius: 8px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-    font-size: 14px;
-    margin-bottom: 10px;
-    padding: 14px 12px;
-    row-gap: 14px;
-
-    .subcategory-title {
-      font-size: 15px;
-      font-weight: bold;
-      margin: 0;
-    }
-
-    .control-item,
-    .control-item.control-switch {
-      margin: 0;
-    }
-
-    .control-item.control-dropdown {
-      margin: 0 10px;
-    }
-
-    .control-item .control-item-switch {
-      margin-top: 0;
-    }
-  }
-
-  // The switches in the headings are as large as the others.
-  .subcategory-title .switch {
-    height: 1.5em;
-    width: 2.6em;
-
-    label::after {
-      height: 1.5em;
-      width: 1.5em;
-    }
-
-    input:checked + label::after {
-      left: 1.1em;
-    }
-  }
-
-  #settings-text-format-options .subcategory-title {
-    width: auto;
-  }
-
-  #settings-spacing-options,
-  #settings-background-options,
-  #settings-larivaar-options,
-  #settings-vishraam-options,
-  #settings-fullscreen-options,
-  #settings-advanced-settings {
-    .control-item {
-      align-items: center;
-      display: flex;
-      justify-content: space-between;
-      width: 100%;
-    }
-  }
-
-  // Hidden settings take no row.
-  .control-item.control-hidden {
-    display: none !important;
-  }
-
-  .overlay-url {
-    padding: 0 0 12px;
   }
 }

@@ -6,7 +6,7 @@ import Toolbar from '../toolbar';
 import Navigator from '../navigator';
 import WorkspaceBar from '../workspace-bar';
 import ErrorBoundary from '../common/ErrorBoundary';
-import { useKeys, useSlides, useTeleprompterPrefs } from '../common/hooks';
+import { useKeys, useSlides } from '../common/hooks';
 
 import {
   Ceremonies,
@@ -20,7 +20,6 @@ import {
 import { accessFor } from '../addons/voice-follow/access';
 import RecordingConsent from '../addons/voice-follow/components/RecordingConsent';
 import { Settings } from '../settings/';
-import { useTeleprompterClear } from '../navigator/shabad/utils/use-teleprompter-feed';
 
 import { DEFAULT_OVERLAY } from '../common/constants';
 import { i18n } from '../common/i18n';
@@ -59,9 +58,6 @@ const Launchpad = () => {
   const autopilotOpen =
     userSettings.voiceFollowEnabled !== false &&
     accessFor(appState.autopilotLevel, !!appState.userToken, appState.autopilotRequest) === 'open';
-  const livePaneId = navigatorState.activePaneId || defaultPaneId || 1;
-  useTeleprompterPrefs(userSettings);
-  useTeleprompterClear(livePaneId, navigatorState[`pane${livePaneId}`]?.activeShabad);
 
   const {
     displayWaheguruSlide,

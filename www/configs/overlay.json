@@ -4,158 +4,68 @@
       "subtitles": {
         "title": "SUBTITLES",
         "type": "title",
-        "subcategories": [
-          "gurbani-options",
-          "text-options",
-          "punjabi-options",
-          "transliteration-options",
-          "text-format-options",
-          "spacing-options"
-        ]
+        "subcategories": ["gurbani-options", "text-options", "text-format-options"]
       },
       "gurbani-options": {
         "title": "GURBANI",
         "type": "dropdown",
-        "settings": [
-          "gurbani-text-color",
-          "gurbani-font",
-          "gurbani-size"
-        ]
+        "settings": ["gurbani-text-color", "gurbani-font", "gurbani-size"]
       },
       "text-options": {
-        "title": "TRANSLATION",
+        "title": "TEXT",
         "type": "dropdown",
-        "settings": [
-          "text-color",
-          "text-font",
-          "text-size"
-        ],
-        "toggle": "show-translation"
-      },
-      "punjabi-options": {
-        "title": "PUNJABI_TRANSLATION",
-        "type": "dropdown",
-        "toggle": "show-punjabi",
-        "settings": [
-          "punjabi-color",
-          "punjabi-font",
-          "punjabi-size"
-        ]
-      },
-      "transliteration-options": {
-        "title": "TRANSLITERATION",
-        "type": "dropdown",
-        "toggle": "show-transliteration-line",
-        "settings": [
-          "transliteration-color",
-          "transliteration-font",
-          "transliteration-size"
-        ]
+        "settings": ["text-color", "text-font", "text-size"]
       },
       "text-format-options": {
         "title": "TEXT_FORMAT",
         "type": "icon-toggle",
-        "settings": [
-          "text-format"
-        ]
-      },
-      "spacing-options": {
-        "title": "SPACING",
-        "type": "size-icon",
-        "settings": [
-          "line-gap",
-          "side-space",
-          "box-width"
-        ]
+        "settings": ["text-format"]
       },
       "background": {
         "title": "BACKGROUND",
         "type": "title",
-        "subcategories": [
-          "background-options"
-        ]
+        "subcategories": ["background-options"]
       },
       "background-options": {
         "title": "",
         "type": "size-icon",
-        "settings": [
-          "bg-color",
-          "padding",
-          "bg-opacity",
-          "logo-size",
-          "overlay-theme"
-        ]
+        "settings": ["bg-color", "padding", "bg-opacity", "overlay-theme"]
       },
+
       "larivaar-title": {
-        "title": "LARIVAAR_VISHRAAM",
+        "title": "LARIVAAR",
         "type": "title",
-        "subcategories": [
-          "larivaar-options",
-          "vishraam-options"
-        ]
+        "subcategories": ["larivaar-options"]
       },
       "larivaar-options": {
         "title": "",
         "type": "switch",
-        "settings": [
-          "overlayLarivaar",
-          "larivaarAssist"
-        ]
+        "settings": ["overlayLarivaar", "larivaarAssist"]
       },
-      "vishraam-options": {
-        "title": "VISHRAAM",
-        "type": "color-input",
-        "toggle": "show-vishraam",
-        "settings": [
-          "vishraam-color",
-          "yamki-color"
-        ]
-      },
+     
+     
       "date-time": {
         "title": "DATE_AND_TIME",
         "toggle": true,
-        "subcategories": [
-          "date-time-options"
-        ]
+        "subcategories": ["date-time-options"]
       },
+
       "date-time-options": {
         "title": "",
         "type": "dropdown",
-        "settings": [
-          "date-format",
-          "time-format"
-        ]
+        "settings": ["date-format", "time-format"]
       },
+
       "advanced-options": {
         "title": "ADVANCED_OPTIONS",
         "type": "title",
-        "subcategories": [
-          "advanced-settings"
-        ]
+        "subcategories": ["advanced-settings"]
       },
+
       "advanced-settings": {
         "title": "",
         "type": "switch",
-        "settings": [
-          "fit-text-switch",
-          "toggle-announcement"
-        ]
-      },
-      "fullscreen-title": {
-        "title": "FULLSCREEN_PAGE",
-        "type": "title",
-        "subcategories": [
-          "fullscreen-options"
-        ]
-      },
-      "fullscreen-options": {
-        "title": "",
-        "type": "switch",
-        "settings": [
-          "fullscreen-larivaar",
-          "fullscreen-larivaar-assist",
-          "fullscreen-vishraam"
-        ]
+        "settings": ["fit-text-switch", "toggle-announcement"]
       }
     },
     "settings": {
@@ -186,15 +96,6 @@
       "fit-text-switch": {
         "title": "FIT_TEXT",
         "tooltip": "Automatically set text size to fit screen",
-        "initialValue": false,
-        "layouts": [
-          "top",
-          "bottom"
-        ]
-      },
-      "show-transliteration": {
-        "title": "SHOW_TRANSLITERATION",
-        "tooltip": "Show transliteration in the top and bottom layouts",
         "initialValue": false
       },
       "toggle-announcement": {
@@ -203,37 +104,7 @@
         "initialValue": true
       },
       "larivaarAssist": {
-        "title": "LARIVAAR_ASSIST",
-        "initialValue": false
-      },
-      "show-vishraam": {
-        "type": "switch",
-        "title": "",
-        "initialValue": false
-      },
-      "vishraam-color": {
-        "title": "VISHRAAM_COLOR",
-        "type": "color-input",
-        "initialValue": null
-      },
-      "yamki-color": {
-        "title": "YAMKI_COLOR",
-        "type": "color-input",
-        "initialValue": null
-      },
-      "fullscreen-larivaar": {
-        "title": "LARIVAAR",
-        "controlId": "fullscreen-larivaar",
-        "initialValue": false
-      },
-      "fullscreen-larivaar-assist": {
-        "title": "LARIVAAR_ASSIST",
-        "controlId": "fullscreen-larivaar-assist",
-        "initialValue": false
-      },
-      "fullscreen-vishraam": {
-        "title": "VISHRAAM",
-        "controlId": "fullscreen-vishraam",
+        "title":"LARIVAAR_ASSIST",
         "initialValue": false
       },
       "gurbani-size": {
@@ -243,9 +114,7 @@
         "max": 15,
         "min": 1,
         "step": 0.25,
-        "disableOnChange": [
-          "fit-text-switch"
-        ]
+        "disableOnChange": ["fit-text-switch"]
       },
       "text-color": {
         "type": "color-input",
@@ -268,135 +137,15 @@
         "max": 14,
         "min": 1,
         "step": 0.25,
-        "disableOnChange": [
-          "fit-text-switch"
-        ]
-      },
-      "show-translation": {
-        "type": "switch",
-        "title": "",
-        "initialValue": null
-      },
-      "show-punjabi": {
-        "type": "switch",
-        "title": "",
-        "initialValue": null
-      },
-      "punjabi-color": {
-        "type": "color-input",
-        "title": "",
-        "initialValue": null
-      },
-      "punjabi-font": {
-        "title": "",
-        "options": {
-          "Anmol Lipi": "Anmol Lipi",
-          "Anmol Lipi Bold": "Anmol Lipi Bold",
-          "Noto Sans": "Noto Sans",
-          "Noto Sans Bold": "Noto Sans Bold",
-          "Gurbani Akhar": "Gurbani Akhar",
-          "Gurbani Akhar Heavy": "Gurbani Akhar Heavy",
-          "Gurbani Akhar Thick": "Gurbani Akhar Thick",
-          "Prabhki": "Prabhki"
-        },
-        "initialValue": null
-      },
-      "punjabi-size": {
-        "title": "",
-        "type": "size-icon",
-        "initialValue": null,
-        "max": 15,
-        "min": 1,
-        "step": 0.25,
-        "disableOnChange": [
-          "fit-text-switch"
-        ]
-      },
-      "show-transliteration-line": {
-        "type": "switch",
-        "title": "",
-        "initialValue": null
-      },
-      "transliteration-color": {
-        "type": "color-input",
-        "title": "",
-        "initialValue": null
-      },
-      "transliteration-font": {
-        "title": "",
-        "options": {
-          "Muli": "Muli",
-          "Caveat": "Caveat",
-          "PT Serif": "PT Serif"
-        },
-        "initialValue": null
-      },
-      "transliteration-size": {
-        "title": "",
-        "type": "size-icon",
-        "initialValue": null,
-        "max": 15,
-        "min": 1,
-        "step": 0.25,
-        "disableOnChange": [
-          "fit-text-switch"
-        ]
-      },
-      "line-gap": {
-        "title": "LINE_GAP",
-        "type": "size-icon",
-        "initialValue": null,
-        "max": 10,
-        "min": 0,
-        "step": 0.5,
-        "disableOnChange": [
-          "fit-text-switch"
-        ]
-      },
-      "side-space": {
-        "title": "SIDE_SPACE",
-        "type": "size-icon",
-        "initialValue": null,
-        "max": 30,
-        "min": 0,
-        "step": 1,
-        "layouts": [
-          "top",
-          "bottom",
-          "split"
-        ]
-      },
-      "box-width": {
-        "title": "BOX_WIDTH",
-        "type": "size-icon",
-        "initialValue": null,
-        "max": 100,
-        "min": 20,
-        "step": 5,
-        "layouts": [
-          "vertical",
-          "vertical-left",
-          "classic"
-        ]
-      },
-      "logo-size": {
-        "title": "LOGO_SIZE",
-        "type": "size-icon",
-        "initialValue": null,
-        "max": 30,
-        "min": 4,
-        "step": 1
+        "disableOnChange": ["fit-text-switch"]
       },
       "text-format": {
         "title": "",
         "type": "text-format-icon",
-        "initialValue": {
-          "bold": false,
-          "italic": false
-        }
+        "initialValue": { "bold": false, "italic": false }
       },
       "bg-color": {
-        "title": "COLOR",
+        "title": "",
         "type": "color-input",
         "initialValue": "#97d6f7"
       },
@@ -406,9 +155,7 @@
         "max": 5,
         "min": 0.5,
         "step": 0.1,
-        "disableOnChange": [
-          "fit-text-switch"
-        ]
+        "disableOnChange": ["fit-text-switch"]
       },
       "bg-opacity": {
         "title": "OPACITY",
@@ -422,6 +169,7 @@
         "type": "hidden",
         "initialValue": "a-new-day"
       },
+
       "date-format": {
         "title": "",
         "options": {
@@ -446,47 +194,35 @@
       "left-side-icons": {
         "title": "",
         "type": "title",
-        "subcategories": [
-          "addons"
-        ]
+        "subcategories": ["addons"]
       },
       "addons": {
         "title": "",
         "type": "icon-toggle",
-        "settings": [
-          "toggle-logo",
-          "green-screen-toggle"
-        ]
+        "settings": ["toggle-logo", "green-screen-toggle"]
       },
       "center-icons": {
         "title": "",
         "type": "title",
-        "subcategories": [
-          "layouts"
-        ]
+        "subcategories": ["layouts"]
       },
       "layouts": {
         "title": "",
         "type": "custom",
-        "settings": [
-          "layout"
-        ]
+        "settings": ["layout"]
       },
       "right-side-icons": {
         "title": "",
         "type": "title",
-        "subcategories": [
-          "reset-options"
-        ]
+        "subcategories": ["reset-options"]
       },
       "reset-options": {
         "title": "",
         "type": "icon-toggle",
-        "settings": [
-          "reset"
-        ]
+        "settings": ["reset"]
       }
     },
+
     "settings": {
       "reset": {
         "icon": "reset.svg",

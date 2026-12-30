@@ -1074,7 +1074,6 @@ function createBroadcastFiles(arg) {
       : liveFeedLocation;
   const gurbaniFile = `${userDataPath}/sttm-Gurbani.txt`;
   const englishFile = `${userDataPath}/sttm-English.txt`;
-  const transliterationFile = `${userDataPath}/sttm-Transliteration.txt`;
 
   try {
     if (arg.Line.Gurmukhi) {
@@ -1082,16 +1081,6 @@ function createBroadcastFiles(arg) {
       fs.appendFile(gurbaniFile, '\n', writeFileCallback);
       fs.writeFile(englishFile, arg.Line.English.trim(), writeFileCallback);
       fs.appendFile(englishFile, '\n', writeFileCallback);
-      // In the language chosen in Settings; text is written exactly as the database gives it.
-      // Read here, after the two files above are issued, so nothing about it can affect them.
-      const transliterations = arg.Line.Transliteration || {};
-      const transliteration =
-        transliterations[savedSettingsCamelCase().transliterationLanguage] ||
-        transliterations.English ||
-        '';
-      if (typeof transliteration === 'string') {
-        fs.writeFile(transliterationFile, `${transliteration.trim()}\n`, writeFileCallback);
-      }
     }
   } catch (err) {
     // eslint-disable-next-line no-console
@@ -1127,19 +1116,11 @@ const showLine = async (line, socket = io) => {
   }
 };
 
-// The overlay page (e.g. an OBS browser source) reconnects on its own, also while the main
-// window is closing or already gone. Asking a destroyed window threw "Object has been
-// destroyed" in the main process mid-diwan, so answer
-// from the last prefs the controller sent instead.
-let lastOverlayPrefs = null;
 const updateOverlayVars = (overlayPrefs) => {
   if (overlayPrefs) {
-    lastOverlayPrefs = overlayPrefs;
     io.emit('update-prefs', overlayPrefs);
-  } else if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isDestroyed()) {
+  } else if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('get-overlay-prefs');
-  } else if (lastOverlayPrefs) {
-    io.emit('update-prefs', lastOverlayPrefs);
   }
 };
 
@@ -1459,51 +1440,8 @@ ipcMain.on('deleteToken', () => {
   deleteToken();
 });
 
-// The Blank slide hides the Bani Overlay. When a pangti follows it, the pangti goes up first and
-// then the overlay comes back, so the one from before the Blank slide is not seen in between. Going
-// back to the same pangti sends no new line: after a moment the last one is sent again.
-const OVERLAY_BACK_MS = 300;
-let overlayBlank = false;
-let overlayBackTimer = null;
-
-const setOverlayBlank = (blank) => {
-  clearTimeout(overlayBackTimer);
-  overlayBackTimer = null;
-  overlayBlank = blank;
-  io.emit('overlay-blank', blank);
-};
-
-ipcMain.on('overlay-blank', (event, { blank, slideUp }) => {
-  if (blank || slideUp) {
-    setOverlayBlank(blank);
-  } else if (overlayBlank) {
-    clearTimeout(overlayBackTimer);
-    overlayBackTimer = setTimeout(() => {
-      if (lastLine) io.emit('show-line', lastLine);
-      setOverlayBlank(false);
-    }, OVERLAY_BACK_MS);
-  }
-});
-
-// The teleprompter page (www/obs/teleprompter.html): the pangtis of the Shabad or Bani that is
-// open, which of them is current, and how the page should look. Nothing else is sent to it, and
-// the slides and announcements it gets no message for never reach it.
-const teleprompter = { prefs: null, pangtis: null, current: null };
-['prefs', 'pangtis', 'current'].forEach((name) => {
-  ipcMain.on(`teleprompter-${name}`, (event, data) => {
-    teleprompter[name] = data;
-    io.emit(`teleprompter-${name}`, data);
-  });
-});
-
 io.on('connection', (socket) => {
-  Object.keys(teleprompter).forEach((name) => {
-    if (teleprompter[name]) socket.emit(`teleprompter-${name}`, teleprompter[name]);
-  });
-  socket.emit('overlay-blank', overlayBlank);
-  // Only to the page that just opened: the pages already open have them.
-  if (lastOverlayPrefs) socket.emit('update-prefs', lastOverlayPrefs);
-  else updateOverlayVars();
+  updateOverlayVars();
   if (lastLine) {
     showLine(lastLine, socket);
   }
@@ -1520,7 +1458,6 @@ ipcMain.on('show-line', (event, arg) => {
     lastLine = linePayload;
     lastPresenterIpc = { channel: 'show-line', data: linePayload };
     showLine(linePayload);
-    if (overlayBackTimer) setOverlayBlank(false);
   }
   if (viewerWindow && !viewerWindow.isDestroyed()) {
     if (!isPaneSync) {

@@ -5,18 +5,18 @@ import { track } from '../../common/analytics';
 
 const copy = require('copy-to-clipboard');
 
-export const CopyToClipboard = ({ url, label = 'LIVE_URL', action = 'copy-overlay-url' }) => {
+export const CopyToClipboard = ({ url }) => {
   const [copied, setCopied] = React.useState(false);
 
   const handleCopy = () => {
     copy(url);
-    if (!copied) track('overlay', action);
+    if (!copied) track('overlay', 'copy-overlay-url');
     setCopied(true);
   };
 
   return (
     <div className="overlay-url">
-      <p className="overlay-window-text live-url-header">{i18n.t(`BANI_OVERLAY.${label}`)}</p>
+      <p className="overlay-window-text live-url-header">{i18n.t(`BANI_OVERLAY.LIVE_URL`)}</p>
       <div className="url-container">
         <input
           type="text"
@@ -40,6 +40,4 @@ export const CopyToClipboard = ({ url, label = 'LIVE_URL', action = 'copy-overla
 
 CopyToClipboard.propTypes = {
   url: PropTypes.string,
-  label: PropTypes.string,
-  action: PropTypes.string,
 };

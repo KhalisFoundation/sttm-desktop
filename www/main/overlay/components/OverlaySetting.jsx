@@ -8,14 +8,10 @@ import { Switch } from '../../common/sttm-ui';
 import { i18n } from '../../common/i18n';
 import { track, trackDebounced } from '../../common/analytics';
 
-const { overlayValue } = require('../../../obs/overlay-parts');
-
 const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
   const { title, type } = settingObj;
   const baniOverlayState = useStoreState((state) => state.baniOverlay);
   const baniOverlayActions = useStoreActions((state) => state.baniOverlay);
-  // What the overlay uses now, also for a setting nobody has changed yet.
-  const currentSetting = overlayValue(stateVar, baniOverlayState);
 
   const handleInputChange = (event) => {
     const value = event.target ? event.target.value : event;
@@ -25,21 +21,18 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
 
   const handleSizeIcon = (event) => {
     const { max, min, step } = settingObj;
-    const value = event.currentTarget.dataset.value || Number(event.currentTarget.value);
-    let updatedValue = value;
-    if (value === 'plus') updatedValue = currentSetting + step;
-    if (value === 'minus') updatedValue = currentSetting - step;
-    // Steps like 0.1 do not add up exactly.
-    updatedValue = Number(Math.min(max, Math.max(min, updatedValue)).toFixed(2));
-    if (updatedValue === currentSetting) {
-      // Typed past the limit it is already at: the box goes back to the size in use.
-      // eslint-disable-next-line no-param-reassign
-      if (event.type !== 'click') event.currentTarget.value = currentSetting;
-      return;
-    }
+    const value = event.currentTarget ? event.currentTarget.dataset.value : event;
+    const currentValue = baniOverlayState[stateVar];
+    let updatedValue;
 
-    trackDebounced(`overlay-${stateVar}`, 'overlay', 'overlay-setting', stateVar, updatedValue);
-    baniOverlayActions[stateFunction](updatedValue);
+    trackDebounced(`overlay-${stateVar}`, 'overlay', 'overlay-setting', stateVar, value);
+    if (value === 'plus' && currentValue < max) {
+      updatedValue = currentValue + step;
+      baniOverlayActions[stateFunction](updatedValue);
+    } else if (value === 'minus' && currentValue > min) {
+      updatedValue = baniOverlayState[stateVar] - step;
+      baniOverlayActions[stateFunction](updatedValue);
+    }
 
     if (settingObj?.disableOnChange?.length > 0) {
       settingObj.disableOnChange.forEach((disableSetting) => {
@@ -53,7 +46,12 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
   };
 
   const handleToggleChange = () => {
-    track('overlay', 'overlay-setting', stateVar, stateVar === 'reset' ? 'reset' : !currentSetting);
+    track(
+      'overlay',
+      'overlay-setting',
+      stateVar,
+      stateVar === 'reset' ? 'reset' : !baniOverlayState[stateVar],
+    );
     if (stateVar === 'reset') {
       const defaultSettings = getDefaultSettings();
       Object.keys(baniOverlayState).forEach((state) => {
@@ -62,7 +60,8 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
         }
       });
     } else {
-      baniOverlayActions[stateFunction](!currentSetting);
+      const existingValue = baniOverlayState[stateVar];
+      baniOverlayActions[stateFunction](!existingValue);
     }
   };
 
@@ -92,7 +91,7 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
   switch (type) {
     case 'dropdown':
       settingDOM.push(
-        <select onChange={handleInputChange} value={currentSetting}>
+        <select onChange={handleInputChange} value={baniOverlayState[stateVar]}>
           {Object.keys(settingObj.options).map((op, opIndex) => (
             <option key={`control-dropdown-options-${opIndex}`} value={op}>
               {settingObj.options[op]}
@@ -107,7 +106,7 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
           type="color"
           className={`control-color-input-${title}`}
           onChange={handleInputChange}
-          value={currentSetting}
+          value={baniOverlayState[stateVar]}
         />,
       );
       break;
@@ -117,22 +116,6 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
           <div className="size-icon icon-left" data-value="plus" onClick={handleSizeIcon}>
             <i className="fa fa-plus"></i>
           </div>
-          <input
-            // Typed sizes are taken on Enter or when leaving the box; the key shows a new value.
-            key={currentSetting}
-            type="number"
-            className="size-value disable-kb-shortcuts"
-            min={settingObj.min}
-            max={settingObj.max}
-            step={settingObj.step}
-            defaultValue={currentSetting}
-            onBlur={(event) => {
-              const input = event.currentTarget;
-              if (input.value === '') input.value = currentSetting;
-              else handleSizeIcon(event);
-            }}
-            onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-          />
           <div className="size-icon icon-right" data-value="minus" onClick={handleSizeIcon}>
             <i className="fa fa-minus"></i>
           </div>
@@ -175,9 +158,9 @@ const OverlaySetting = ({ settingObj, stateVar, stateFunction }) => {
     case 'switch':
       settingDOM.push(
         <Switch
-          controlId={`${settingObj.controlId || title}-switch`}
+          controlId={`${title}-switch`}
           className={`control-item-switch`}
-          value={currentSetting}
+          value={baniOverlayState[stateVar]}
           onToggle={handleToggleChange}
         />,
       );
