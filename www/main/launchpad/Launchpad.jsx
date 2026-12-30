@@ -56,7 +56,7 @@ const Launchpad = () => {
   // Voice Autopilot runs only where it is open and switched on (navigator/search SearchPane shows the tab).
   const autopilotOpen =
     userSettings.voiceFollowEnabled !== false &&
-    accessFor(appState.autopilotLevel, !!appState.userToken) === 'open';
+    accessFor(appState.autopilotLevel, !!appState.userToken, appState.autopilotRequest) === 'open';
 
   const {
     displayWaheguruSlide,

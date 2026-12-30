@@ -37,9 +37,11 @@ const GlobalState = createStore({
     autopilotEnabled: false,
     // A Voice-Follow session is running (shown on the Autopilot tab).
     autopilotLive: false,
-    // Voice Autopilot's level in this place: 'off' | 'open' | 'signIn' | 'waitlist' (voice-follow/access.js).
+    // Voice Autopilot's level in this place (voice-follow/access.js).
     autopilotLevel: 'off',
     autopilotWaitlistUrl: '',
+    // The details asked the first time (voice-follow/accessRequest.js): given, sent to us, approved by us.
+    autopilotRequest: { filled: false, sent: false, approved: false },
     setOverlayScreen: action((state, payload) => {
       state.overlayScreen = payload;
     }),
@@ -58,6 +60,9 @@ const GlobalState = createStore({
     setAutopilotAccess: action((state, { level, waitlistUrl }) => {
       state.autopilotLevel = level;
       state.autopilotWaitlistUrl = waitlistUrl;
+    }),
+    setAutopilotRequest: action((state, payload) => {
+      state.autopilotRequest = payload;
     }),
   },
   baniController: {

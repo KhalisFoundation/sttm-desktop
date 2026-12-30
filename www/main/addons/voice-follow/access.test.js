@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { levelFor, accessFor, waitlistUrlFor, runsHere } = require('./access');
+const { levelFor, accessFor, waitlistUrlFor, requestUrlFor, runsHere } = require('./access');
 
 const autopilot = {
   open: ['US', 'CA'],
@@ -59,4 +59,28 @@ test('only a web page is accepted as the waitlist', () => {
   assert.equal(waitlistUrlFor({ autopilot }), 'https://example.org/waitlist');
   assert.equal(waitlistUrlFor({ autopilot: { waitlistUrl: 'file:///c:/x.exe' } }), '');
   assert.equal(waitlistUrlFor(null), '');
+});
+
+test('where details are asked, Autopilot opens once they are given', () => {
+  assert.equal(at('GB', '', { details: ['*'], approval: ['IN'] }), 'details');
+  assert.equal(at('IN', 'IN-PB', { details: ['*'], approval: ['IN'] }), 'approval');
+  assert.equal(accessFor('details', false, null), 'details');
+  assert.equal(accessFor('details', false, { filled: false }), 'details');
+  assert.equal(accessFor('details', false, { filled: true, approved: false }), 'open');
+});
+
+test('where approval is needed, the details alone do not open Autopilot', () => {
+  assert.equal(accessFor('approval', true, { filled: false, approved: true }), 'details');
+  assert.equal(accessFor('approval', true, { filled: true, approved: false }), 'pending');
+  assert.equal(accessFor('approval', false, { filled: true, approved: true }), 'open');
+  assert.equal(at('IN', '', { details: ['IN'], approval: ['IN'] }), 'approval');
+});
+
+test('details are sent only to an https address', () => {
+  assert.equal(
+    requestUrlFor({ autopilot: { requestUrl: 'https://example.org/r' } }),
+    'https://example.org/r',
+  );
+  assert.equal(requestUrlFor({ autopilot: { requestUrl: 'http://example.org/r' } }), '');
+  assert.equal(requestUrlFor({ autopilot: {} }), '');
 });

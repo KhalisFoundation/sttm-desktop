@@ -28,13 +28,12 @@ const readTabSeen = () => {
 };
 
 const SearchPane = ({ className }) => {
-  const { autopilotEnabled, autopilotLive, autopilotLevel, userToken } = useStoreState(
-    (state) => state.app,
-  );
+  const { autopilotEnabled, autopilotLive, autopilotLevel, autopilotRequest, userToken } =
+    useStoreState((state) => state.app);
   const { setAutopilotEnabled } = useStoreActions((actions) => actions.app);
   const { voiceFollowEnabled } = useStoreState((state) => state.userSettings);
   // The tab shows where Autopilot is offered, unless it is switched off in Settings.
-  const access = accessFor(autopilotLevel, !!userToken);
+  const access = accessFor(autopilotLevel, !!userToken, autopilotRequest);
   const isOpen = access === 'open';
   const showAutopilot = voiceFollowEnabled !== false && access !== 'off';
   const isAutopilot = showAutopilot && autopilotEnabled;

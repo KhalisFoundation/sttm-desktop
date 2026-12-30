@@ -7,12 +7,15 @@
 //     "open": ["US"],                        <- works straight away, no sign-in
 //     "signIn": ["*"],                       <- works after signing in once
 //     "waitlist": ["IN-PB"],                 <- sign in, then join the waitlist
-//     "waitlistUrl": "https://..."
+//     "waitlistUrl": "https://...",
+//     "details": ["*"],                      <- works after the sevadaar fills in who they are, once
+//     "approval": ["IN"],                    <- fill in the same details, then wait until we approve
+//     "requestUrl": "https://..."            <- where the app sends those details (accessRequest.js)
 //   }
 //
 // A region ("IN-PB") counts before its country ("IN"), and a country before "*" (everywhere else).
 // Listed twice at the same step, the stricter one counts. Not listed at all: the tab is not shown.
-const LEVELS = ['waitlist', 'signIn', 'open']; // strictest first
+const LEVELS = ['approval', 'waitlist', 'signIn', 'details', 'open']; // strictest first
 
 // The speech engine (onnxruntime) has no build for an Intel Mac or 32-bit Windows.
 const runsHere = (platform, arch) =>
@@ -20,7 +23,7 @@ const runsHere = (platform, arch) =>
 
 const upper = (code) => (typeof code === 'string' ? code.trim().toUpperCase() : '');
 
-// 'off' | 'open' | 'signIn' | 'waitlist' for the server's answer.
+// 'off' | 'open' | 'details' | 'signIn' | 'waitlist' | 'approval' for the server's answer.
 const levelFor = (answer, platform, arch) => {
   const rules = answer && answer.autopilot;
   if (!rules || rules.disabled || !runsHere(platform, arch)) return 'off';
@@ -30,17 +33,25 @@ const levelFor = (answer, platform, arch) => {
   return place ? LEVELS.find((level) => lists(level).includes(place)) : 'off';
 };
 
-// What to show now: 'off' | 'open' | 'signIn' (ask to sign in) | 'waitlist' (signed in, not open here yet).
-const accessFor = (level, signedIn) => {
+// What to show now: 'off' | 'open' | 'signIn' (ask to sign in) | 'waitlist' (signed in, not open here yet)
+// | 'details' (ask who they are) | 'pending' (details given, waiting for our approval).
+// `request` is what this computer has given so far: { filled, approved }.
+const accessFor = (level, signedIn, request) => {
   if (level === 'open' || level === 'off') return level;
+  if (level === 'details' || level === 'approval') {
+    if (!request || !request.filled) return 'details';
+    return level === 'details' || request.approved ? 'open' : 'pending';
+  }
   if (!signedIn) return 'signIn';
   return level === 'signIn' ? 'open' : 'waitlist';
 };
 
-// Only a web page is ever opened from the server's answer.
-const waitlistUrlFor = (answer) => {
-  const url = answer && answer.autopilot && answer.autopilot.waitlistUrl;
+// Only an https address is ever taken from the server's answer.
+const httpsUrl = (answer, name) => {
+  const url = answer && answer.autopilot && answer.autopilot[name];
   return typeof url === 'string' && /^https:\/\//i.test(url) ? url : '';
 };
+const waitlistUrlFor = (answer) => httpsUrl(answer, 'waitlistUrl');
+const requestUrlFor = (answer) => httpsUrl(answer, 'requestUrl');
 
-module.exports = { levelFor, accessFor, waitlistUrlFor, runsHere };
+module.exports = { levelFor, accessFor, waitlistUrlFor, requestUrlFor, runsHere };
