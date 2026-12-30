@@ -683,6 +683,11 @@
       "dontApplyClass": true,
       "initialValue": 4
     },
+    "autopilot-auto-open": {
+      "title": "AUTOPILOT_AUTO_OPEN",
+      "dontApplyClass": true,
+      "initialValue": false
+    },
     "scroll-center": {
       "title": "SCROLL_CENTER",
       "dontApplyClass": true,

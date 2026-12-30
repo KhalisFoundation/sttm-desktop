@@ -43,6 +43,7 @@ const { UPLOAD_SAS: injectedUploadSas } = require('./www/js/addons/voice-follow/
 const {
   registerRetrievalService,
 } = require('./www/js/addons/voice-follow/engine/retrieval/main-service');
+const { setOpenAtLogin } = require('./www/js/common/utils/open-at-login');
 const {
   savedSettingsCamelCase,
 } = require('./www/js/common/store/user-settings/get-saved-user-settings');
@@ -2190,6 +2191,18 @@ ipcMain.handle('voice-follow:mic-access', () => {
     // Fall through: the screen then relies on the capture error instead.
   }
   return 'unknown';
+});
+
+// The Voice Autopilot setting "Open and start by itself" was switched.
+ipcMain.handle('open-at-login', (_event, on) => {
+  try {
+    const ok = setOpenAtLogin(app, platform, !!on);
+    if (!ok) log.warn(`[open-at-login] the system did not turn it ${on ? 'on' : 'off'}`);
+    return ok;
+  } catch (error) {
+    log.error('[open-at-login]', error);
+    return false;
+  }
 });
 
 ipcMain.on('get-media-access-status', async (event, mediaType) => {

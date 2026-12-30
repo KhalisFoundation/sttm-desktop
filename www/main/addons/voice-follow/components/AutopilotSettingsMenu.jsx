@@ -112,6 +112,7 @@ const AutopilotSettingsMenu = () => {
     akhandpatt,
     scrollCenter,
     autopilotPaathEarly,
+    autopilotAutoOpen,
   } = useStoreState((state) => state.userSettings);
   const {
     setAutopilotTransliteration,
@@ -120,6 +121,7 @@ const AutopilotSettingsMenu = () => {
     setAkhandpatt,
     setScrollCenter,
     setAutopilotPaathEarly,
+    setAutopilotAutoOpen,
   } = useStoreActions((actions) => actions.userSettings);
 
   // "Update now": asks the app for the newest version at once. When there is one, STTM downloads
@@ -146,6 +148,17 @@ const AutopilotSettingsMenu = () => {
     if (updateBusy) return;
     setUpdate({ state: 'checking' });
     ipcRenderer.send('update-now:start');
+  };
+
+  // The computer opening STTM is the system's own setting: say so when it did not take the change.
+  const [autoOpenFailed, setAutoOpenFailed] = useState(false);
+  const changeAutoOpen = (on) => {
+    setAutopilotAutoOpen(on);
+    setAutoOpenFailed(false);
+    ipcRenderer
+      .invoke('open-at-login', on)
+      .then((ok) => setAutoOpenFailed(!ok))
+      .catch(() => setAutoOpenFailed(true));
   };
 
   useEffect(() => {
@@ -176,13 +189,14 @@ const AutopilotSettingsMenu = () => {
     !!autopilotEnglish ||
     !!networkControlApi ||
     !!scrollCenter ||
+    !!autopilotAutoOpen ||
     paathEarly !== PAATH_EARLY_DEFAULT ||
     (twoModels && speechPick !== 'auto');
   const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
   const paathEarlyText = paathEarly
     ? t('PAATH_EARLY_SOONER', { seconds: PAATH_EARLY_SECONDS[paathEarly] })
     : t('PAATH_EARLY_NAME_0');
-  const showAdvanced = advancedOpen || !!networkControlApi || !!scrollCenter;
+  const showAdvanced = advancedOpen || !!networkControlApi || !!scrollCenter || !!autopilotAutoOpen;
 
   return (
     <div className="vf-menu" ref={ref}>
@@ -315,6 +329,18 @@ const AutopilotSettingsMenu = () => {
                 on={!!scrollCenter}
                 onChange={setScrollCenter}
               />
+              <Row
+                id="vf-opt-auto-open"
+                label={t('AUTO_OPEN')}
+                tip={t('AUTO_OPEN_TIP')}
+                on={!!autopilotAutoOpen}
+                onChange={changeAutoOpen}
+              />
+              {autoOpenFailed && (
+                <div className="vf-update-msg" role="status">
+                  {t('AUTO_OPEN_FAILED')}
+                </div>
+              )}
               <Row
                 id="vf-opt-network"
                 label={t('NETWORK')}
