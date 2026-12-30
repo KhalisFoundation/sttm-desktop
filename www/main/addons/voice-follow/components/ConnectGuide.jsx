@@ -12,8 +12,8 @@
 //         ├ XLR only → setupInterface                          └ none → wireless
 //         └ not sure → photo (WhatsApp)
 // The reminder's answers (micReminder.js): "Keep the laptop mic" = cant, "Set it up later" = later,
-// Start Autopilot on the last screen = mixer. When the input picked looks like a laptop mic, a webcam,
-// a phone or earphones it is later, unless the sevadaar says there that it is wired to the mixer.
+// Start Autopilot on the last screen = mixer when the input picked is named as one, or the sevadaar
+// says there that the mixer is wired into it; otherwise later.
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -256,13 +256,16 @@ const ConnectGuide = ({
   const checking = at === 'check' || at === 'same';
   const currentId = shownMic ? shownMic.deviceId : '';
   const onMixer = !!shownMic && micKind(shownMic.label) === 'mixer';
-  // Surely not the mixer (the laptop's own microphone, a webcam, a phone, earphones): its bar moves
-  // with the sound of the room too, so the guide never calls it the mixer.
+  // The bar moves with the sound of the room too, so the guide calls an input the mixer only when its
+  // name says so, or the sevadaar does: a mixer can be wired into the laptop's own input.
   const micLabel = shownMic ? shownMic.label : '';
-  // Unless the sevadaar says so: a mixer can be wired into the laptop's own input.
   const [saidMixer, setSaidMixer] = useState(null);
-  const notMixer =
-    WARN_KINDS.includes(reminderKind(micKind(micLabel), micLabel)) && saidMixer !== micLabel;
+  const notMixer = !onMixer && saidMixer !== micLabel;
+  // Surely another kind of microphone (the laptop's own, a webcam, a phone, earphones), or only a name
+  // that does not tell.
+  const other = WARN_KINDS.includes(reminderKind(micKind(micLabel), micLabel))
+    ? 'DONE_OTHER'
+    : 'DONE_UNSURE';
   const micIds = mics.map((d) => d.deviceId).join('|');
   useEffect(() => {
     if (!checking || byHandRef.current || onMixer) return;
@@ -692,8 +695,8 @@ const ConnectGuide = ({
     done: {
       step: 4,
       eyebrow: g(notMixer ? 'CHECK_EYEBROW' : 'DONE_EYEBROW'),
-      title: g(notMixer ? 'DONE_OTHER_TITLE' : 'DONE_TITLE'),
-      lead: g(notMixer ? 'DONE_OTHER_LEAD' : 'DONE_LEAD'),
+      title: g(notMixer ? `${other}_TITLE` : 'DONE_TITLE'),
+      lead: g(notMixer ? `${other}_LEAD` : 'DONE_LEAD'),
       body: notMixer ? (
         input
       ) : (

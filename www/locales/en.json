@@ -772,6 +772,8 @@
       "DONE_LEAD": "Autopilot now hears the mixer, so it follows the Kirtan much more accurately.",
       "DONE_OTHER_TITLE": "This is not the mixer yet",
       "DONE_OTHER_LEAD": "Autopilot will listen through the input below. It is less accurate than the mixer, so you will be reminded next time.",
+      "DONE_UNSURE_TITLE": "Is this the mixer?",
+      "DONE_UNSURE_LEAD": "Autopilot will listen through the input below. Its name doesn't say whether it is the mixer, which is what Autopilot hears best.",
       "WIRED_Q": "Is the mixer wired into this input?",
       "WIRED_YES": "Yes, this is my mixer",
       "DONE_BADGE": "CONNECTED",

@@ -525,7 +525,23 @@ async function checks(app, viewer, errors, key) {
     const md = navigator.mediaDevices;
     const real = md.enumerateDevices;
     const mic = { kind: 'audioinput', deviceId: 'ci', groupId: 'ci', label: 'Built-in Microphone' };
-    md.enumerateDevices = async () => [mic];
+    md.enumerateDevices = async () => [{ ...mic }];
+    window.ciRename = (label) => {
+      mic.label = label;
+      md.dispatchEvent(new Event('devicechange'));
+    };
+    // The level bar's microphone opens slowly, so it is still opening when the guide moves on.
+    const realOpen = md.getUserMedia;
+    window.ciBarTracks = [];
+    md.getUserMedia = async (c) => {
+      if (!c || !c.audio || c.audio.autoGainControl !== false) return realOpen.call(md, c);
+      await new Promise((ok) => {
+        setTimeout(ok, 300);
+      });
+      const stream = await realOpen.call(md, { audio: true });
+      window.ciBarTracks.push(...stream.getTracks());
+      return stream;
+    };
     // eslint-disable-next-line global-require
     const { shell } = require('electron');
     const open = shell.openExternal;
@@ -533,6 +549,7 @@ async function checks(app, viewer, errors, key) {
     shell.openExternal = async (url) => window.ciOpened.push(url);
     window.ciRealMics = () => {
       md.enumerateDevices = real;
+      md.getUserMedia = realOpen;
       shell.openExternal = open;
       md.dispatchEvent(new Event('devicechange'));
     };
@@ -567,10 +584,23 @@ async function checks(app, viewer, errors, key) {
         await until('the last screen', 5, () => app(count, '.vf-cg-cta.is-start'));
         if (await app(count, '.vf-cg-connected'))
           throw new Error('the laptop mic was called the mixer');
+        const title = () => app(() => document.querySelector('#vf-cg-title').textContent);
+        const before = await title();
+        await app(() => window.ciRename('Microphone (Realtek Audio)')); // a name that does not tell
+        await until('the question', 5, async () => (await title()) !== before);
+        if (await app(count, '.vf-cg-connected'))
+          throw new Error('an unknown input was called the mixer');
         await click('.vf-cg-ul'); // the mixer is wired into this input
         await until('the mixer screen', 5, () => app(count, '.vf-cg-connected'));
         await press('Escape');
         await gone();
+        await sleep(600);
+        const open = await app(() => ({
+          all: window.ciBarTracks.length,
+          live: window.ciBarTracks.filter((t) => t.readyState === 'live').length,
+        }));
+        if (!open.all || open.live)
+          throw new Error(`${open.live} of ${open.all} microphones left open by the level bar`);
       } finally {
         // The reminder goes with the pretend microphone, and the start button moves up into its place.
         const top = () => {
