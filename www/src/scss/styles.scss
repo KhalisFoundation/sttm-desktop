@@ -43,11 +43,12 @@ $tag-popular-color: #ce744e;
   width: calc(#{$presenter-panes-container} - calc(#{$presenter-pane-gap} * 1.5));
 }
 
-@import 'controller.scss', 'markdown', 'themes/themes', 'update', 'viewer', 'window', 'addon', 'akhandpaatt',
-  'overlay', 'animations', 'noty', 'ui-library', 'workspace-bar', 'navigator/common/pane',
-  'navigator/common/verse-block', 'navigator/search/searchNew', 'navigator/shabad/shabad', 'navigator/shabad/multipane',
-  'navigator/misc/misc', 'navigator/common/icon-button', 'navigator/viewer/viewer',
-  'navigator/search/gurmukhi-keyboard', 'navigator/common/autoplay_icon';
+@import 'controller.scss', 'mic-check', 'markdown', 'themes/themes', 'update', 'viewer', 'window',
+  'addon', 'akhandpaatt', 'overlay', 'animations', 'noty', 'ui-library', 'workspace-bar',
+  'navigator/common/pane', 'navigator/common/verse-block', 'navigator/search/searchNew',
+  'navigator/shabad/shabad', 'navigator/shabad/multipane', 'navigator/misc/misc',
+  'navigator/common/icon-button', 'navigator/viewer/viewer', 'navigator/search/gurmukhi-keyboard',
+  'navigator/common/autoplay_icon', 'voice-follow';
 
 @import 'utils/utils', 'viewer/viewer';
 
@@ -151,7 +152,8 @@ button {
   flex-direction: column;
 }
 
-.sync-wrapper, .auth-wrapper {
+.sync-wrapper,
+.auth-wrapper {
   bottom: 0;
   height: 100vh;
   left: 60px;

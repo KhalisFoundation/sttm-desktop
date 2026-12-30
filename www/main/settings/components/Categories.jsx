@@ -13,9 +13,13 @@ const { store } = remote.require('./app');
 const SettingsFactory = ({ subCategory }) => {
   const settingsDOM = [];
   const userSettings = useStoreState((state) => state.userSettings);
+  const { autopilotLevel } = useStoreState((state) => state.app);
 
   Object.keys(subCategory.settingObjs).forEach((settingKey, settingIndex) => {
     const { addonObj, addon, condition, conditionValue } = subCategory.settingObjs[settingKey];
+
+    // Nothing to switch off where Voice Autopilot is not offered.
+    if (settingKey === 'voice-follow-enabled' && autopilotLevel === 'off') return;
 
     if (condition) {
       if (userSettings[convertToCamelCase(condition)] !== conditionValue) {

@@ -1,19 +1,24 @@
 files:
-  - "**/*"
-  - "!assets${/*}"
-  - "!builds${/*}"
-  - "!**/scss${/*}"
-  - "!packaging${/*}"
-  - "!test${/*}"
-  - "!www/node_modules${/*}"
-  - "!www/package.json"
-  - "!**/{.eslintignore,.eslintrc,.gitmodules,.htmlhintrc,.stylelintrc,.travis.yml,appveyor.yml,data.db,id_rsa.enc,README,STTM.provisionprofile}"
-  - "!**/*.map"
-  - "!www/main/**/*.{js,jsx}"
-  - "!www/assets/*.db"
+  - '**/*'
+  - '!assets${/*}'
+  - '!builds${/*}'
+  - '!**/scss${/*}'
+  - '!packaging${/*}'
+  - '!test${/*}'
+  - '!scripts${/*}'
+  - '!build-resources${/*}'
+  - '!www/node_modules${/*}'
+  - '!www/package.json'
+  - '!**/{.eslintignore,.eslintrc,.gitmodules,.htmlhintrc,.stylelintrc,.travis.yml,appveyor.yml,data.db,id_rsa.enc,README,STTM.provisionprofile}'
+  - '!**/*.map'
+  - '!www/main/**/*.{js,jsx}'
+  - '!www/assets/*.db'
 
 asarUnpack:
   - node_modules/better-sqlite3/**/*
+  - node_modules/onnxruntime-node/bin/**/*
+  # Voice Autopilot guide (PDF): the system viewer cannot open a file inside app.asar
+  - www/assets/docs/**/*
 
 npmRebuild: false
 
@@ -22,7 +27,14 @@ extraResources:
   - from: www/assets
     to: assets
     filter:
-      - "*.db"
+      - '*.db'
+  # Voice Autopilot speech models and the speech/singing classifier, fetched by the workflow
+  - from: build-resources/voice-follow/speech-pack
+    to: voice-follow/speech-pack
+  - from: build-resources/voice-follow/speech-pack-stream
+    to: voice-follow/speech-pack-stream
+  - from: build-resources/voice-follow/yamnet.onnx
+    to: voice-follow/yamnet.onnx
 
 publish:
   provider: s3
@@ -31,11 +43,11 @@ publish:
   region: us-west-2
 
 mac:
-  category: "public.app-category.reference"
-  icon: "assets/STTM.icns"
+  category: 'public.app-category.reference'
+  icon: 'assets/STTM.icns'
   hardenedRuntime: true
-  artifactName: "SikhiToTheMax-${version}-${os}-${arch}.${ext}"
-  entitlements: "./entitlements.mac.inherit.plist"
+  artifactName: 'SikhiToTheMax-${version}-${os}-${arch}.${ext}'
+  entitlements: './entitlements.mac.inherit.plist'
   target:
     - target: dmg
       arch:
@@ -45,4 +57,4 @@ mac:
         - arm64
   notarize:
     teamId:
-afterSign: "./notarize.js"
+afterSign: './notarize.js'

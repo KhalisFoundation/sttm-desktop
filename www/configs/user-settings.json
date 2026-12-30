@@ -18,7 +18,7 @@
         "display-vishraams",
         "vishraam-type",
         "vishraam-source",
-        "slide-transitions",
+        "slide-change",
         "reset-padding"
       ]
     },
@@ -90,7 +90,7 @@
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
-      "settings": ["limit-change-log", "statistics"]
+      "settings": ["limit-change-log", "statistics", "voice-follow-enabled"]
     }
   },
   "settings": {
@@ -119,7 +119,8 @@
     },
     "instructions-font-size": {
       "title": "CEREMONY_INSTRUCTIONS",
-      "initialValue": 5},
+      "initialValue": 5
+    },
     "teleprompter-font-size": {
       "title": "TELEPROMPTER",
       "initialValue": 10
@@ -173,14 +174,12 @@
     "akhandpatt": {
       "title": "AKHAND_PATH_VIEW",
       "notes": "CHROMECAST_UNAVAILABLE",
-      "initialValue": false,
-      "disableSetting": "display-next-line"
+      "initialValue": false
     },
     "display-next-line": {
       "title": "NEXT_LINE",
       "notes": "AKHAND_PATH_UNAVAILABLE",
-      "initialValue": false,
-      "disableWhen": "akhandpatt"
+      "initialValue": false
     },
     "left-align": {
       "title": "LEFT_ALIGN",
@@ -227,9 +226,15 @@
       },
       "initialValue": "sttm2"
     },
-    "slide-transitions": {
+    "slide-change": {
       "title": "SLIDE_TRANSITIONS",
-      "initialValue": true
+      "type": "dropdown",
+      "options": {
+        "instant": "SLIDE_CHANGE_INSTANT",
+        "cross-fade": "SLIDE_CHANGE_CROSS_FADE",
+        "fade-out-in": "SLIDE_CHANGE_FADE_OUT_IN"
+      },
+      "initialValue": "instant"
     },
     "shabad-info": {
       "title": "SHABAD_INFO",
@@ -276,15 +281,13 @@
     "reset-padding": {
       "title": "RESET_PADDING",
       "type": "reset-button",
-      "resetSettings": [
-        "containerPadding"
-      ]
+      "resetSettings": ["containerPadding"]
     },
     "autoplay-toggle": {
       "title": "AUTO_PLAY",
       "initialValue": false
     },
-    "intelligent-spacebar":{
+    "intelligent-spacebar": {
       "title": "INTELLIGENT_SPACEBAR",
       "initialValue": true
     },
@@ -397,6 +400,35 @@
       "title": "COLLECT_STATISTICS",
       "initialValue": true,
       "store": "userPrefs.app.analytics.collectStatistics"
+    },
+    "voice-follow-enabled": {
+      "title": "VOICE_FOLLOW_ENABLED",
+      "dontApplyClass": true,
+      "initialValue": true,
+      "notes": "VOICE_FOLLOW_ENABLED_MSG"
+    },
+    "autopilot-transliteration": {
+      "title": "AUTOPILOT_TRANSLITERATION",
+      "initialValue": false
+    },
+    "autopilot-english": {
+      "title": "AUTOPILOT_ENGLISH",
+      "initialValue": false
+    },
+    "autopilot-paath-early": {
+      "title": "AUTOPILOT_PAATH_EARLY",
+      "dontApplyClass": true,
+      "initialValue": 4
+    },
+    "scroll-center": {
+      "title": "SCROLL_CENTER",
+      "dontApplyClass": true,
+      "initialValue": false
+    },
+    "improve-voice-follow": {
+      "title": "IMPROVE_VOICE_FOLLOW",
+      "dontApplyClass": true,
+      "initialValue": false
     },
     "theme": {
       "title": "THEME",

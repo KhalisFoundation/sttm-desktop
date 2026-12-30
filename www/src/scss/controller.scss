@@ -11,7 +11,6 @@ $totalSessionOffset: $footerOffset + $shortcutTrayHeight;
 $sessionPageHeight: calc(100% - #{$totalSessionOffset});
 
 .presenter-view.shortcut-tray-true {
-
   #main-ui,
   .nav-page:nth-child(2) {
     height: $sessionPageHeight;
@@ -21,8 +20,9 @@ $sessionPageHeight: calc(100% - #{$totalSessionOffset});
 /*
   Fonts
 */
-$body-font-family: -apple-system, system-ui, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
-  'Helvetica Neue', Arial, sans-serif !default;
+$body-font-family:
+  -apple-system, system-ui, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial,
+  sans-serif !default;
 $gurmukhi-font-family: 'gurbaniakhar';
 $gurmukhi-font-family-thick: 'gurbaniakharthick';
 
@@ -145,7 +145,7 @@ ul {
         }
 
         .pane-content {
-          >div {
+          > div {
             padding: 0;
           }
         }
@@ -208,7 +208,7 @@ ul {
       top: 0;
       width: 100%;
 
-      &>.viewer-pane {
+      & > .viewer-pane {
         padding: 0;
 
         & .pane {
@@ -272,6 +272,14 @@ ul {
     width: 100vw;
     display: flex;
     justify-content: space-evenly;
+    // Room for two panes (500px + padding each). Without it the row's own minimum is its longest
+    // unbreakable line, so the whole row grew and shrank with the words Voice Autopilot heard.
+    min-width: 1040px;
+
+    // Let the pane keep its share when an Autopilot line is long; its text ends in an ellipsis.
+    > .search-pane {
+      min-width: 0;
+    }
   }
 
   .multipane-grid {
@@ -281,7 +289,9 @@ ul {
     height: 50%;
   }
 
-  .shabad1-container, .shabad2-container, .shabad3-container {
+  .shabad1-container,
+  .shabad2-container,
+  .shabad3-container {
     grid-row: 1;
   }
 
@@ -296,7 +306,6 @@ ul {
   .shabad3-container {
     grid-column: 5/7;
   }
-
 }
 
 .minimized {
@@ -379,7 +388,7 @@ ul {
   }
 
   &#session-page {
-    ul>li {
+    ul > li {
       align-items: center;
       display: flex;
 
@@ -426,7 +435,7 @@ ul {
       border-bottom: none;
     }
 
-    li>a {
+    li > a {
       cursor: default;
       display: block;
       line-height: normal;
@@ -554,4 +563,4 @@ ul {
 }
 
 @import 'foundation/foundation', 'animations', 'footer', 'forms', 'header', 'helpers', 'search',
-'share-sync', 'settings', 'notifications';
+  'share-sync', 'settings', 'notifications';
