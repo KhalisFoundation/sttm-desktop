@@ -253,14 +253,17 @@ const ConnectGuide = ({
   // (RecordingControls): the first input named as a mixer is picked. With none, the input stays as
   // it is. Once the sevadaar picks an input by hand, it is theirs.
   const byHandRef = useRef(false);
-  // The microphone before the guide picked one, put back when the guide closes before the sound was
-  // confirmed. null: nothing to put back.
+  // The microphone before the guide picked one, put back when the guide closes anywhere but on the
+  // last screen (the sound was confirmed). null: nothing to put back.
   const beforeRef = useRef(null);
+  const atRef = useRef(at);
+  atRef.current = at;
   const onPickRef = useRef(onPickMic);
   onPickRef.current = onPickMic;
   useEffect(
     () => () => {
-      if (beforeRef.current !== null) onPickRef.current(beforeRef.current);
+      if (beforeRef.current !== null && atRef.current !== 'done')
+        onPickRef.current(beforeRef.current);
     },
     [],
   );
@@ -312,7 +315,6 @@ const ConnectGuide = ({
 
   // Each screen starts at the top, with the keyboard on the pop-up.
   useEffect(() => {
-    if (at === 'done') beforeRef.current = null; // the sound was confirmed
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
     if (cardRef.current) cardRef.current.focus();
   }, [at]);
@@ -713,7 +715,15 @@ const ConnectGuide = ({
       title: g(notMixer ? `${other}_TITLE` : 'DONE_TITLE'),
       lead: g(notMixer ? `${other}_LEAD` : 'DONE_LEAD'),
       body: notMixer ? (
-        input
+        <div className="vf-cg-col is-gap">
+          {input}
+          <span className="vf-cg-foot-text">
+            {g('WIRED_Q')}{' '}
+            <button type="button" className="vf-cg-ul" onClick={() => setSaidMixer(micLabel)}>
+              {g('WIRED_YES')}
+            </button>
+          </span>
+        </div>
       ) : (
         <div className="vf-cg-split is-done">
           <div className="vf-cg-scene is-rec is-done">
@@ -732,14 +742,6 @@ const ConnectGuide = ({
             )}
           </div>
         </div>
-      ),
-      left: notMixer && (
-        <span className="vf-cg-foot-text">
-          {g('WIRED_Q')}{' '}
-          <button type="button" className="vf-cg-ul" onClick={() => setSaidMixer(micLabel)}>
-            {g('WIRED_YES')}
-          </button>
-        </span>
       ),
       cta: {
         label: g('CTA_START'),

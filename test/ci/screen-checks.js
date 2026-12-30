@@ -595,6 +595,7 @@ async function checks(app, viewer, errors, key) {
         await until('the question', 5, async () => (await title()) !== before);
         if (await app(count, '.vf-cg-connected'))
           throw new Error('an unknown input was called the mixer');
+        if (!(await app(count, '.vf-cg-back'))) throw new Error('no way back from the last screen');
         await click('.vf-cg-ul'); // the mixer is wired into this input
         await until('the mixer screen', 5, () => app(count, '.vf-cg-connected'));
         await press('Escape');
@@ -619,6 +620,20 @@ async function checks(app, viewer, errors, key) {
         await gone();
         if ((await chosen()) !== was)
           throw new Error('closing the guide kept the mixer it had picked');
+
+        // As far as the last screen, back to the start, and "Keep the laptop mic" after all.
+        await click('.vf-mic-strip-how');
+        await click('.vf-cg-card', { nth: 0 });
+        await until('the guide to pick the mixer', 5, async () => /Scarlett/.test(await chosen()));
+        await click('.vf-cg-cta');
+        if (await app(count, '.vf-cg-card.is-row')) await click('.vf-cg-card.is-row', { nth: 0 });
+        await until('the mixer screen', 5, () => app(count, '.vf-cg-connected'));
+        // eslint-disable-next-line no-await-in-loop
+        while (await app(count, '.vf-cg-back')) await click('.vf-cg-back');
+        await click('.vf-cg-ul'); // other options
+        await click('.vf-cg-card', { nth: 2 });
+        await gone();
+        if ((await chosen()) !== was) throw new Error('"Keep the laptop mic" kept the mixer');
       } finally {
         // The reminder goes with the pretend microphone, and the start button moves up into its place.
         const top = () => {
