@@ -62,6 +62,7 @@ const appState = () => {
     nextLine: s.displayNextLine,
     fontSize: s.gurbaniFontSize,
     workspace: s.currentWorkspace,
+    autoOpen: s.autopilotAutoOpen,
   };
 };
 const count = (css) => document.querySelectorAll(css).length;
@@ -519,6 +520,19 @@ async function checks(app, viewer, errors, key) {
       await click('#vf-settings-gear');
     },
   );
+
+  await check('"Open and start by itself" is off until it is switched on', async () => {
+    const on = async () => (await app(appState)).autoOpen;
+    if ((await on()) !== false) throw new Error('on at first');
+    await click('#vf-settings-gear');
+    await click('#vf-advanced-toggle');
+    await click('#vf-opt-auto-open');
+    await until('the switch to be on', 5, async () => (await on()) === true);
+    await click('#vf-opt-auto-open');
+    await until('the switch to be off', 5, async () => (await on()) === false);
+    await click('#vf-settings-gear');
+    if (await app(count, '.vf2-stop')) throw new Error('the switch started Autopilot at once');
+  });
 
   // The computer has only its own microphone, as the guide's sevadaar does.
   const onlyLaptopMic = () => {

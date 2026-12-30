@@ -170,6 +170,7 @@ const {
   switchConfirmNeeded,
 } = require('./switchPolicy');
 const { screenTakenByCeremony } = require('./autopilotScreen');
+const { createAutoStart, AUTO_START_CHECK_MS } = require('./autoStart');
 // Banis followed at a longer length than the user's (Rehras, Aarti, Sohila), unit-tested in
 // baniLength.test.js.
 const {
@@ -8767,6 +8768,39 @@ const VoiceFollow = () => {
     ipcRenderer.on('control-api:autopilot', handleControl);
     return () => ipcRenderer.removeListener('control-api:autopilot', handleControl);
   });
+  // "Open and start by itself" (Advanced), as it was when the app opened: Start is pressed once, with
+  // nobody at the computer (autoStart.js). Switching it on later starts nothing until the next open.
+  const autopilotAutoOpen = useStoreState((state) => state.userSettings.autopilotAutoOpen);
+  const setAutopilotEnabled = useStoreActions((actions) => actions.app.setAutopilotEnabled);
+  const autoStartRef = useRef(null);
+  autoStartRef.current = (step) => {
+    const next = step({
+      now: Date.now(),
+      on: !!autopilotAutoOpen && voiceFollowEnabled !== false && !dataRecording,
+      presses: vfPressesRef.current,
+      listening: visibleRef.current && !!recognizerRef.current,
+      failed: status === 'error',
+      micHere: micId ? micHereRef.current(micId) : mics.list.length > 0,
+      phone: phoneChosen,
+    });
+    if (next === 'start') {
+      setAutopilotEnabled(true); // its tab, so whoever looks sees it at work
+      takeOver().catch((error) => {
+        stop();
+        setStatus('error');
+        setDetail(error.message);
+      });
+    }
+    return next;
+  };
+  useEffect(() => {
+    if (!autopilotAutoOpen) return undefined;
+    const step = createAutoStart(Date.now());
+    const timer = setInterval(() => {
+      if (autoStartRef.current(step) === 'done') clearInterval(timer);
+    }, AUTO_START_CHECK_MS);
+    return () => clearInterval(timer);
+  }, []);
   // The line the follower is on right now (the follower indexes the same line
   // list as the profile), falling back to the lock line until the first fix.
   const profLines = (curProfileRef.current && curProfileRef.current.displayLines) || null;
