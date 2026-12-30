@@ -13,7 +13,7 @@
 //         └ not sure → photo (WhatsApp)
 // The reminder's answers (micReminder.js): "Keep the laptop mic" = cant, "Set it up later" = later,
 // Start Autopilot on the last screen = mixer when the input picked is named as one, or the sevadaar
-// says there that the mixer is wired into it; otherwise later.
+// says there that the mixer is wired into it; otherwise other (remind again next run).
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -237,6 +237,7 @@ const ConnectGuide = ({
   onChoose,
   mics = [],
   shownMic = null,
+  chosenMic = '',
   onPickMic = () => {},
   onPhone = () => {},
   onStart = () => {},
@@ -252,6 +253,17 @@ const ConnectGuide = ({
   // (RecordingControls): the first input named as a mixer is picked. With none, the input stays as
   // it is. Once the sevadaar picks an input by hand, it is theirs.
   const byHandRef = useRef(false);
+  // The microphone before the guide picked one, put back when the guide closes before the sound was
+  // confirmed. null: nothing to put back.
+  const beforeRef = useRef(null);
+  const onPickRef = useRef(onPickMic);
+  onPickRef.current = onPickMic;
+  useEffect(
+    () => () => {
+      if (beforeRef.current !== null) onPickRef.current(beforeRef.current);
+    },
+    [],
+  );
   const [autoPicked, setAutoPicked] = useState('');
   const checking = at === 'check' || at === 'same';
   const currentId = shownMic ? shownMic.deviceId : '';
@@ -271,11 +283,13 @@ const ConnectGuide = ({
     if (!checking || byHandRef.current || onMixer) return;
     const mixer = mics.find((d) => micKind(d.label) === 'mixer');
     if (!mixer || mixer.deviceId === currentId) return;
+    if (beforeRef.current === null) beforeRef.current = chosenMic;
     setAutoPicked(mixer.deviceId);
     onPickMic(mixer.deviceId);
   }, [checking, micIds, currentId]);
   const pickByHand = (deviceId) => {
     byHandRef.current = true;
+    beforeRef.current = null;
     onPickMic(deviceId);
   };
   let found = null;
@@ -298,6 +312,7 @@ const ConnectGuide = ({
 
   // Each screen starts at the top, with the keyboard on the pop-up.
   useEffect(() => {
+    if (at === 'done') beforeRef.current = null; // the sound was confirmed
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
     if (cardRef.current) cardRef.current.focus();
   }, [at]);
@@ -730,7 +745,7 @@ const ConnectGuide = ({
         label: g('CTA_START'),
         start: true,
         run: () => {
-          onChoose(notMixer ? 'later' : 'mixer');
+          onChoose(notMixer ? 'other' : 'mixer');
           onStart();
         },
       },
@@ -744,7 +759,10 @@ const ConnectGuide = ({
       body: (
         <div className="vf-cg-grid is-4">
           {card({
-            to: onPhone,
+            to: () => {
+              beforeRef.current = null; // the phone is the choice now
+              onPhone();
+            },
             pic: 'PHONE',
             title: g('OTHER_PHONE'),
             sub: g('OTHER_PHONE_SUB'),
@@ -871,6 +889,7 @@ ConnectGuide.propTypes = {
   onChoose: PropTypes.func.isRequired,
   mics: PropTypes.arrayOf(PropTypes.object),
   shownMic: PropTypes.object,
+  chosenMic: PropTypes.string,
   onPickMic: PropTypes.func,
   onPhone: PropTypes.func,
   onStart: PropTypes.func,

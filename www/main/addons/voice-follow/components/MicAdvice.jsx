@@ -11,7 +11,7 @@ import { micKind } from '../../../common/mic-check';
 import ConnectGuide from './ConnectGuide';
 
 const { shell } = require('electron');
-const { adviceFor, choose, reminderKind, subscribe } = require('./micReminder');
+const { adviceFor, choose, chooseAtEnd, reminderKind, subscribe } = require('./micReminder');
 
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
 // The guide's fonts are loaded ahead of the first click, so the guide never opens in a stand-in font.
@@ -53,9 +53,9 @@ const MicAdvice = ({ label, where, onPhone, guide = {} }) => {
       onClose={() => setOpen(false)}
       onChoose={(choice) => {
         setOpen(false);
-        // "This is my mixer" (sound checked at the end of the guide) is for the input picked now,
-        // which may not be the one the guide was opened for.
-        if (choice === 'mixer') choose(label, choice);
+        // The end of the guide (Start) is about the input picked now, which may not be the one the
+        // guide was opened for.
+        if (choice === 'mixer' || choice === 'other') chooseAtEnd(kind, label, choice === 'mixer');
         else choose(open, choice);
       }}
     />
@@ -145,10 +145,11 @@ MicAdvice.propTypes = {
   // The strip offers "Use a phone" beside "How to connect" when this is given.
   onPhone: PropTypes.func,
   // For the connection guide: the inputs, the one picked, and what its buttons do
-  // ({ mics, shownMic, onPickMic, onPhone, onStart }).
+  // ({ mics, shownMic, chosenMic, onPickMic, onPhone, onStart }).
   guide: PropTypes.shape({
     mics: PropTypes.arrayOf(PropTypes.object),
     shownMic: PropTypes.object,
+    chosenMic: PropTypes.string,
     onPickMic: PropTypes.func,
     onPhone: PropTypes.func,
     onStart: PropTypes.func,

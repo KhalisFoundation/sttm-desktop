@@ -8997,6 +8997,7 @@ const VoiceFollow = () => {
   const connectGuide = {
     mics: mics.list,
     shownMic: phoneChosen ? null : shownMic,
+    chosenMic: micId,
     onPickMic: chooseMic,
     onPhone: () => {
       if (!phoneChosen) togglePhone();

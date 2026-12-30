@@ -525,7 +525,12 @@ async function checks(app, viewer, errors, key) {
     const md = navigator.mediaDevices;
     const real = md.enumerateDevices;
     const mic = { kind: 'audioinput', deviceId: 'ci', groupId: 'ci', label: 'Built-in Microphone' };
-    md.enumerateDevices = async () => [{ ...mic }];
+    const more = [];
+    md.enumerateDevices = async () => [{ ...mic }, ...more];
+    window.ciPlugIn = (label) => {
+      more.push({ kind: 'audioinput', deviceId: `ci-${label}`, groupId: `ci-${label}`, label });
+      md.dispatchEvent(new Event('devicechange'));
+    };
     window.ciRename = (label) => {
       mic.label = label;
       md.dispatchEvent(new Event('devicechange'));
@@ -601,6 +606,19 @@ async function checks(app, viewer, errors, key) {
         }));
         if (!open.all || open.live)
           throw new Error(`${open.live} of ${open.all} microphones left open by the level bar`);
+
+        // Not the laptop's microphone any more: the reminder is back, and a mixer is plugged in.
+        await app(() => window.ciRename('MacBook Microphone'));
+        await app(() => window.ciPlugIn('Scarlett Solo USB'));
+        const chosen = () => app(() => localStorage.getItem('vf-mic-device'));
+        const was = await chosen();
+        await click('.vf-mic-strip-how');
+        await click('.vf-cg-card', { nth: 0 });
+        await until('the guide to pick the mixer', 5, async () => /Scarlett/.test(await chosen()));
+        await press('Escape');
+        await gone();
+        if ((await chosen()) !== was)
+          throw new Error('closing the guide kept the mixer it had picked');
       } finally {
         // The reminder goes with the pretend microphone, and the start button moves up into its place.
         const top = () => {
