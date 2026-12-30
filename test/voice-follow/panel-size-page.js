@@ -35,6 +35,9 @@ const stub = () =>
     },
   });
 
+// The one-time welcome has been answered: this page measures the running panel behind it.
+window.localStorage.setItem('vfWelcomed', '1');
+
 const state = {
   navigator: { activeShabadId: 1 },
   app: { autopilotEnabled: true, autopilotLive: true, autopilotLevel: 'open' },
