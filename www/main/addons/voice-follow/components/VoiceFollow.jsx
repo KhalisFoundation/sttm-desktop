@@ -3673,6 +3673,16 @@ const VoiceFollow = () => {
   const [micId, setMicId] = useState(readMicPref);
   const micIdRef = useRef(micId);
   micIdRef.current = micId;
+  // The microphone the open audio comes from ('' the system default, null: no audio is open).
+  const micOpenRef = useRef(null);
+  const micHereRef = useRef(null);
+  micHereRef.current = (id) => mics.list.some((d) => d.deviceId === id);
+  // Whether the open audio is what the chosen microphone gives now. While that one is unplugged, the
+  // system default stands in for it; once it is back, the default is no longer the right one.
+  const hearsChosenMic = () =>
+    micOpenRef.current === null ||
+    micOpenRef.current === micIdRef.current ||
+    (micOpenRef.current === '' && !micHereRef.current(micIdRef.current));
   // The system has blocked the microphone: the start screen asks for access instead.
   const [micDenied, setMicDenied] = useState(false);
   // The live microphone stream as state, so the hearing meter draws from the first second
@@ -3807,6 +3817,7 @@ const VoiceFollow = () => {
     }
     ctxRef.current = null;
     streamRef.current = null;
+    micOpenRef.current = null;
     setMicStream(null);
     nodeRef.current = null;
     srcRef.current = null;
@@ -3847,6 +3858,7 @@ const VoiceFollow = () => {
     // permission denials. The caller handles it only for its current session.
     const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false };
     const wanted = micIdRef.current;
+    micOpenRef.current = wanted;
     let stream;
     try {
       try {
@@ -3857,6 +3869,7 @@ const VoiceFollow = () => {
         // The chosen microphone was unplugged: listen through the system default instead.
         const gone = e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
         if (!wanted || !gone || session !== sessionRef.current) throw e;
+        micOpenRef.current = '';
         stream = await navigator.mediaDevices.getUserMedia({ audio });
       }
     } catch (e) {
@@ -8605,6 +8618,11 @@ const VoiceFollow = () => {
       if (changed && autopilotRef.current && !visibleRef.current) stop();
     });
   }, [active, speechPick, stop]);
+  // The same for a microphone chosen, or plugged back in, while a hidden run listens: it must not go
+  // on hearing the old one.
+  useEffect(() => {
+    if (SHADOW_BUILD && autopilotRef.current && !visibleRef.current && !hearsChosenMic()) stop();
+  }, [micId, mics.list, stop]);
   // The picker shows the saved microphone, else the system default, else the first one.
   const shownMic =
     mics.list.find((d) => d.deviceId === micId) ||
@@ -8752,8 +8770,13 @@ const VoiceFollow = () => {
     // finishes on the real screen now that the run is visible.
     // Read the refs, not the rendered `hiddenRun`: a hidden run that began since the last
     // render (the shadow check runs every 5 s) must be adopted too, not raced.
+    // Except one that hears another microphone than the one chosen now (the mixer was picked after
+    // it began): it is stopped below and a new run opens the chosen one.
     const live =
-      SHADOW_BUILD && !visibleRef.current && (autopilotRef.current || recognizerRef.current);
+      SHADOW_BUILD &&
+      !visibleRef.current &&
+      (autopilotRef.current || recognizerRef.current) &&
+      hearsChosenMic();
     if (live) {
       const following = phaseRef.current === 'following' && currentShabadIdRef.current != null;
       vfRunBegin('adopted');
@@ -9052,9 +9075,20 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
+  // What the connection guide (opened from the microphone reminder) needs: the same picker as the
+  // start screen, and Start.
+  const connectGuide = {
+    mics: mics.list,
+    shownMic,
+    chosenMic: micId,
+    onPickMic: chooseMic,
+    onStart: onMainClick,
+  };
   const autopilotView = (
     <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
-      {!active && !micDenied && <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" />}
+      {!active && !micDenied && (
+        <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" guide={connectGuide} />
+      )}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">
@@ -9112,7 +9146,7 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
-          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
+          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" guide={connectGuide} />
           <HwCheck />
           <HelpLinks />
           {dlBar}
