@@ -13,8 +13,10 @@ const LET_GO_HEARD = 16; // ...at least this many decodes (a pause says nothing)
 const LET_GO_FITS = 2; // ...and at most this many of them fitted: one or two can fit by chance
 const LET_GO_SIMRAN = 2; // this many of them mostly Waheguru: a Simran
 
-// Nitnem Banis read one after another: Japji, Jaap, Tav Prasad Savaiye, Chaupai, Anand Sahib.
-const LET_GO_BANIS = [2, 4, 6, 7, 9, 10, 1000];
+// Nitnem Banis read one after another: Japji, Jaap, Tav Prasad Savaiye, Chaupai, Anand Sahib (all 40 pauris).
+// Not the short Anand Sahib (1000): it is sung at the end of kirtan, and in the Simran after it a search opened a
+// Shabad where the Waheguru slide belongs.
+const LET_GO_BANIS = [2, 4, 6, 7, 9, 10];
 
 // read: how many of its pangtis were followed; movedAt: when the follower last moved on through it; shownAt: when
 // it was found, or came back from under a slide.

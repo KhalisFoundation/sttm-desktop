@@ -38,9 +38,9 @@ test('the follower moving on, or a Bani just found or back from under a slide, k
   assert.strictEqual(baniLetGo(2, hops(30), NOW, { ...long, shownAt: NOW - 5000 }), false);
 });
 
-test('only the Nitnem Banis read one after another: never a Shabad, Aarti, Asa Di Vaar, Rehras or Sohila', () => {
-  assert.deepStrictEqual(LET_GO_BANIS, [2, 4, 6, 7, 9, 10, 1000]);
-  [null, undefined, NaN, 21, 22, 23, 90].forEach((b) =>
+test('only the Nitnem Banis read one after another: never a Shabad, the short Anand Sahib, Aarti, Asa Di Vaar, Rehras or Sohila', () => {
+  assert.deepStrictEqual(LET_GO_BANIS, [2, 4, 6, 7, 9, 10]);
+  [null, undefined, NaN, 21, 22, 23, 90, 1000].forEach((b) =>
     assert.strictEqual(baniLetGo(b, hops(30), NOW, long), false),
   );
 });
