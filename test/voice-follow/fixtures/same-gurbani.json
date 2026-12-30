@@ -1,0 +1,87 @@
+{
+  "source": "local STTM BaniDB, read-only: Verse.Gurmukhi by verse ID, exactly as written",
+  "sameGurbani": [
+    {
+      "shabadId": 2187,
+      "pangtis": [
+        {
+          "verseId": 25250,
+          "ascii": "sloku ]"
+        },
+        {
+          "verseId": 25251,
+          "ascii": "loiex loeI ifT ipAws n buJY mU GxI ]"
+        },
+        {
+          "verseId": 25252,
+          "ascii": "nwnk sy AKVIAW ibAMin ijnI ifsMdo mw iprI ]1]"
+        }
+      ]
+    },
+    {
+      "shabadId": 3929,
+      "pangtis": [
+        {
+          "verseId": 47042,
+          "ascii": "mÚ 5 ]"
+        },
+        {
+          "verseId": 47043,
+          "ascii": "loiex loeI ifT ipAws n buJY mU GxI ]"
+        },
+        {
+          "verseId": 47044,
+          "ascii": "nwnk sy AKVIAw ibAMin ijnI ifsMdo mw iprI ]3]"
+        }
+      ]
+    }
+  ],
+  "shareOnePangti": [
+    {
+      "shabadId": 386,
+      "pangtis": [
+        {
+          "verseId": 5777,
+          "ascii": "sloku mÚ 1 ]"
+        },
+        {
+          "verseId": 5778,
+          "ascii": "ndIAw hovih Dyxvw suMm hovih duDu GIau ]"
+        },
+        {
+          "verseId": 5779,
+          "ascii": "sglI DrqI skr hovY KusI kry inq jIau ]"
+        },
+        {
+          "verseId": 5780,
+          "ascii": "prbqu suienw rupw hovY hIry lwl jVwau ]"
+        },
+        {
+          "verseId": 5781,
+          "ascii": "BI qUMhY swlwhxw AwKx lhY n cwau ]1]"
+        }
+      ]
+    },
+    {
+      "shabadId": 387,
+      "pangtis": [
+        {
+          "verseId": 5782,
+          "ascii": "mÚ 1 ]"
+        },
+        {
+          "verseId": 5783,
+          "ascii": "Bwr ATwrh myvw hovY gruVw hoie suAwau ]"
+        },
+        {
+          "verseId": 5784,
+          "ascii": "cMdu sUrju duie iPrdy rKIAih inhclu hovY Qwau ]"
+        },
+        {
+          "verseId": 5785,
+          "ascii": "BI qUMhY swlwhxw AwKx lhY n cwau ]2]"
+        }
+      ]
+    }
+  ]
+}

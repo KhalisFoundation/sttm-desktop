@@ -1,6 +1,8 @@
 // Unit tests for switchPolicy.js — run with: node --test www/main/addons/voice-follow/components/
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
+const anvaad = require('anvaad-js');
+const fixture = require('../../../../../test/voice-follow/fixtures/same-gurbani.json');
 
 const {
   nextSwitchWins,
@@ -265,30 +267,19 @@ describe('orderFreeLineScore', () => {
   });
 });
 
+// Real Shabads from the database, looked up by verse ID and never edited (checked against it in
+// test/voice-follow/shown-pangti.test.js).
 describe('sameGurbani', () => {
-  const aarti = [
-    'ਧਨਾਸਰੀ ਮਹਲਾ ੧ ਆਰਤੀ',
-    'ਗਗਨ ਮੈ ਥਾਲੁ ਰਵਿ ਚੰਦੁ ਦੀਪਕ ਬਨੇ ਤਾਰਿਕਾ ਮੰਡਲ ਜਨਕ ਮੋਤੀ ॥',
-    'ਧੂਪੁ ਮਲਆਨਲੋ ਪਵਣੁ ਚਵਰੋ ਕਰੇ ਸਗਲ ਬਨਰਾਇ ਫੂਲੰਤ ਜੋਤੀ ॥੧॥',
-    'ਕੈਸੀ ਆਰਤੀ ਹੋਇ ॥ ਭਵ ਖੰਡਨਾ ਤੇਰੀ ਆਰਤੀ ॥',
-  ];
-  it('treats a copy with small spelling differences as the same Gurbani', () => {
-    const copy = [
-      'ਆਰਤੀ',
-      'ਗਗਨ ਮੈ ਥਾਲੁ ਰਵਿ ਚੰਦੁ ਦੀਪਕ ਬਨੇ ਤਾਰਿਕਾ ਮੰਡਲ ਜਨਕ ਮੋਤੀ ॥',
-      'ਧੂਪੁ ਮਲਿਆਨਲੋ ਪਵਣੁ ਚਵਰੋ ਕਰੇ ਸਗਲ ਬਨਰਾਇ ਫੂਲੰਤ ਜੋਤੀ ॥੧॥',
-      'ਕੈਸੀ ਆਰਤੀ ਹੋਇ ॥ ਭਵ ਖੰਡਨਾ ਤੇਰੀ ਆਰਤੀ ॥',
-    ];
-    assert.equal(sameGurbani(aarti, copy), true);
+  const read = (shabad) => shabad.pangtis.map((p) => anvaad.unicode(p.ascii));
+  it('treats a Shabad the database has twice, written a little differently, as the same Gurbani', () => {
+    const [a, b] = fixture.sameGurbani.map(read);
+    assert.ok(a.some((line) => !b.includes(line)));
+    assert.equal(sameGurbani(a, b), true);
   });
   it('keeps shabads that only share a line apart', () => {
-    const other = [
-      'ਕੈਸੀ ਆਰਤੀ ਹੋਇ ॥ ਭਵ ਖੰਡਨਾ ਤੇਰੀ ਆਰਤੀ ॥',
-      'ਹਰਿ ਜਨ ਬੋਲਤ ਸ੍ਰੀਰਾਮ ਨਾਮਾ ਮਿਲਿ ਸਾਧਸੰਗਤਿ ਹਰਿ ਤੋਰ ॥',
-      'ਮਨ ਮੇਰੇ ਰਾਮ ਨਾਮਿ ਚਿਤੁ ਲਾਇ ਕੋਟਿ ਜਨਮ ਕੇ ਕਿਲਵਿਖ ਜਾਹਿ ॥',
-    ];
-    assert.equal(sameGurbani(aarti, other), false);
-    assert.equal(sameGurbani(aarti, []), false);
+    const [a, b] = fixture.shareOnePangti.map(read);
+    assert.equal(sameGurbani(a, b), false);
+    assert.equal(sameGurbani(a, []), false);
   });
 });
 

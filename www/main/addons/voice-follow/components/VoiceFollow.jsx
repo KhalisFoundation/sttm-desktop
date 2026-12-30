@@ -252,6 +252,7 @@ const {
 } = require('./ardasHold');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
 const { elapse: fragElapse, step: fragStep } = require('./fragmentConfirm');
+const { readPangti, shownText, shownWords } = require('./shownPangti');
 
 // maxLineScore lives in ./switchPolicy (same implementation, unit-tested there)
 // so the benchmarked length-penalty math is shared, not duplicated.
@@ -1347,8 +1348,8 @@ const wordMatches = (k, l) => {
 // stay as they are, shown and never marked.
 const lineWordsOf = (line) => (line || '').split(/\s+/).filter(Boolean);
 // Gurbani is shown in the app's Gurmukhi font (the .gurmukhi class), which is ASCII-encoded.
-// The engine works in Unicode, so text is converted only for display.
-const toAkhar = (uni) => (uni ? anvaad.unicode(uni, true) : '');
+// The engine works in Unicode; a pangti is shown as the database's own text (shownPangti.js).
+const toAkhar = shownText;
 // Gurbani in the app's Gurmukhi font.
 const Gurmukhi = ({ text }) => <span className="gurmukhi">{toAkhar(text)}</span>;
 Gurmukhi.propTypes = { text: PropTypes.string };
@@ -1437,6 +1438,7 @@ NextPangti.propTypes = { text: PropTypes.string, verseId: PropTypes.number };
 // A line with the heard words in bold, so a candidate shows why it is there.
 const MarkedLine = ({ line, keys }) => {
   const words = lineWordsOf(line);
+  const shown = shownWords(line);
   if (!keys.length || !words.length) return <Gurmukhi text={line} />;
   return (
     <span className="gurmukhi">
@@ -1446,7 +1448,7 @@ const MarkedLine = ({ line, keys }) => {
           // eslint-disable-next-line react/no-array-index-key
           <span key={i} className={hit ? 'vf2-hl' : ''}>
             {i ? ' ' : ''}
-            {toAkhar(w)}
+            {shown[i]}
           </span>
         );
       })}
@@ -1458,7 +1460,7 @@ MarkedLine.defaultProps = { line: '', keys: [] };
 const HEARD_CLEAR_MS = 5000; // strip empties after this long without a confident word
 const BOARD_LOG_MS = 1000; // session log: the candidate list at most once a second, on change
 // The pangti a candidate card shows: the line it was heard on, else its first verse.
-const cardLine = (b) => (b.line || (b.verse ? anvaad.unicode(b.verse) : '')).trim();
+const cardLine = (b) => (b.line || (b.verse ? readPangti(b.verse) : '')).trim();
 const HEARD_TENTATIVE_WORDS = 2; // the tail of a decode is still being sung: not merged until it settles
 const HEARD_SHOW_WORDS = 10; // the strip shows this many settled words, newest always in view
 const RATING_ASK_MS = 20000; // after Stop, the one-tap rating stays for this long
@@ -4444,7 +4446,7 @@ const VoiceFollow = () => {
       words: tokenize(anvaad.unicode(r.Gurmukhi)),
       text: anvaad.unicode(r.Gurmukhi),
     }));
-    const displayLines = filtered.map((r) => anvaad.unicode(r.Gurmukhi));
+    const displayLines = filtered.map((r) => readPangti(r.Gurmukhi));
     // each pangti as BaniDB gives it, read in place when matching (nothing removed from it)
     const linesCompared = displayLines.map((t) => new Compared(t));
     const rawLines = filtered.map((r) => r.Gurmukhi);
@@ -4470,7 +4472,7 @@ const VoiceFollow = () => {
     }));
     // Preserve the exact BaniDB text for display, separately from tokenized
     // alignment words (which omit punctuation and verse numbers).
-    const displayLines = filtered.map((it) => anvaad.unicode(it.verse));
+    const displayLines = filtered.map((it) => readPangti(it.verse));
     // each pangti as BaniDB gives it, read in place when matching (nothing removed from it)
     const linesCompared = displayLines.map((t) => new Compared(t));
     const rawLines = filtered.map((it) => it.verse);
@@ -4901,7 +4903,7 @@ const VoiceFollow = () => {
         curWordsComparedRef.current = profile.verses.map((v) =>
           (v.words || []).map((w) => new Compared(w)).filter((w) => w.length),
         );
-        setCurrentView({ id: cand.shabadId, line: anvaad.unicode(cand.verse) });
+        setCurrentView({ id: cand.shabadId, line: readPangti(cand.verse) });
         lockedVerseRef.current = { verseId: cand.verseId, verse: cand.verse };
         curCursorRef.current = null; // new shabad — cursor unknown until the follower reports
         // Seed the panel's position at the verse we locked on. Without this the
@@ -6607,7 +6609,7 @@ const VoiceFollow = () => {
           shabadId: sid,
           verseId: row.verseId,
           verse: row.verse,
-          display: row.verse ? anvaad.unicode(row.verse) : '',
+          display: row.verse ? readPangti(row.verse) : '',
           share: v / best,
         };
       });
@@ -7489,7 +7491,7 @@ const VoiceFollow = () => {
             live.push({
               shabadId: sc.shabadId,
               verseId: sc.verseId,
-              line: anvaad.unicode(sc.verse || ''),
+              line: readPangti(sc.verse),
               score: sc.lastScore,
               wins: sc.wins,
               needed: SWITCH_CONFIRM,
@@ -7746,7 +7748,7 @@ const VoiceFollow = () => {
             }
           }
         }
-        const leadDisplay = leadSlot.display || anvaad.unicode(leadSlot.verse || '');
+        const leadDisplay = leadSlot.display || readPangti(leadSlot.verse);
         // Surface the live comparison so the presenter can see a new shabad being
         // considered (candidate line + how strongly it matches vs. the current one).
         setSwitchView({
