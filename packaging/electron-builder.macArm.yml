@@ -28,13 +28,18 @@ extraResources:
     to: assets
     filter:
       - '*.db'
-  # Voice Autopilot speech models and the speech/singing classifier, fetched by the workflow
+  # The small files of Voice Autopilot's speech models, fetched by the workflow. The app downloads the
+  # large ones at the first Start (engine/model-files.js)
   - from: build-resources/voice-follow/speech-pack
     to: voice-follow/speech-pack
+    filter:
+      - model.json
+      - chars.model
   - from: build-resources/voice-follow/speech-pack-stream
     to: voice-follow/speech-pack-stream
-  - from: build-resources/voice-follow/yamnet.onnx
-    to: voice-follow/yamnet.onnx
+    filter:
+      - model.json
+      - chars.model
 
 publish:
   provider: s3

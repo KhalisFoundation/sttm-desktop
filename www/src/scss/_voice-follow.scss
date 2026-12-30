@@ -1571,6 +1571,24 @@ $vf2-yellow-bar: #f2c200;
   color: var(--vf-muted);
   text-align: center;
 }
+// The speech model's download at the first Start (ModelDownload.jsx).
+.vf-model {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  text-align: center;
+}
+.vf-model-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+.vf-model-stop {
+  display: flex;
+  .vf2-stop {
+    margin: 0 auto;
+  }
+}
 .vf-hw-link {
   padding: 0;
   border: 0;

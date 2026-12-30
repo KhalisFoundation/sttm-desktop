@@ -6,6 +6,10 @@
     "INTRO_START": "Start",
     "INTRO_LATER": "Not now",
     "START_DESC": "Listens to the kirtan and follows the shabad on display.",
+    "MODEL_FIRST_TIME": "The first Start downloads the voice model ({{mb}} MB, one time). It needs internet.",
+    "MODEL_TITLE": "Downloading the voice model (one time)",
+    "MODEL_PROGRESS": "{{mb}} of {{totalMb}} MB",
+    "MODEL_THEN_STARTS": "Autopilot starts by itself when it is done.",
     "LISTENING_THROUGH": "Listening through",
     "MENU": {
       "TITLE": "Voice Autopilot settings",
