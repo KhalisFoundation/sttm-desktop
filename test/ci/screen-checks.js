@@ -567,10 +567,22 @@ async function checks(app, viewer, errors, key) {
         await until('the last screen', 5, () => app(count, '.vf-cg-cta.is-start'));
         if (await app(count, '.vf-cg-connected'))
           throw new Error('the laptop mic was called the mixer');
+        await click('.vf-cg-ul'); // the mixer is wired into this input
+        await until('the mixer screen', 5, () => app(count, '.vf-cg-connected'));
         await press('Escape');
         await gone();
       } finally {
+        // The reminder goes with the pretend microphone, and the start button moves up into its place.
+        const top = () => {
+          const el = document.querySelector('.vf-ap-mic');
+          return el ? el.getBoundingClientRect().top : null;
+        };
         await app(() => window.ciRealMics());
+        await until('the start button to stay in place', 5, async () => {
+          const was = await app(top);
+          await sleep(400);
+          return was !== null && was === (await app(top));
+        });
       }
     },
   );
@@ -579,6 +591,7 @@ async function checks(app, viewer, errors, key) {
     await check(`Voice Autopilot finds the Shabad within ${LISTEN_S} s of listening`, async () => {
       if (!(await app(openAutopilotTab))) throw new Error('no Voice Autopilot tab');
       await click('.vf-ap-mic');
+      await until('Autopilot to start', 10, () => app(count, '.vf2-stop'));
       // the overview is up: Autopilot has to take it down when it moves
       await app(act, ['navigator', 'setShabadOverview', { shabadId: SHABAD, verseId: null }]);
       const wanted = key.shabads[0].ids.map(String);

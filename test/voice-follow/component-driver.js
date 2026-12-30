@@ -409,7 +409,7 @@ ${comparisonMarker}`,
       code = code.replace(
         marker,
         `
-        __capture({ visibleRef, micIdRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
+        __capture({ visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
           ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
@@ -516,6 +516,9 @@ ${comparisonMarker}`,
     // A microphone picked on the start screen or in the connection guide, and then Start.
     chooseMic: (deviceId) => {
       bridge.micIdRef.current = deviceId;
+    },
+    pluggedIn: (ids) => {
+      bridge.micHereRef.current = (id) => ids.includes(id);
     },
     takeOver: async () => {
       await bridge.takeOver();

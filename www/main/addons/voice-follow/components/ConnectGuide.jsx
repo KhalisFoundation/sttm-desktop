@@ -12,7 +12,8 @@
 //         ├ XLR only → setupInterface                          └ none → wireless
 //         └ not sure → photo (WhatsApp)
 // The reminder's answers (micReminder.js): "Keep the laptop mic" = cant, "Set it up later" = later,
-// Start Autopilot on the last screen = mixer when the input picked still looks like a laptop mic.
+// Start Autopilot on the last screen = mixer. When the input picked looks like a laptop mic, a webcam,
+// a phone or earphones it is later, unless the sevadaar says there that it is wired to the mixer.
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -258,7 +259,10 @@ const ConnectGuide = ({
   // Surely not the mixer (the laptop's own microphone, a webcam, a phone, earphones): its bar moves
   // with the sound of the room too, so the guide never calls it the mixer.
   const micLabel = shownMic ? shownMic.label : '';
-  const notMixer = WARN_KINDS.includes(reminderKind(micKind(micLabel), micLabel));
+  // Unless the sevadaar says so: a mixer can be wired into the laptop's own input.
+  const [saidMixer, setSaidMixer] = useState(null);
+  const notMixer =
+    WARN_KINDS.includes(reminderKind(micKind(micLabel), micLabel)) && saidMixer !== micLabel;
   const micIds = mics.map((d) => d.deviceId).join('|');
   useEffect(() => {
     if (!checking || byHandRef.current || onMixer) return;
@@ -710,6 +714,14 @@ const ConnectGuide = ({
             )}
           </div>
         </div>
+      ),
+      left: notMixer && (
+        <span className="vf-cg-foot-text">
+          {g('WIRED_Q')}{' '}
+          <button type="button" className="vf-cg-ul" onClick={() => setSaidMixer(micLabel)}>
+            {g('WIRED_YES')}
+          </button>
+        </span>
       ),
       cta: {
         label: g('CTA_START'),

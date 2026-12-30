@@ -23,15 +23,19 @@ Module._load = function loadForTest(request, ...rest) {
 };
 const { createDriver } = require('./component-driver');
 
-const listen = async (picked) => {
+// `before` and `after`: the microphones plugged in when the hidden run begins and at Start.
+const listen = async (first, picked, { before = ['laptop', 'mixer'], after = before } = {}) => {
   const opened = [];
   let stopped = 0;
+  let here = before;
   const driver = await createDriver({
     userData: os.tmpdir(), // no Gurbani is looked up here
     replay: true,
     audioHooks: {
       getUserMedia: async ({ audio }) => {
-        opened.push(audio.deviceId ? audio.deviceId.exact : 'default');
+        const id = audio.deviceId && audio.deviceId.exact;
+        if (id && !here.includes(id)) throw Object.assign(new Error(), { name: 'NotFoundError' });
+        opened.push(id || 'default');
         return {
           getTracks: () => [
             {
@@ -51,8 +55,11 @@ const listen = async (picked) => {
     },
   });
   try {
-    driver.chooseMic('laptop');
+    driver.pluggedIn(before);
+    driver.chooseMic(first);
     await driver.begin(); // the hidden run
+    here = after;
+    driver.pluggedIn(after);
     driver.chooseMic(picked);
     await driver.takeOver(); // Start
     return { opened: [...opened], stopped };
@@ -62,9 +69,26 @@ const listen = async (picked) => {
 };
 
 test('Start opens the microphone picked after the hidden run began', async () => {
-  assert.deepEqual(await listen('mixer'), { opened: ['laptop', 'mixer'], stopped: 1 });
+  assert.deepEqual(await listen('laptop', 'mixer'), { opened: ['laptop', 'mixer'], stopped: 1 });
 });
 
 test('Start keeps a hidden run that hears the chosen microphone', async () => {
-  assert.deepEqual(await listen('laptop'), { opened: ['laptop'], stopped: 0 });
+  assert.deepEqual(await listen('laptop', 'laptop'), { opened: ['laptop'], stopped: 0 });
+});
+
+test('Start opens the chosen microphone when it was plugged in after the hidden run began', async () => {
+  assert.deepEqual(
+    await listen('mixer', 'mixer', { before: ['laptop'], after: ['laptop', 'mixer'] }),
+    {
+      opened: ['default', 'mixer'],
+      stopped: 1,
+    },
+  );
+});
+
+test('Start keeps the hidden run while the chosen microphone is still unplugged', async () => {
+  assert.deepEqual(await listen('mixer', 'mixer', { before: ['laptop'] }), {
+    opened: ['default'],
+    stopped: 0,
+  });
 });

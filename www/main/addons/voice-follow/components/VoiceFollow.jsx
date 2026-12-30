@@ -3664,8 +3664,19 @@ const VoiceFollow = () => {
   const [micId, setMicId] = useState(readMicPref);
   const micIdRef = useRef(micId);
   micIdRef.current = micId;
-  // The microphone choice the audio was opened with (null: no audio is open).
+  // The microphone the open audio comes from ('' the system default, null: no audio is open).
   const micOpenRef = useRef(null);
+  const micHereRef = useRef(null);
+  micHereRef.current = (id) =>
+    id === phoneLink.PHONE_ID
+      ? phoneLink.connected()
+      : mics.list.some((d) => d.deviceId === id);
+  // Whether the open audio is what the chosen microphone gives now. While that one is unplugged, the
+  // system default stands in for it; once it is back, the default is no longer the right one.
+  const hearsChosenMic = () =>
+    micOpenRef.current === null ||
+    micOpenRef.current === micIdRef.current ||
+    (micOpenRef.current === '' && !micHereRef.current(micIdRef.current));
   // The system has blocked the microphone: the start screen asks for access instead.
   const [micDenied, setMicDenied] = useState(false);
   // The live microphone stream as state, so the hearing meter draws from the first second
@@ -3857,6 +3868,7 @@ const VoiceFollow = () => {
         // The chosen microphone was unplugged: listen through the system default instead.
         const gone = e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
         if (!wanted || !gone || session !== sessionRef.current) throw e;
+        micOpenRef.current = '';
         stream = await navigator.mediaDevices.getUserMedia({ audio });
       }
     } catch (e) {
@@ -8492,11 +8504,11 @@ const VoiceFollow = () => {
       if (changed && autopilotRef.current && !visibleRef.current) stop();
     });
   }, [active, speechPick, stop]);
-  // The same for a microphone chosen while a hidden run listens: it must not go on hearing the old one.
+  // The same for a microphone chosen, or plugged back in, while a hidden run listens: it must not go
+  // on hearing the old one.
   useEffect(() => {
-    if (visibleRef.current || micOpenRef.current === null || micOpenRef.current === micId) return;
-    if (SHADOW_BUILD && autopilotRef.current) stop();
-  }, [micId, stop]);
+    if (SHADOW_BUILD && autopilotRef.current && !visibleRef.current && !hearsChosenMic()) stop();
+  }, [micId, mics.list, phoneUp, stop]);
   // The picker shows the saved microphone, else the system default, else the first one.
   const shownMic =
     (phoneChosen && { deviceId: phoneLink.PHONE_ID, label: '' }) ||
@@ -8651,7 +8663,7 @@ const VoiceFollow = () => {
       SHADOW_BUILD &&
       !visibleRef.current &&
       (autopilotRef.current || recognizerRef.current) &&
-      (micOpenRef.current === null || micOpenRef.current === micIdRef.current);
+      hearsChosenMic();
     if (live) {
       const following = phaseRef.current === 'following' && currentShabadIdRef.current != null;
       vfRunBegin('adopted');
