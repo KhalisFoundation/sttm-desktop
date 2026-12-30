@@ -3664,6 +3664,8 @@ const VoiceFollow = () => {
   const [micId, setMicId] = useState(readMicPref);
   const micIdRef = useRef(micId);
   micIdRef.current = micId;
+  // The microphone choice the audio was opened with (null: no audio is open).
+  const micOpenRef = useRef(null);
   // The system has blocked the microphone: the start screen asks for access instead.
   const [micDenied, setMicDenied] = useState(false);
   // The live microphone stream as state, so the hearing meter draws from the first second
@@ -3798,6 +3800,7 @@ const VoiceFollow = () => {
     }
     ctxRef.current = null;
     streamRef.current = null;
+    micOpenRef.current = null;
     setMicStream(null);
     nodeRef.current = null;
     srcRef.current = null;
@@ -3838,6 +3841,7 @@ const VoiceFollow = () => {
     // permission denials. The caller handles it only for its current session.
     const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false };
     const wanted = micIdRef.current;
+    micOpenRef.current = wanted;
     let stream;
     try {
       try {
@@ -8488,6 +8492,11 @@ const VoiceFollow = () => {
       if (changed && autopilotRef.current && !visibleRef.current) stop();
     });
   }, [active, speechPick, stop]);
+  // The same for a microphone chosen while a hidden run listens: it must not go on hearing the old one.
+  useEffect(() => {
+    if (visibleRef.current || micOpenRef.current === null || micOpenRef.current === micId) return;
+    if (SHADOW_BUILD && autopilotRef.current) stop();
+  }, [micId, stop]);
   // The picker shows the saved microphone, else the system default, else the first one.
   const shownMic =
     (phoneChosen && { deviceId: phoneLink.PHONE_ID, label: '' }) ||
@@ -8636,8 +8645,13 @@ const VoiceFollow = () => {
     // finishes on the real screen now that the run is visible.
     // Read the refs, not the rendered `hiddenRun`: a hidden run that began since the last
     // render (the shadow check runs every 5 s) must be adopted too, not raced.
+    // Except one that hears another microphone than the one chosen now (the mixer was picked after
+    // it began): it is stopped below and a new run opens the chosen one.
     const live =
-      SHADOW_BUILD && !visibleRef.current && (autopilotRef.current || recognizerRef.current);
+      SHADOW_BUILD &&
+      !visibleRef.current &&
+      (autopilotRef.current || recognizerRef.current) &&
+      (micOpenRef.current === null || micOpenRef.current === micIdRef.current);
     if (live) {
       const following = phaseRef.current === 'following' && currentShabadIdRef.current != null;
       vfRunBegin('adopted');

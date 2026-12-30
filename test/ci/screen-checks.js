@@ -163,7 +163,7 @@ const overlayPort = () =>
   require('@electron/remote').getGlobal('overlayPort');
 /* eslint-enable no-underscore-dangle */
 
-const KEYS = { ArrowRight: 39, ArrowLeft: 37, Space: 32, Enter: 13, Digit1: 49 };
+const KEYS = { ArrowRight: 39, ArrowLeft: 37, Space: 32, Enter: 13, Escape: 27, Digit1: 49 };
 
 /* eslint-disable no-console */
 async function checks(app, viewer, errors, key) {
@@ -517,6 +517,61 @@ async function checks(app, viewer, errors, key) {
       await click('#vf-opt-paath-early-4');
       await uses(4);
       await click('#vf-settings-gear');
+    },
+  );
+
+  // The computer has only its own microphone, as the guide's sevadaar does.
+  const onlyLaptopMic = () => {
+    const md = navigator.mediaDevices;
+    const real = md.enumerateDevices;
+    const mic = { kind: 'audioinput', deviceId: 'ci', groupId: 'ci', label: 'Built-in Microphone' };
+    md.enumerateDevices = async () => [mic];
+    // eslint-disable-next-line global-require
+    const { shell } = require('electron');
+    const open = shell.openExternal;
+    window.ciOpened = [];
+    shell.openExternal = async (url) => window.ciOpened.push(url);
+    window.ciRealMics = () => {
+      md.enumerateDevices = real;
+      shell.openExternal = open;
+      md.dispatchEvent(new Event('devicechange'));
+    };
+    md.dispatchEvent(new Event('devicechange'));
+  };
+  await check(
+    'Connection guide: links, the keyboard, and the laptop mic is not the mixer',
+    async () => {
+      if (!(await app(openAutopilotTab))) throw new Error('no Voice Autopilot tab');
+      await app(onlyLaptopMic);
+      try {
+        const gone = () =>
+          until('the guide to close', 5, async () => !(await app(count, '.vf-cg')));
+        await until('the reminder', 5, () => app(count, '.vf-mic-strip-how'));
+        await click('.vf-mic-strip-how');
+        await click('.vf-cg-card', { nth: 1 }); // a separate laptop
+        await click('.vf-cg-card', { nth: 0 }); // the mixer can be reached
+        await click('.vf-cg-card', { nth: 2 }); // XLR only: the audio interface
+        await click('.vf-cg-buy a');
+        await sleep(300);
+        const links = await app(() => window.ciOpened);
+        if (links.length !== 1) throw new Error(`a link opened ${links.length} times`);
+        await press('Escape');
+        await gone();
+        const focus = await app(() => document.activeElement.className);
+        if (!/vf-mic-strip-how/.test(focus)) throw new Error(`the keyboard went to "${focus}"`);
+
+        await click('.vf-mic-strip-how');
+        await click('.vf-cg-card', { nth: 0 }); // the same computer
+        await click('.vf-cg-cta'); // on to the sound check, or the end
+        if (await app(count, '.vf-cg-card.is-row')) await click('.vf-cg-card.is-row', { nth: 0 });
+        await until('the last screen', 5, () => app(count, '.vf-cg-cta.is-start'));
+        if (await app(count, '.vf-cg-connected'))
+          throw new Error('the laptop mic was called the mixer');
+        await press('Escape');
+        await gone();
+      } finally {
+        await app(() => window.ciRealMics());
+      }
     },
   );
 

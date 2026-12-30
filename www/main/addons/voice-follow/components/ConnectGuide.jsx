@@ -22,6 +22,7 @@ import { micKind, useInputLevel } from '../../../common/mic-check';
 const { shell } = require('electron');
 const art = require('./connectGuideArt');
 const { WHATSAPP_URL } = require('./guideLinks');
+const { WARN_KINDS, reminderKind } = require('./micReminder');
 
 const BUY = {
   usbB: 'https://www.amazon.com/s?k=USB+B+printer+cable',
@@ -254,6 +255,10 @@ const ConnectGuide = ({
   const checking = at === 'check' || at === 'same';
   const currentId = shownMic ? shownMic.deviceId : '';
   const onMixer = !!shownMic && micKind(shownMic.label) === 'mixer';
+  // Surely not the mixer (the laptop's own microphone, a webcam, a phone, earphones): its bar moves
+  // with the sound of the room too, so the guide never calls it the mixer.
+  const micLabel = shownMic ? shownMic.label : '';
+  const notMixer = WARN_KINDS.includes(reminderKind(micKind(micLabel), micLabel));
   const micIds = mics.map((d) => d.deviceId).join('|');
   useEffect(() => {
     if (!checking || byHandRef.current || onMixer) return;
@@ -275,21 +280,36 @@ const ConnectGuide = ({
     found = { ok: false, text: g('MIXER_NOT_FOUND') };
   }
 
+  // Closing gives the keyboard back to the button that opened the guide. (Before the effect below,
+  // which moves it to the pop-up.)
+  useEffect(() => {
+    const opener = document.activeElement;
+    return () => {
+      if (opener && opener.isConnected && opener.focus) opener.focus();
+    };
+  }, []);
+
   // Each screen starts at the top, with the keyboard on the pop-up.
   useEffect(() => {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
     if (cardRef.current) cardRef.current.focus();
   }, [at]);
 
-  // Links open in the browser; the click goes no further (menu.js would open it a second time).
-  const onLink = (e) => {
-    const link = e.target.closest && e.target.closest('a[href]');
-    if (!link) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const href = link.getAttribute('href');
-    if (/^https:/i.test(href)) shell.openExternal(href);
-  };
+  // Links open in the browser. A plain listener on the pop-up: the click must stop before the page's
+  // body, where menu.js would open the link a second time (React's own handlers run there too).
+  useEffect(() => {
+    const el = cardRef.current;
+    const onLink = (e) => {
+      const link = e.target.closest && e.target.closest('a[href]');
+      if (!link) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const href = link.getAttribute('href');
+      if (/^https:/i.test(href)) shell.openExternal(href);
+    };
+    el.addEventListener('click', onLink);
+    return () => el.removeEventListener('click', onLink);
+  }, []);
 
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -314,12 +334,8 @@ const ConnectGuide = ({
       }
       if (e.key === 'Escape') closeRef.current();
     };
-    const opener = document.activeElement;
     document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('keydown', onKey, true);
-      if (opener && opener.isConnected && opener.focus) opener.focus();
-    };
+    return () => document.removeEventListener('keydown', onKey, true);
   }, []);
 
   const follow = (to) => (typeof to === 'function' ? to() : go(to));
@@ -671,10 +687,12 @@ const ConnectGuide = ({
     },
     done: {
       step: 4,
-      eyebrow: g('DONE_EYEBROW'),
-      title: g('DONE_TITLE'),
-      lead: g('DONE_LEAD'),
-      body: (
+      eyebrow: g(notMixer ? 'CHECK_EYEBROW' : 'DONE_EYEBROW'),
+      title: g(notMixer ? 'DONE_OTHER_TITLE' : 'DONE_TITLE'),
+      lead: g(notMixer ? 'DONE_OTHER_LEAD' : 'DONE_LEAD'),
+      body: notMixer ? (
+        input
+      ) : (
         <div className="vf-cg-split is-done">
           <div className="vf-cg-scene is-rec is-done">
             <span className="vf-cg-connected">
@@ -697,7 +715,7 @@ const ConnectGuide = ({
         label: g('CTA_START'),
         start: true,
         run: () => {
-          onChoose('mixer');
+          onChoose(notMixer ? 'later' : 'mixer');
           onStart();
         },
       },
@@ -763,10 +781,7 @@ const ConnectGuide = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="vf-cg-title"
-        onClick={(e) => {
-          e.stopPropagation();
-          onLink(e);
-        }}
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="vf-cg-head">
           <div className="vf-cg-brand">

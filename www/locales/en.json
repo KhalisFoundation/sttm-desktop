@@ -770,6 +770,8 @@
       "DONE_EYEBROW": "Connected",
       "DONE_TITLE": "You're all set",
       "DONE_LEAD": "Autopilot now hears the mixer, so it follows the Kirtan much more accurately.",
+      "DONE_OTHER_TITLE": "This is not the mixer yet",
+      "DONE_OTHER_LEAD": "Autopilot will listen through the input below. It is less accurate than the mixer, so you will be reminded next time.",
       "DONE_BADGE": "CONNECTED",
       "DONE_SOUND": "Sound",
       "DONE_SOUND_VALUE": "Coming through clearly",
