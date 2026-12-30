@@ -1,0 +1,65 @@
+name: Tests
+
+# What every pull request into dev has to pass: lint, the unit tests, and the Voice Autopilot
+# component tests against the Gurbani database as the app downloads it.
+
+on:
+  pull_request:
+    branches: [dev]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Lint and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # The speech engine's GPU files are not needed here (and are large).
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '18.18.0'
+      - id: packages
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: packages-${{ runner.os }}-node18-${{ hashFiles('package-lock.json') }}
+      - name: Bonjour library (used by the phone controller)
+        if: steps.packages.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends libavahi-compat-libdnssd-dev ||
+            { sudo apt-get update && sudo apt-get install -y --no-install-recommends libavahi-compat-libdnssd-dev; }
+      - if: steps.packages.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - if: steps.packages.outputs.cache-hit != 'true'
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Lint
+        run: npm run test:lint
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: npm run test:unit
+      - name: The Gurbani database, as the app downloads it
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p .ci/user-data
+          curl -fsSL --retry 3 -o .ci/db.zip https://banidb.blob.core.windows.net/database/sttmdesktop-evergreen-v2.zip
+          unzip -qo .ci/db.zip -d .ci/user-data
+      - name: Voice Autopilot component tests
+        if: ${{ !cancelled() }}
+        env:
+          VF_BANIDB_USER_DATA: ${{ github.workspace }}/.ci/user-data
+        run: npm run test:voice-follow

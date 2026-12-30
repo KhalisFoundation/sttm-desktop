@@ -13,9 +13,19 @@ const { store } = remote.require('./app');
 const SettingsFactory = ({ subCategory }) => {
   const settingsDOM = [];
   const userSettings = useStoreState((state) => state.userSettings);
+  const { autopilotLevel } = useStoreState((state) => state.app);
 
   Object.keys(subCategory.settingObjs).forEach((settingKey, settingIndex) => {
     const { addonObj, addon, condition, conditionValue } = subCategory.settingObjs[settingKey];
+
+    // Nothing to switch off where Voice Autopilot is not offered.
+    if (
+      ['voice-follow-enabled', 'autopilot-recording'].includes(settingKey) &&
+      autopilotLevel === 'off'
+    )
+      return;
+    // The recording switch belongs to Voice Autopilot: gone while that is switched off.
+    if (settingKey === 'autopilot-recording' && userSettings.voiceFollowEnabled === false) return;
 
     if (condition) {
       if (userSettings[convertToCamelCase(condition)] !== conditionValue) {
@@ -43,21 +53,31 @@ const SettingsFactory = ({ subCategory }) => {
         {/* 1. Push the Addon first */}
         {addon && addonMarkup}
 
-        {/* 2. Then add title */}
-        <span>
-          {subCategory.settingObjs[settingKey].title &&
-            i18n.t(`SETTINGS.${subCategory.settingObjs[settingKey].title}`)}
-        </span>
-
-        {/* 3. Push notes and default value text */}
-        <span className="notes">
-          {subCategory.settingObjs[settingKey].notes &&
-            i18n.t(`SETTINGS.${subCategory.settingObjs[settingKey].notes}`)}
-          {subCategory.settingObjs[settingKey].type === 'range' &&
-            `(Default: ${subCategory.settingObjs[settingKey].initialValue})`}
-          {subCategory.settingObjs[settingKey].store &&
-            store.get(subCategory.settingObjs[settingKey].store)}
-        </span>
+        {/* 2. Then add title, 3. notes and default value text. A long note goes on its own
+            line under the title (notesBelow) so it never squeezes the title into a column. */}
+        {subCategory.settingObjs[settingKey].notesBelow ? (
+          <span className="control-item-stack">
+            <span>{i18n.t(`SETTINGS.${subCategory.settingObjs[settingKey].title}`)}</span>
+            <span className="notes">
+              {i18n.t(`SETTINGS.${subCategory.settingObjs[settingKey].notes}`)}
+            </span>
+          </span>
+        ) : (
+          <>
+            <span>
+              {subCategory.settingObjs[settingKey].title &&
+                i18n.t(`SETTINGS.${subCategory.settingObjs[settingKey].title}`)}
+            </span>
+            <span className="notes">
+              {subCategory.settingObjs[settingKey].notes &&
+                i18n.t(`SETTINGS.${subCategory.settingObjs[settingKey].notes}`)}
+              {subCategory.settingObjs[settingKey].type === 'range' &&
+                `(Default: ${subCategory.settingObjs[settingKey].initialValue})`}
+              {subCategory.settingObjs[settingKey].store &&
+                store.get(subCategory.settingObjs[settingKey].store)}
+            </span>
+          </>
+        )}
 
         {/* 4. Push the setting input */}
         <Setting
@@ -67,6 +87,17 @@ const SettingsFactory = ({ subCategory }) => {
         />
       </div>,
     );
+
+    // 5. A note for the selected value, on its own line under the setting
+    const { valueNotes } = subCategory.settingObjs[settingKey];
+    const valueNote = valueNotes && valueNotes[userSettings[convertToCamelCase(settingKey)]];
+    if (valueNote) {
+      settingsDOM.push(
+        <div className="control-item-note notes" key={`${settingIndex}-note`}>
+          {i18n.t(`SETTINGS.${valueNote}`)}
+        </div>,
+      );
+    }
   });
   return settingsDOM;
 };

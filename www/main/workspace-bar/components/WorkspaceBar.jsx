@@ -2,6 +2,7 @@ import React from 'react';
 import { useStoreState, useStoreActions } from 'easy-peasy';
 import { updateViewerScale } from '../../viewer/utils';
 import { i18n } from '../../common/i18n';
+import RecordingSign from '../../addons/voice-follow/components/RecordingSign';
 
 const remote = require('@electron/remote');
 
@@ -53,6 +54,10 @@ const WorkspaceBar = () => {
           <span className="workspace-name"> {workspace} </span>
         </div>
       ))}
+      {/* Right end of the bar: the Recording sign (only while Voice Autopilot records) */}
+      <div className="workspace-bar-right">
+        <RecordingSign />
+      </div>
     </div>
   );
 };

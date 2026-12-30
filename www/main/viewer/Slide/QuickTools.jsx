@@ -1,28 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 
 import { convertToCamelCase } from '../../common/utils';
 import { i18n } from '../../common/i18n';
+import { BASE_BANI_OPTIONS } from '../../banidb/constants';
+import { track } from '../../common/analytics';
 
 global.platform = require('../../desktop_scripts');
 
-const QuickTools = ({ isMiscSlide, baniOptions }) => {
+const QuickTools = ({ isMiscSlide, hasInstructions, hasTranslation, hasGurmukhi }) => {
   const userSettings = useStoreState((state) => state.userSettings);
 
   const { quickToolsOpen } = useStoreState((state) => state.viewerSettings);
   const { setQuickToolsOpen } = useStoreActions((state) => state.viewerSettings);
 
-  const [prevOrder, setPrevOrder] = useState([]);
-
-  const [baniOrder, setBaniOrder] = useState([
-    'gurbani',
-    userSettings.content1,
-    userSettings.content2,
-    userSettings.content3,
-  ]);
-
-  const { disabledContent } = useStoreState((state) => state.navigator);
+  // Read straight from the settings: a copy kept here could bring back rows from before a
+  // Waheguru or announcement slide.
+  const baniOrder = isMiscSlide
+    ? ['announcements']
+    : ['gurbani', userSettings.content1, userSettings.content2, userSettings.content3];
+  if (!isMiscSlide && hasInstructions) baniOrder.push('instructions');
 
   const dropdownLabel = (option) => {
     if (option.includes('gurbani')) {
@@ -62,7 +60,10 @@ const QuickTools = ({ isMiscSlide, baniOptions }) => {
     const maxFontSize = 20;
     const minFontSize = 1;
 
-    if (index > 0) {
+    if (toolname === 'instructions') {
+      stateName = `instructions${action}`;
+      actionName = `setInstructions${action}`;
+    } else if (index > 0) {
       stateName = `content${index}${action}`;
       actionName = `setContent${index}${action}`;
     } else {
@@ -79,7 +80,6 @@ const QuickTools = ({ isMiscSlide, baniOptions }) => {
     } else if (name === 'plus') {
       payload = currentFontSize < maxFontSize ? currentFontSize + 1 : maxFontSize;
     }
-
     // If payload does not change, return null to prevent unnecessary state updates
     if (payload === userSettings[stateName]) {
       return null;
@@ -101,7 +101,7 @@ const QuickTools = ({ isMiscSlide, baniOptions }) => {
   };
 
   const hide = (name, toolName) =>
-    name === 'visibility' && ['gurbani', 'announcements'].includes(toolName)
+    name === 'visibility' && ['gurbani', 'announcements', 'instructions'].includes(toolName)
       ? 'quicktool-icons-hidden'
       : '';
 
@@ -113,6 +113,7 @@ const QuickTools = ({ isMiscSlide, baniOptions }) => {
           onClick={() => {
             const globalObj = createGlobalPlatformObj(name, toolName, index, actionName);
             if (globalObj) {
+              track('display', 'quick-tools', `${toolName}-${name}`);
               global.platform.ipc.send('update-global-setting', JSON.stringify(globalObj));
             }
           }}
@@ -120,51 +121,32 @@ const QuickTools = ({ isMiscSlide, baniOptions }) => {
       </div>
     ));
 
-  useEffect(() => {
-    if (isMiscSlide) {
-      if (prevOrder !== baniOrder) {
-        setPrevOrder(baniOrder);
-      }
-      setBaniOrder(['announcements']);
-    } else if (baniOrder !== prevOrder && prevOrder.length > 1) {
-      setBaniOrder(prevOrder);
-    }
-  }, [isMiscSlide]);
-
-  useEffect(() => {
-    setBaniOrder(['gurbani', userSettings.content1, userSettings.content2, userSettings.content3]);
-  }, [userSettings.content1, userSettings.content2, userSettings.content3]);
-
   const handleQuickTools = (order, index) => {
     if (order === 'gurbani' || order === 'announcements') {
       return <div>{dropdownLabel(order)}</div>;
     }
+    if (order === 'instructions') {
+      return <div>Instructions</div>;
+    }
 
-    const markup = baniOptions.map(
-      (optionObj, optionIndex) =>
-        optionObj.options.length && (
-          <optgroup key={`option-${optionIndex}`} label={dropdownLabel(optionObj.label)}>
-            {optionObj.options.map((optionName, nameIndex) => (
-              <option
-                key={`option-name-${nameIndex}`}
-                value={optionName.id}
-                disabled={disabledContent.includes(optionName.id)}
-              >
-                {optionName.text}
-              </option>
-            ))}
-          </optgroup>
-        ),
-    );
+    // The same full list on every pangti: the row is a standing choice, and a list that followed the
+    // current pangti lost the chosen language and showed another one in its place.
+    const markup = BASE_BANI_OPTIONS.map((optionObj, optionIndex) => (
+      <optgroup key={`option-${optionIndex}`} label={dropdownLabel(optionObj.label)}>
+        {optionObj.options.map((optionName, nameIndex) => (
+          <option key={`option-name-${nameIndex}`} value={optionName.id}>
+            {optionName.text}
+          </option>
+        ))}
+      </optgroup>
+    ));
     return (
       <>
         <div>{dropdownLabel(order)}</div>
         <select
           value={order}
           onChange={(event) => {
-            const newOrder = [...baniOrder];
-            newOrder[index] = event.target.value;
-            setBaniOrder(newOrder);
+            track('display', 'quick-tools', `content${index}`, event.target.value);
             global.platform.ipc.send(
               'update-global-setting',
               JSON.stringify({
@@ -189,12 +171,23 @@ const QuickTools = ({ isMiscSlide, baniOptions }) => {
       </div>
       {quickToolsOpen && (
         <div className={`quicktool-body quicktool-${isMiscSlide ? 'announcement' : 'gurbani'}`}>
-          {baniOrder.map((order, index) => (
-            <div key={`item-${index}`} className="quicktool-item">
-              {handleQuickTools(order, index)}
-              <div className="quicktool-icons">{bakeIcons(order, index, quickToolsModifiers)}</div>
-            </div>
-          ))}
+          {baniOrder.map((order, index) => {
+            const shouldShow =
+              order === 'gurbani' ||
+              order === 'announcements' ||
+              (order === 'instructions' && hasInstructions) ||
+              ((order.includes('translation') || order.includes('teeka')) && hasTranslation) ||
+              (order.includes('transliteration') && hasGurmukhi);
+            if (!shouldShow) return null;
+            return (
+              <div key={`item-${index}`} className="quicktool-item">
+                {handleQuickTools(order, index)}
+                <div className="quicktool-icons">
+                  {bakeIcons(order, index, quickToolsModifiers)}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
@@ -203,7 +196,9 @@ const QuickTools = ({ isMiscSlide, baniOptions }) => {
 
 QuickTools.propTypes = {
   isMiscSlide: PropTypes.bool,
-  baniOptions: PropTypes.array,
+  hasInstructions: PropTypes.bool,
+  hasTranslation: PropTypes.bool,
+  hasGurmukhi: PropTypes.bool,
 };
 
 export default QuickTools;

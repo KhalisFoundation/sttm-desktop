@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useStoreActions, useStoreState } from 'easy-peasy';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
+import { useStoreState } from 'easy-peasy';
 
 import Slide from '../Slide/Slide';
 import QuickTools from '../Slide/QuickTools';
@@ -19,11 +19,12 @@ import { TranslationReviewQr } from '../Slide/TranslationReviewQr';
 import { ShabadOverview } from '../Slide/ShabadOverview';
 import { useShabadInfo } from '../hooks/use-shabad-info';
 import { useTranslationReviewQr } from '../hooks/use-translation-review-qr';
-import { BASE_BANI_OPTIONS } from '../../banidb/constants';
+import { useAiTranslationsVersion } from '../../common/hooks/useAiTranslationsVersion';
 import { i18n } from '../../common/i18n';
 
 const os = require('os');
 const remote = require('@electron/remote');
+const { createVerseScroller } = require('../utils/verse-scroll');
 const aiTranslationDB = require('../../banidb/pss-db');
 
 const platform = os.platform();
@@ -50,28 +51,30 @@ function ShabadDeck() {
     pane1,
     pane2,
     pane3,
-    filteredBaniOptions,
   } = useStoreState((state) => state.navigator);
-
-  const { setFilteredBaniOptions } = useStoreActions((state) => state.navigator);
 
   const {
     theme: currentTheme,
     akhandpatt,
+    scrollCenter,
     baniLength,
     displayNextLine,
     themeBg,
     currentWorkspace,
     defaultPaneId,
-    teekaSource,
     translationEnglishSource,
     shabadInfoTranslationReview,
   } = useStoreState((state) => state.userSettings);
   const { containerPadding } = useStoreState((state) => state.viewerSettings);
+  const aiTranslationsVersion = useAiTranslationsVersion();
   const showContinuousVerses = akhandpatt;
   const [activeVerse, setActiveVerse] = useState([]);
   const [nextVerse, setNextVerse] = useState({});
   const verseRefKeys = useRef([]);
+
+  const hasInstructions = useMemo(() => activeVerse.some((v) => v.English), [activeVerse]);
+  const hasTranslation = useMemo(() => activeVerse.some((v) => v.Translations), [activeVerse]);
+  const hasGurmukhi = useMemo(() => activeVerse.some((v) => v.Gurmukhi), [activeVerse]);
 
   const baniLengthCols = {
     short: 'existsSGPC',
@@ -81,6 +84,26 @@ function ShabadDeck() {
   };
 
   const verseRefs = useRef({});
+  // The list on screen in the Akhand Paath view: a new Shabad (or Bani) is a new list.
+  let listOf = `s${activeShabadId}`;
+  if (isSundarGutkaBani) listOf = `b${sundarGutkaBaniId}`;
+  else if (isCeremonyBani) listOf = `c${ceremonyId}`;
+  const listKey = activeVerse.length ? `${listOf}:${activeVerse[0].ID}:${activeVerse.length}` : '';
+  const refsListRef = useRef('');
+  if (refsListRef.current !== listKey) {
+    // The same elements are reused for the new list, so the old list's ids must not
+    // point at them any more.
+    refsListRef.current = listKey;
+    verseRefs.current = {};
+    verseRefKeys.current = [];
+  }
+  const scrolledListRef = useRef('');
+  // What the Akhand Paath view's list was last loaded for. A step to another pangti of the
+  // same Shabad or Bani keeps the list: loading it again redrew every row on every pangti
+  // (758 rows in Asa Di Vaar), which made the screen stutter.
+  const loadedListRef = useRef('');
+  const scrollerRef = useRef(null);
+  if (!scrollerRef.current) scrollerRef.current = createVerseScroller();
 
   const updateVerseRef = (verseId, ref) => {
     if (ref) {
@@ -128,41 +151,17 @@ function ShabadDeck() {
     Visraam: '',
   });
 
-  const getFilteredBaniOptions = () => {
-    if (!activeVerse.length) return BASE_BANI_OPTIONS;
-
-    try {
-      const translations = JSON.parse(activeVerse[0].Translations);
-
-      // Inject the AI translation when one of its sources is selected, so the
-      // English option's visibility is computed from the text actually shown
-      if (aiTranslationDB.isAiSource(translationEnglishSource)) {
-        const translationText = aiTranslationDB.getTranslation(
-          activeVerse[0].ID,
-          translationEnglishSource,
-        );
-        if (translationText) {
-          if (!translations.en) translations.en = {};
-          translations.en[translationEnglishSource] = translationText;
-        }
-      }
-
-      const visibilityMap = {
-        'teeka-punjabi': translations?.pu?.[teekaSource]?.length,
-        'translation-english': translations?.en?.[translationEnglishSource]?.length,
-        'translation-hindi': translations?.hi?.ss?.length,
-        'translation-spanish': translations?.es?.sn?.length,
-        'transliteration-english': true,
-        'transliteration-hindi': true,
-      };
-
-      return BASE_BANI_OPTIONS.map((group) => ({
-        ...group,
-        options: group.options.filter((option) => visibilityMap[option.id]),
-      }));
-    } catch (error) {
-      return BASE_BANI_OPTIONS;
-    }
+  // The pangti and its next line go up in one step: the slide is never blank between two
+  // pangtis any more, so a next line that came later would first show the old one.
+  const latestLoadRef = useRef(0);
+  const showTogether = (loadingVerse, loadingNext) => {
+    const load = latestLoadRef.current;
+    Promise.all([loadingVerse, loadingNext]).then(([rows, nextRows]) => {
+      // the sevadaar has moved on since
+      if (load !== latestLoadRef.current) return;
+      if (rows && rows.length) setActiveVerse([rows[0]]);
+      if (loadingNext) setNextVerse((nextRows && nextRows[0]) || bakeEmptyVerse());
+    });
   };
 
   const classNames = (...classes) => classes.filter(Boolean).join(' ');
@@ -189,6 +188,18 @@ function ShabadDeck() {
     showsReviewQr ? activeVerse[0]?.ID : undefined,
   );
 
+  // The QR code names the translation shown for this verse, which is BaniDB's
+  // when the selected AI source has none for it.
+  const reviewSource = useMemo(() => {
+    if (!activeVerse[0]?.Translations) return translationEnglishSource;
+    try {
+      return aiTranslationDB.getTranslationsWithAiSource(activeVerse[0], translationEnglishSource)
+        .shownSource;
+    } catch (error) {
+      return translationEnglishSource;
+    }
+  }, [activeVerse, translationEnglishSource, aiTranslationsVersion]);
+
   // The bar is shown while there are details. Once it hides (or when it's off),
   // the QR code stays on its own, without the bar.
   const showsShabadInfo = !showsOverview && shabadInfoDetails.length > 0;
@@ -200,9 +211,10 @@ function ShabadDeck() {
   const shabadInfoKey = shabadInfoDetails.join('|');
   useEffect(() => {
     global.platform.ipc.send('cast-to-receiver');
-  }, [shabadInfoKey, reviewQr]);
+  }, [shabadInfoKey, reviewQr, reviewSource]);
 
   useEffect(() => {
+    latestLoadRef.current += 1;
     let currentShabad = activeShabadId;
     if (!currentShabad) {
       const activePane = activePaneId || defaultPaneId;
@@ -221,62 +233,45 @@ function ShabadDeck() {
     const isShabadShown = !isSundarGutkaBani && !isCeremonyBani;
     if (!isMiscSlide && activeVerseId && isShabadShown) {
       if (showContinuousVerses) {
-        loadShabad(currentShabad).then((verses) => setActiveVerse(verses));
-      } else {
-        loadShabadVerse(currentShabad, activeVerseId).then((result) =>
-          result.map((activeRes) => setActiveVerse([activeRes])),
-        );
-        // load next line of searched shabad verse from db
-        if (displayNextLine && !isMiscSlide) {
-          loadShabadVerse(currentShabad, activeVerseId, displayNextLine).then((result) => {
-            if (result.length) {
-              result.map((activeRes) => setNextVerse(activeRes));
-            } else {
-              setNextVerse(bakeEmptyVerse());
-            }
+        const wanted = `s${currentShabad}`;
+        if (loadedListRef.current !== wanted) {
+          loadedListRef.current = wanted;
+          loadShabad(currentShabad).then((verses) => {
+            if (loadedListRef.current === wanted) setActiveVerse(verses);
           });
         }
+      } else {
+        loadedListRef.current = '';
+        showTogether(
+          loadShabadVerse(currentShabad, activeVerseId),
+          displayNextLine && loadShabadVerse(currentShabad, activeVerseId, displayNextLine),
+        );
       }
     }
     if (!isMiscSlide && sundarGutkaBaniId && isSundarGutkaBani) {
       if (akhandpatt) {
-        // mangalPosition was removed from 3rd argument of loadBani
-        loadBani(sundarGutkaBaniId, baniLengthCols[baniLength]).then((baniRows) => {
-          setActiveVerse([...baniRows]);
-        });
-      } else {
-        // load current bani verse from db and set in the state
-        loadBaniVerse(
-          sundarGutkaBaniId,
-          activeVerseId,
-          baniLengthCols[baniLength],
-          // mangalPosition,
-        ).then((rows) => {
-          if (rows.length > 1) {
-            setActiveVerse([rows[0]]);
-          } else if (rows.length === 1) {
-            setActiveVerse([...rows]);
-          }
-        });
-        // load next line of bani
-        if (displayNextLine && !isMiscSlide) {
-          loadBaniVerse(
-            sundarGutkaBaniId,
-            activeVerseId,
-            baniLengthCols[baniLength],
-            displayNextLine,
-            // mangalPosition,
-          ).then((rows) => {
-            if (rows.length === 1) {
-              setNextVerse(...rows);
-            } else {
-              setNextVerse(bakeEmptyVerse());
-            }
+        const wanted = `b${sundarGutkaBaniId}:${baniLength}`;
+        if (loadedListRef.current !== wanted) {
+          loadedListRef.current = wanted;
+          // mangalPosition was removed from 3rd argument of loadBani
+          loadBani(sundarGutkaBaniId, baniLengthCols[baniLength]).then((baniRows) => {
+            if (loadedListRef.current === wanted) setActiveVerse([...baniRows]);
           });
         }
+      } else {
+        loadedListRef.current = '';
+        // load current bani verse from db and set in the state
+        // mangalPosition was removed from the arguments of loadBaniVerse
+        const length = baniLengthCols[baniLength];
+        showTogether(
+          loadBaniVerse(sundarGutkaBaniId, activeVerseId, length),
+          displayNextLine &&
+            loadBaniVerse(sundarGutkaBaniId, activeVerseId, length, displayNextLine),
+        );
       }
     }
     if (!isMiscSlide && ceremonyId && isCeremonyBani) {
+      loadedListRef.current = '';
       loadCeremony(ceremonyId).then((ceremonyVersesArray) => {
         let ceremonyVerses;
         try {
@@ -308,6 +303,7 @@ function ShabadDeck() {
     sundarGutkaBaniId,
     ceremonyId,
     akhandpatt,
+    baniLength,
     displayNextLine,
     isMiscSlide,
     pane1,
@@ -315,49 +311,37 @@ function ShabadDeck() {
     pane3,
   ]);
 
-  useEffect(() => {
-    if (activeVerseId && showContinuousVerses) {
-      const verseDOM = verseRefs.current[activeVerseId];
-
-      if (!verseDOM) {
-        return;
-      }
-
-      const rect = verseDOM.getBoundingClientRect();
-      const viewportHeight = window.innerHeight || document.documentElement.clientHeight;
-      const isVisible = rect.top >= 0 && rect.bottom <= viewportHeight;
-
-      if (isVisible) {
-        return;
-      }
-
-      verseDOM.scrollIntoView({
-        behavior: 'smooth',
-        block: 'nearest',
-      });
+  // Akhand Paath view: keep the current pangti at the top of the screen, with the pangtis that
+  // follow below it (or in the center, if the sevadaar chose that under Advanced). A step to the next pangti glides; a new Shabad is shown at its place at
+  // once (see verse-scroll.js).
+  // Before paint, so the new Shabad is never seen at the old one's scroll position.
+  useLayoutEffect(() => {
+    // No list on screen (another view, or a slide such as the Waheguru slide is up): the
+    // list is drawn afresh when it comes back, so it is placed at once then, not glided to
+    // from the top.
+    if (!activeVerseId || !showContinuousVerses || !listKey || showsOverview) {
+      scrolledListRef.current = '';
+      return;
     }
-  }, [activeVerseId, showContinuousVerses, verseRefKeys.current]);
+    // The new pangti's id arrives before its Shabad is loaded: wait for the list.
+    const verseDOM = verseRefs.current[activeVerseId];
+    if (!verseDOM) return;
+    const isNewList = scrolledListRef.current !== listKey;
+    scrolledListRef.current = listKey;
+    if (isNewList) scrollerRef.current.jump(verseDOM, !!scrollCenter);
+    else scrollerRef.current.glide(verseDOM, !!scrollCenter);
+  }, [activeVerseId, showContinuousVerses, listKey, scrollCenter, showsOverview]);
+
+  useEffect(() => () => scrollerRef.current.stop(), []);
 
   useEffect(() => {
     if (isMiscSlide) {
+      loadedListRef.current = '';
       if (activeVerse.length !== 0) {
         setActiveVerse([]);
       }
     }
   }, [isMiscSlide]);
-
-  useEffect(() => {
-    const updatedOptions = getFilteredBaniOptions().filter((option) => option.options.length);
-    setFilteredBaniOptions(updatedOptions);
-    global.platform.ipc.send(
-      'update-global-setting',
-      JSON.stringify({
-        actionName: `setFilteredBaniOptions`,
-        payload: updatedOptions,
-        settingType: 'navigator',
-      }),
-    );
-  }, [activeVerse, setFilteredBaniOptions, translationEnglishSource, teekaSource]);
 
   return (
     <>
@@ -386,7 +370,9 @@ function ShabadDeck() {
         {!minimizedBySingleDisplay && (
           <QuickTools
             isMiscSlide={isMiscSlide}
-            baniOptions={filteredBaniOptions.length ? filteredBaniOptions : BASE_BANI_OPTIONS}
+            hasInstructions={hasInstructions}
+            hasTranslation={hasTranslation}
+            hasGurmukhi={hasGurmukhi}
           />
         )}
         {!minimizedBySingleDisplay && !akhandpatt && <PaddingTools isMiscSlide={isMiscSlide} />}
@@ -399,8 +385,10 @@ function ShabadDeck() {
           {showsOverview && (
             <ShabadOverview shabadId={shabadOverview.shabadId} verseId={shabadOverview.verseId} />
           )}
+          {/* A slide (Waheguru, an announcement) is drawn once, not once per row of a list that is
+              still loaded for a moment. */}
           {!showsOverview &&
-            (activeVerse.length ? (
+            (activeVerse.length && !isMiscSlide ? (
               activeVerse.map((activeVerseObj, index) => (
                 <Slide
                   key={index}
@@ -424,15 +412,13 @@ function ShabadDeck() {
             {reviewQr && (
               <TranslationReviewQr
                 src={reviewQr}
-                source={translationEnglishSource}
+                source={reviewSource}
                 color={getCurrentThemeInstance()['translation-color']}
               />
             )}
           </ShabadInfo>
         ) : null}
-        {showsCompactQr && (
-          <TranslationReviewQr src={reviewQr} source={translationEnglishSource} compact />
-        )}
+        {showsCompactQr && <TranslationReviewQr src={reviewQr} source={reviewSource} compact />}
       </div>
       {/* The info bar carries the logo while it's shown. */}
       {!showsShabadInfo && <ViewerIcon className="viewer-logo" />}

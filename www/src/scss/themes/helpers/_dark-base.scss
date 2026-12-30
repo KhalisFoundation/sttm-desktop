@@ -70,7 +70,6 @@
 
   .settings-wrapper {
     .settings-viewer {
-
       .slide-transliteration,
       .slide-translation,
       .slide-teeka {
@@ -90,6 +89,16 @@
 
     &-active {
       background-color: $not-so-black;
+    }
+  }
+
+  .search-pane-tabs {
+    .search-pane-tab {
+      color: $grey;
+    }
+
+    .search-pane-tab-active {
+      color: $white;
     }
   }
 
@@ -113,6 +122,19 @@
     background-color: $bg-alt;
   }
 
+  .vf-autopilot,
+  .vf-menu {
+    --vf-card: #{rgba($white, 0.05)};
+    --vf-solid: #{$bg-alt};
+    --vf-surface: #{rgba($white, 0.03)};
+    --vf-ink: #{$text-bright};
+    --vf-on-ink: #{$bg-alt};
+    --vf-muted: #{$text-base};
+    --vf-faint: #{$text-dim};
+    --vf-line: #{rgba($white, 0.12)};
+    --vf-control: #{$darker-grey};
+  }
+
   .viewer-pane {
     .pane-content {
       background: none !important;
@@ -122,7 +144,7 @@
 
   .control-item {
     .custom-checkbox {
-      input[type='checkbox']+label::before {
+      input[type='checkbox'] + label::before {
         filter: invert(0.7);
       }
     }
@@ -189,7 +211,7 @@
     .clear-pane {
       background-color: $black;
 
-      .quick-tray>i {
+      .quick-tray > i {
         color: $white;
       }
 
@@ -270,27 +292,27 @@
       background-color: $highlight-bg !important;
       color: $text-base !important;
 
-      &+i {
+      & + i {
         background-color: $highlight-bg !important;
         color: $text-base !important;
       }
     }
   }
 
-  .switch>label {
+  .switch > label {
     background: $text-dim;
   }
 
-  .switch>label::after {
+  .switch > label::after {
     background: $text-bright;
     border-color: $text-dim;
   }
 
-  .switch input:checked+label {
+  .switch input:checked + label {
     background: $accent;
   }
 
-  .switch input:checked+label::after {
+  .switch input:checked + label::after {
     background: $white;
     border-color: $accent;
   }
@@ -338,11 +360,11 @@
       }
     }
 
-    input:focus+div {
+    input:focus + div {
       background: rgba(255, 255, 255, 0.12);
     }
 
-    >button {
+    > button {
       color: $text-bright;
     }
   }
@@ -418,8 +440,9 @@
     }
 
     .live-pane {
-      box-shadow: rgba($transparent-light-white, 0.25) 0px 13px 27px -5px,
-      rgba($transparent-light-white, 0.3) 0px 8px 16px -8px;
+      box-shadow:
+        rgba($transparent-light-white, 0.25) 0px 13px 27px -5px,
+        rgba($transparent-light-white, 0.3) 0px 8px 16px -8px;
     }
   }
 
@@ -471,7 +494,6 @@
   }
 
   .verse-block {
-
     .search-li,
     .shabad-li {
       &:hover {
@@ -484,7 +506,7 @@
   }
 
   .shabad-pane-header {
-    >i {
+    > i {
       &:hover {
         background-color: $transparent-light-white;
       }

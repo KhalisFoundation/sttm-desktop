@@ -8,11 +8,17 @@ import { Pane } from '../common/sttm-ui/pane';
 import { singleDisplayContent, singleDisplayFooter, singleDisplayHeader } from './single-display';
 import { useSlides } from '../common/hooks';
 import { i18n } from '../common/i18n';
+import useAutopilotAccess from '../addons/voice-follow/components/useAutopilotAccess';
 
 const Navigator = () => {
   const { currentWorkspace } = useStoreState((state) => state.userSettings);
 
-  const { minimizedBySingleDisplay } = useStoreState((state) => state.navigator);
+  const { minimizedBySingleDisplay, singleDisplayActiveTab } = useStoreState(
+    (state) => state.navigator,
+  );
+  // The Search | Voice Autopilot tabs are the search pane's header, so the title row would be a second one.
+  const { showAutopilot } = useAutopilotAccess();
+  const tabsAreHeader = showAutopilot && singleDisplayActiveTab === 'search';
 
   const {
     displayWaheguruSlide,
@@ -32,7 +38,7 @@ const Navigator = () => {
         }`}
       >
         <Pane
-          header={singleDisplayHeader}
+          header={tabsAreHeader ? null : singleDisplayHeader}
           content={singleDisplayContent}
           footer={singleDisplayFooter}
           className="single-display-pane"

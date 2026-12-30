@@ -5,6 +5,7 @@ import { ipcRenderer } from 'electron';
 import PropTypes from 'prop-types';
 
 import { loadShabad, loadBani, loadCeremony } from '../utils';
+import { resumeVerse } from './utils/resume-verse';
 import { ShabadVerse } from '../../common/sttm-ui';
 import {
   changeHomeVerse,
@@ -21,6 +22,7 @@ import {
   isFlowerVerse,
 } from './utils';
 import ShabadOverviewRow, { hasOverview } from './ShabadOverviewRow';
+import { track, createCounter } from '../../common/analytics';
 
 // The list's header: the shabad's overview row, when it has one. Outside the
 // component so the list doesn't remount it on every render.
@@ -30,6 +32,8 @@ const ListHeader = ({ context }) =>
 ListHeader.propTypes = {
   context: PropTypes.object,
 };
+
+const { listScrollAction } = require('../../addons/voice-follow/components/autopilotScreen');
 
 const baniLengthCols = {
   short: 'existsSGPC',
@@ -58,6 +62,12 @@ export const ShabadText = ({
   const listScrollRef = useRef(null);
   // Id of the shabad/bani whose verses are currently in filteredItems.
   const loadedShabadIdRef = useRef(null);
+  // The sevadaar's own scrolling of this list (controller only): while Autopilot moves the
+  // line, a recent scroll keeps their view where it is (see listScrollAction).
+  const userScrollAtRef = useRef(0);
+  const visibleRangeRef = useRef(null);
+  const positionItemsRef = useRef(null);
+  const autopilotLive = useStoreState((state) => state.app.autopilotLive);
 
   const {
     activeVerseId,
@@ -105,6 +115,40 @@ export const ShabadText = ({
 
   const isAsaDiVaar = baniType === 'bani' && Number(shabadId) === ASA_DI_VAAR_BANI_ID;
 
+  // Scroll the list to a line Autopilot (or a controller) selected, unless the sevadaar is
+  // looking around the list by hand (then only the highlight moves).
+  const followToVerse = (verseId, items, behavior) => {
+    const action = listScrollAction({
+      autopilotLive,
+      lastUserScrollAt: userScrollAtRef.current,
+      now: Date.now(),
+      activeIndex: items.findIndex((v) => v.verseId === verseId),
+      range: visibleRangeRef.current,
+    });
+    if (action === 'keep') return;
+    if (action === 'resume') userScrollAtRef.current = 0;
+    scrollToVerse(verseId, items, virtuosoRef, isAsaDiVaar, behavior);
+  };
+  const markUserScroll = () => {
+    userScrollAtRef.current = Date.now();
+  };
+  // Analytics: how many lines of this shabad were shown and how the presenter
+  // moved between them, sent once when the shabad is closed or changed.
+  const linesShownRef = useRef(new Set());
+  const navCounterRef = useRef(createCounter('display', 'verse-navigation'));
+  useEffect(() => {
+    if (isProjection || shabadId === undefined || shabadId === null) return undefined;
+    return () => {
+      const linesShown = linesShownRef.current.size;
+      if (linesShown > 0) {
+        const label = baniType === 'shabad' ? shabadId : `${baniType}-${shabadId}`;
+        track('display', 'shabad-session-end', label, linesShown);
+      }
+      navCounterRef.current.flush();
+      linesShownRef.current = new Set();
+    };
+  }, [shabadId, baniType]);
+
   const updateTraversedVerse = (newTraversedVerse, verseIndex, crossPlatformId = null) => {
     if (isMiscSlide) {
       setIsMiscSlide(false);
@@ -120,6 +164,9 @@ export const ShabadText = ({
     const livePaneId = activePaneId || defaultPaneId || 1;
     if (livePaneId !== currentPane) {
       setActivePaneId(currentPane);
+    }
+    if (!isProjection) {
+      linesShownRef.current.add(newTraversedVerse);
     }
     changeVerse(newTraversedVerse, verseIndex, shabadId, {
       activeVerseId,
@@ -172,15 +219,10 @@ export const ShabadText = ({
       loadedShabadIdRef.current = shabadId;
       setFilteredItems(filtered);
       if (isProjection) return;
-      const resumeVerseId = paneAttributes?.activeVerse || filtered[0].verseId;
-      if (filtered.length > 0) {
-        const resumeVerseIndex = filtered.findIndex((v) => v.verseId === resumeVerseId);
-        if (resumeVerseIndex >= 0) {
-          updateTraversedVerse(resumeVerseId, resumeVerseIndex);
-        } else {
-          updateTraversedVerse(filtered[0].verseId, 0);
-        }
-      }
+      // The first line, the verse the pane was opened at, or (a Bani opened at a pangti this list
+      // does not hold) nothing: see utils/resume-verse.js.
+      const resume = resumeVerse(filtered, paneAttributes?.activeVerse, baniType);
+      if (resume) updateTraversedVerse(resume.verseId, resume.index);
     }
   };
 
@@ -274,9 +316,16 @@ export const ShabadText = ({
     // Mantar: activeVerseId 2 == the clicked verse's web verseId 2), which
     // stops the handler from ever setting savedCrossPlatformId on the first
     // change — the display would then stay stuck on the opening verse. Position
-    // drives it regardless. id-match remains the fallback for shabad and native
-    // (mobile) controllers, which send a crossPlatformId but no line position.
+    // drives it regardless. id-match remains the fallback for native (mobile)
+    // controllers, which send a crossPlatformId but no line position.
+    const sameList = positionItemsRef.current === filteredItems;
+    positionItemsRef.current = filteredItems;
     const isPosition = baniType === 'bani' || baniType === 'ceremony';
+    // savedCrossPlatformId and lineNumber belong to the last bani or ceremony
+    // a controller moved through. In a shabad they point at an unrelated
+    // line: opening one made the desktop jump there and send it to every
+    // controller and Sangat Sync phone straight after the right line.
+    if (!isPosition) return;
     const positionIndex = lineNumber != null ? lineNumber - 1 : -1;
     const hasValidPosition =
       isPosition && positionIndex >= 0 && positionIndex < filteredItems.length;
@@ -299,7 +348,9 @@ export const ShabadText = ({
       updateTraversedVerse(matched.verseId, baniVerseIndex);
       // Highlighting alone doesn't move the virtualized list — scroll the
       // presenter view to the matched verse so the display actually changes.
-      scrollToVerse(matched.verseId, filteredItems, virtuosoRef, isAsaDiVaar);
+      // A line move in the list already open respects the sevadaar's own scrolling.
+      if (sameList) followToVerse(matched.verseId, filteredItems);
+      else scrollToVerse(matched.verseId, filteredItems, virtuosoRef, isAsaDiVaar);
     }
     // `filteredItems` is a dep so a verse that arrives after the bani finishes
     // loading (the transient `matchIdx = -1` case) is picked up on the next
@@ -311,6 +362,28 @@ export const ShabadText = ({
 
   useEffect(() => {
     const overlayVerse = filterOverlayVerseItems(rawVerses, activeVerseId);
+    // Akhand Paath view: the Bani Overlay (stream) also gets the pangtis around the current
+    // one, each with its translations, so it can show the pangti before above the current one.
+    let akhandLines = null;
+    if (akhandpatt && !isSundarGutkaBani && !isCeremonyBani && rawVerses) {
+      const at = rawVerses.findIndex((obj) => obj.ID === activeVerseId);
+      if (at >= 0) {
+        akhandLines = [];
+        for (let k = Math.max(0, at - 1); k <= Math.min(rawVerses.length - 1, at + 1); k += 1) {
+          const v = rawVerses[k] && filterOverlayVerseItems(rawVerses, rawVerses[k].ID);
+          if (v && v.Gurmukhi) {
+            akhandLines.push({
+              Gurmukhi: v.Gurmukhi,
+              English: v.English || '',
+              Spanish: v.Spanish || '',
+              Hindi: v.Hindi || '',
+              Punjabi: v.Punjabi || '',
+              current: k === at,
+            });
+          }
+        }
+      }
+    }
     // Only the live controller pane should drive Display 1 / Display 2.
     // Other multipane panes keep their local list but must not overwrite show-line.
     // activePaneId starts as null until the user focuses a pane — treat that as
@@ -330,6 +403,7 @@ export const ShabadText = ({
           // send the live pane's read verses and home line with every line.
           versesRead: paneAttributes.versesRead ? [...paneAttributes.versesRead] : [],
           homeVerse: paneAttributes.homeVerse,
+          akhand: akhandLines ? { lines: akhandLines } : null,
         }),
       );
     }
@@ -341,7 +415,7 @@ export const ShabadText = ({
     ) {
       if (lineNumber !== null && filteredItems[lineNumber - 1]?.verseId === activeVerseId) {
         setActiveVerse({ [lineNumber - 1]: activeVerseId });
-        scrollToVerse(activeVerseId, filteredItems, virtuosoRef, isAsaDiVaar);
+        followToVerse(activeVerseId, filteredItems);
       }
     }
   }, [
@@ -360,6 +434,8 @@ export const ShabadText = ({
     // these deps or the home/tick sync would never reach Display 2 on its own.
     paneAttributes.homeVerse,
     paneAttributes.versesRead,
+    // The overlay switches to/from its Akhand Paath block with the view.
+    akhandpatt,
   ]);
 
   // Display 2: full DOM list (no Virtuoso windowing). Scroll active row into view.
@@ -416,7 +492,7 @@ export const ShabadText = ({
     if (verseIndex >= 0) {
       // Jump straight there: a smooth scroll to a far-off verse left the list on
       // the old verse for a moment after the display had already changed.
-      scrollToVerse(activeVerseId, filteredItems, virtuosoRef, isAsaDiVaar, 'auto');
+      followToVerse(activeVerseId, filteredItems, 'auto');
       updateTraversedVerse(activeVerseId, verseIndex);
     }
   }, [activeVerseId]);
@@ -442,7 +518,7 @@ export const ShabadText = ({
         if (filteredItems.length - 1 > parseInt(activeVerseIndex, 10)) {
           let nextVerseIndex = parseInt(activeVerseIndex, 10) + 1;
           // Ignoring flower verse to avoid unwanted scroll during asa di vaar
-          if (isFlowerVerse(filteredItems[nextVerseIndex].verseId, isAsaDiVaar)) {
+          if (isFlowerVerse(filteredItems[nextVerseIndex]?.verseId, isAsaDiVaar)) {
             nextVerseIndex++;
           }
           if (nextVerseIndex < filteredItems.length) {
@@ -455,7 +531,7 @@ export const ShabadText = ({
         if (parseInt(activeVerseIndex, 10) > 0) {
           let prevVerseIndex = parseInt(activeVerseIndex, 10) - 1;
           // Ignoring flower verse to avoid unwanted scroll during asa di vaar
-          if (isFlowerVerse(filteredItems[prevVerseIndex].verseId, isAsaDiVaar)) {
+          if (isFlowerVerse(filteredItems[prevVerseIndex]?.verseId, isAsaDiVaar)) {
             prevVerseIndex--;
           }
           if (prevVerseIndex >= 0) {
@@ -478,6 +554,7 @@ export const ShabadText = ({
       if (shortcuts.nextVerse) {
         const nextVerse = getVerse('next');
         if (nextVerse) {
+          navCounterRef.current.add('next');
           updateTraversedVerse(nextVerse.verseId, nextVerse.verseIndex);
           scrollToVerse(nextVerse.verseId, filteredItems, virtuosoRef, isAsaDiVaar);
         } else if (akhandpatt && !isSundarGutkaBani && !isCeremonyBani) {
@@ -495,6 +572,7 @@ export const ShabadText = ({
       if (shortcuts.prevVerse) {
         const prevVerse = getVerse('prev');
         if (prevVerse) {
+          navCounterRef.current.add('prev');
           updateTraversedVerse(prevVerse.verseId, prevVerse.verseIndex);
           scrollToVerse(prevVerse.verseId, filteredItems, virtuosoRef, isAsaDiVaar);
         }
@@ -514,6 +592,7 @@ export const ShabadText = ({
           intelligentSpacebar,
         });
         if (verse) {
+          navCounterRef.current.add('space');
           updateTraversedVerse(verse.verseId, verse.verseIndex);
           scrollToVerse(verse.verseId, filteredItems, virtuosoRef, isAsaDiVaar);
         }
@@ -583,14 +662,30 @@ export const ShabadText = ({
         verseId={verseId}
         isFlowerVerse={isFlowerVerse(verseId, isAsaDiVaar)}
         changeHomeVerse={updateHomeVerse}
-        updateTraversedVerse={updateTraversedVerse}
+        updateTraversedVerse={(...args) => {
+          navCounterRef.current.add('click');
+          updateTraversedVerse(...args);
+        }}
       />
     );
   };
 
   return (
     <div className="shabad-list">
-      <div className="verse-block" ref={isProjection ? listScrollRef : undefined}>
+      <div
+        className="verse-block"
+        ref={isProjection ? listScrollRef : undefined}
+        onWheel={isProjection ? undefined : markUserScroll}
+        onTouchMove={isProjection ? undefined : markUserScroll}
+        onPointerDown={
+          isProjection
+            ? undefined
+            : (e) => {
+                // A press on the list's scrollbar (beyond its content width) drags it.
+                if (e.nativeEvent.offsetX >= e.target.clientWidth) markUserScroll();
+              }
+        }
+      >
         {isProjection ? (
           // Full list on Display 2 — every row is in the DOM (no Virtuoso windowing).
           // Controller keeps Virtuoso for performance; projection needs last lines reachable.
@@ -610,6 +705,7 @@ export const ShabadText = ({
             context={{ overview }}
             components={{ Header: ListHeader }}
             rangeChanged={(range) => {
+              visibleRangeRef.current = range;
               if (projectionSource && !isProjection) {
                 ipcRenderer.send('projection-range', { paneId: currentPane, ...range });
               }

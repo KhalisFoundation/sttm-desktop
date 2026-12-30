@@ -39,6 +39,9 @@ const maxChangeLogSeenCount = 5;
 /* eslint-disable import/no-unresolved, import/extensions */
 const Store = require('./www/js/store');
 const {
+  registerRetrievalService,
+} = require('./www/js/addons/voice-follow/engine/retrieval/main-service');
+const {
   savedSettingsCamelCase,
 } = require('./www/js/common/store/user-settings/get-saved-user-settings');
 /* eslint-enable */
@@ -89,12 +92,26 @@ const appVersion = app.getVersion();
 const overlayCast = true;
 
 // Reset to default theme if theme not found
+function trackApp(category, action, label, value) {
+  if (!global.analytics) return;
+  global.analytics.trackEvent({ category, action, label, value });
+}
+
 const currentTheme = themes.find((theme) => theme.key === store.getUserPref('app.theme'));
 if (currentTheme === undefined) {
   store.setUserPref('app.theme', themes[0].key);
 }
 
 let mainWindow;
+const voiceFollowRetrieval = registerRetrievalService({
+  ipcMain,
+  userData: app.getPath('userData'),
+  isAllowed: (sender) =>
+    !!mainWindow && !mainWindow.isDestroyed() && sender === mainWindow.webContents,
+});
+app.once('will-quit', () => {
+  voiceFollowRetrieval.dispose().catch(() => {});
+});
 let viewerWindow = false;
 let projectionWindow = false;
 /** Embedded controller <webview> (in-app preview) — kept separate from external BrowserWindows */
@@ -179,6 +196,9 @@ let manualUpdate = false;
 let lastLine;
 
 function openSecondaryWindow(windowName) {
+  if (windowName === 'overlayWindow') {
+    trackApp('overlay', 'overlay-open');
+  }
   const window = secondaryWindows[windowName];
   const openWindow = BrowserWindow.getAllWindows().filter((item) => item.getURL() === window.url);
   if (openWindow.length > 0) {
@@ -265,6 +285,7 @@ autoUpdater.on('update-not-available', () => {
 autoUpdater.on('update-downloaded', () => {
   if (!isUnsupportedWindow) {
     mainWindow.webContents.send('update-downloaded');
+    trackApp('menu', 'update-dialog', 'shown');
     dialog
       .showMessageBox({
         type: 'info',
@@ -276,7 +297,9 @@ autoUpdater.on('update-downloaded', () => {
         cancelId: 0,
       })
       .then(({ response }) => {
-        if (response === 1 || response === '1') {
+        const install = response === 1 || response === '1';
+        trackApp('menu', 'update-dialog', install ? 'install' : 'later');
+        if (install) {
           autoUpdater.quitAndInstall();
         }
         global.analytics.trackEvent({
@@ -328,15 +351,19 @@ function retrieveToken() {
   const userDataPath = app.getPath('userData');
   const tokenPath = path.join(userDataPath, 'userToken.enc');
 
-  if (fs.existsSync(tokenPath)) {
-    const encryptedToken = fs.readFileSync(tokenPath);
+  if (!fs.existsSync(tokenPath)) return null;
+  // A saved token this build cannot read (safe storage unavailable, or the token was written by
+  // a differently signed build) means logged out, never a crash.
+  try {
     if (!safeStorage.isEncryptionAvailable()) {
-      throw new Error('Decryption is not available on this system');
+      log.warn('safe storage is not available: the saved login token cannot be read');
+      return null;
     }
-    return safeStorage.decryptString(encryptedToken);
+    return safeStorage.decryptString(fs.readFileSync(tokenPath));
+  } catch (err) {
+    log.warn(`the saved login token could not be read: ${err.message}`);
+    return null;
   }
-
-  return null;
 }
 
 function deleteToken() {
@@ -737,13 +764,25 @@ ipcMain.on('viewer-render-start', (event, url) => {
 ipcMain.on('viewer-boot-error', (event, message) => {
   if (event.sender === projectionWindow?.webContents) {
     log.error(`[projection] Viewer boot failed: ${message}`);
+    trackApp('error', 'viewer-boot-error', String(message).slice(0, 200));
   }
 });
 
 ipcMain.on('viewer-runtime-error', (event, message) => {
   if (event.sender === projectionWindow?.webContents) {
     log.error(`[projection] Viewer runtime failed: ${message}`);
+    trackApp('error', 'viewer-runtime-error', String(message).slice(0, 200));
   }
+});
+
+// Voice Autopilot failed while drawing and its panel went away (ErrorBoundary): tell us, so a crash at a
+// Gurdwara Sahib is not known only to the sevadaar. The stack names code, never what was heard.
+ipcMain.on('autopilot-crash', (event, message) => {
+  if (event.sender !== mainWindow?.webContents) return;
+  const text = String(message).slice(0, 2000);
+  log.error(`[autopilot] Panel failed: ${text}`);
+  trackApp('error', 'autopilot-crash', text.slice(0, 200));
+  if (sentryDsn) Sentry.captureMessage(`Voice Autopilot panel failed: ${text}`, 'error');
 });
 
 ipcMain.on('projection-render-state', (event, state) => {
@@ -1082,7 +1121,7 @@ const showLine = async (line, socket = io) => {
 const updateOverlayVars = (overlayPrefs) => {
   if (overlayPrefs) {
     io.emit('update-prefs', overlayPrefs);
-  } else {
+  } else if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('get-overlay-prefs');
   }
 };
@@ -1157,7 +1196,7 @@ if (!singleInstanceLock) {
   app.quit();
 } else {
   app.on('second-instance', (event, commandLine) => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) {
         mainWindow.restore();
       }
@@ -1172,6 +1211,12 @@ if (!singleInstanceLock) {
 
 app.on('open-url', (event, url) => {
   handleDeeplink(url);
+});
+
+// Any window or slide view whose process ends, in the log file (userData/logs/main.log).
+app.on('render-process-gone', (_event, contents, details) => {
+  const page = contents.getURL().split('/').pop();
+  log.error(`[renderer] ${page} gone: ${details.reason} ${details.exitCode}`);
 });
 
 app.on('ready', () => {
@@ -1189,6 +1234,7 @@ app.on('ready', () => {
   }
   const analytics = new Analytics();
   global.analytics = analytics;
+  trackApp('app', 'app-start', process.platform, electron.screen.getAllDisplays().length);
 
   const screens = electron.screen;
   const { width, height } = screens.getPrimaryDisplay().workAreaSize;
@@ -1301,6 +1347,10 @@ app.on('ready', () => {
     syncViewerWindows();
   });
   mainWindow.loadURL(`file://${__dirname}/www/index.html`);
+  // Why a window went white or failed, in the log file (userData/logs/main.log).
+  mainWindow.webContents.on('did-fail-load', (_e, code, description, url) => {
+    log.error(`[renderer] failed to load ${url}: ${code} ${description}`);
+  });
 
   if (!store.get('user-agent')) {
     store.set('user-agent', mainWindow.webContents.getUserAgent());
@@ -1590,6 +1640,7 @@ ipcMain.on('database-update-pending', () => {
       detail: i18n.t('DATABASE_UPDATE.DETAIL'),
     })
     .then(({ response }) => {
+      trackApp('database', 'db-update-restart', response === 1 ? 'restart-now' : 'later');
       if (response === 1) {
         app.relaunch();
         app.exit(0);
@@ -1610,6 +1661,15 @@ ipcMain.on('save-settings', (event, setting) => {
 
 ipcMain.on('update-viewer-setting', (event, setting) => {
   sendToViewerWindows('update-viewer-setting', setting);
+  // "Collect statistics" in Settings turns analytics on or off straight away.
+  try {
+    const { stateName, payload } = JSON.parse(setting);
+    if (stateName === 'statistics' && global.analytics) {
+      global.analytics.setEnabled(payload);
+    }
+  } catch (e) {
+    // Not a setting update we need
+  }
 });
 
 ipcMain.on('update-global-setting', (event, setting) => {
@@ -1618,6 +1678,20 @@ ipcMain.on('update-global-setting', (event, setting) => {
 
 ipcMain.on('set-user-setting', (event, settingChanger) => {
   mainWindow.webContents.send('set-user-setting', settingChanger);
+});
+
+// Voice Autopilot's start screen: the system microphone permission, read without asking.
+// 'denied'/'restricted' show the "Microphone access needed" screen; 'unknown' where the
+// system has no such setting (Linux).
+ipcMain.handle('voice-follow:mic-access', () => {
+  try {
+    if ((platform === 'darwin' || platform === 'win32') && systemPreferences.getMediaAccessStatus) {
+      return systemPreferences.getMediaAccessStatus('microphone');
+    }
+  } catch (error) {
+    // Fall through: the screen then relies on the capture error instead.
+  }
+  return 'unknown';
 });
 
 ipcMain.on('get-media-access-status', async (event, mediaType) => {

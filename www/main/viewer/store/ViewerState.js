@@ -45,6 +45,14 @@ const ViewerState = createStore({
     ...GlobalState.getState().navigator,
     ...createSettingsActions('navigator'),
   },
+  // The sync code from the controller window (no admin PIN).
+  baniController: {
+    code: null,
+    setCode: action((state, code) => {
+      // eslint-disable-next-line no-param-reassign
+      state.code = code;
+    }),
+  },
   projection: {
     ready: false,
     paneId: null,
@@ -74,22 +82,23 @@ const ViewerState = createStore({
     },
     quickToolsOpen: false,
     paddingToolsOpen: false,
+    // Change the draft and return nothing. Returning it freezes the slide: when a value is
+    // set to what it already is (two quick clicks on the same padding button send the same
+    // number), easy-peasy keeps that returned, revoked draft as the state, and from then on
+    // every change to this window's store throws, the next pangti too.
     setQuickToolsOpen: action((state, payload) => {
       const newState = state;
       newState.paddingToolsOpen = false; // explictely making sure we are closing the paddingTools when setting the quick tools.
       newState.quickToolsOpen = payload;
-      return newState;
     }),
     setPaddingToolsOpen: action((state, payload) => {
       const newState = state;
       newState.quickToolsOpen = false; // explictely making sure we are closing the quickTools when setting the padding tools.
       newState.paddingToolsOpen = payload;
-      return newState;
     }),
     setPadding: action((state, payload) => {
       const newState = state;
       newState.containerPadding[payload.type] = payload.value;
-      return newState;
     }),
   },
   hydrateProjectionState: action((state, payload) => {
@@ -114,6 +123,7 @@ const ViewerState = createStore({
     Object.assign(state.app, payload.app || {});
     Object.assign(state.navigator, pn, seeded);
     Object.assign(state.userSettings, us);
+    if (payload.baniController) Object.assign(state.baniController, payload.baniController);
     if (payload.viewport) Object.assign(state.projection, payload.viewport);
     // eslint-disable-next-line no-param-reassign
     state.projection.range = payload.range || state.projection.range;

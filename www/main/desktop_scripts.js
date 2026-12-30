@@ -9,9 +9,11 @@ const progress = require('request-progress');
 const remote = require('@electron/remote');
 const moment = require('moment');
 const tingle = require('../assets/js/vendor/tingle');
+const { diag, errText } = require('./addons/voice-follow/shadow/diag');
 
 const { isUnsupportedWindow } = remote.require('./app');
 const { i18n } = require('./common/i18n');
+const { track } = require('./common/analytics');
 
 const ipc = electron.ipcRenderer;
 const userDataPath = remote.app.getPath('userData');
@@ -163,8 +165,12 @@ module.exports = {
           fs.renameSync(newDBSchema, dbSchema);
         }
         store.set('curDBHash', pendingDBHash);
+        diag('db: the database downloaded before this start is now in place');
+      } else {
+        diag('db: the downloaded database is missing; it will be downloaded again');
       }
     } catch (err) {
+      diag(`db: putting the downloaded database in place FAILED ${errText(err)}`);
       /* eslint-disable-next-line no-console */
       console.log(`Could not install downloaded database: ${err}`);
     }
@@ -178,8 +184,15 @@ module.exports = {
     } else {
       localStorage.setItem('isDbDownloaded', true);
     }
-    isOnline().then((online) => {
-      if (online) {
+    diag(`db: ${force ? 'first download' : 'update check'} starting`);
+    // The online check (is-online) can say "offline" on networks that block its probe sites
+    // (some school or Gurdwara Sahib networks) even though the database server is reachable,
+    // which left STTM with no Gurbani database at all. Try the server anyway; only a failed
+    // request counts as offline.
+    isOnline()
+      .catch(() => false)
+      .then((online) => {
+        if (!online) diag('db: online check says offline; trying the database server anyway');
         request(
           `https://banidb.blob.core.windows.net/database/${database[dbPlatform].md5}`,
           (error, response, newestDBHash) => {
@@ -190,11 +203,20 @@ module.exports = {
                   userDataPath,
                   database[dbPlatform].dbCompressedName,
                 );
+                diag('db: downloading');
+                const downloadType = force ? 'first-install' : 'update';
+                const downloadStart = Date.now();
+                const downloadSeconds = () => Math.round((Date.now() - downloadStart) / 1000);
+                track('database', 'db-download', `start-${downloadType}`);
                 progress(
                   request(
                     `https://banidb.blob.core.windows.net/database/${database[dbPlatform].dbCompressedName}`,
                   ),
                 )
+                  .on('error', (err) => {
+                    diag(`db: download FAILED ${errText(err)}`);
+                    track('database', 'db-download', `fail-${downloadType}`, err.message);
+                  })
                   .on('progress', (state) => {
                     const win = remote.getCurrentWindow();
                     win.setProgressBar(state.percent);
@@ -204,6 +226,7 @@ module.exports = {
                   // Wait for the zip to be fully written before extracting it
                   .on('finish', () => {
                     ipcRenderer.emit('database-progress', JSON.stringify({ percent: 1 }));
+                    diag('db: downloaded, extracting');
                     extract(dbCompressed, { dir: newDBFolder })
                       .then(() => {
                         fs.chmodSync(newDBPath, '755');
@@ -220,6 +243,15 @@ module.exports = {
                           curSchemaVersion !== getSchemaVersion(newDBSchema)
                         ) {
                           store.set('pendingDBHash', newestDBHash);
+                          diag(
+                            'db: downloaded, new schema version: goes in place at the next start',
+                          );
+                          track(
+                            'database',
+                            'db-download',
+                            `success-${downloadType}-pending-restart`,
+                            downloadSeconds(),
+                          );
                           remote.getCurrentWindow().setProgressBar(-1);
                           ipcRenderer.send('database-update-pending');
                           return;
@@ -234,7 +266,16 @@ module.exports = {
                         store.set('curDBHash', newestDBHash);
                         store.delete('pendingDBHash');
                         localStorage.setItem('isDbDownloaded', true);
+                        diag(`db: ready (${fs.statSync(dbPath).size} bytes)`);
+                        track(
+                          'database',
+                          'db-download',
+                          `success-${downloadType}`,
+                          downloadSeconds(),
+                        );
                         module.exports.initDB();
+                        // Voice Autopilot rebuilds its retrieval index from the new database.
+                        window.dispatchEvent(new CustomEvent('sttm-database-updated'));
                         // Delete old DBs
                         // TODO: Update to check if directory and use fs.rmdir
                         // TODO: Add sttmdesktop.realm.management
@@ -256,18 +297,28 @@ module.exports = {
                         win.setProgressBar(-1);
                       })
                       .catch((err) => {
+                        diag(`db: extract/install FAILED ${errText(err)}`);
                         /* eslint-disable-next-line no-console */
                         console.log(`Could not install database: ${err}`);
+                        track('database', 'db-download', `fail-${downloadType}`, err.message);
                       });
                   });
+              } else {
+                diag('db: up to date');
+              }
+            } else {
+              diag(
+                `db: version check FAILED ${error ? errText(error) : `HTTP ${response && response.statusCode}`}`,
+              );
+              if (force) {
+                diag('db: offline, no database yet');
+                if (global.core && global.core.search && global.core.search.offline)
+                  global.core.search.offline(10);
               }
             }
           },
         );
-      } else if (force) {
-        global.core.search.offline(10);
-      }
-    });
+      });
   },
 
   // Downloads the AI translations database (PSS) into userData when it is missing or
@@ -309,6 +360,7 @@ module.exports = {
             .on('error', (err) => {
               /* eslint-disable-next-line no-console */
               console.log(`Could not download AI translations: ${err}`);
+              track('database', 'ai-translations-download', 'fail', err.message);
             })
             .pipe(fs.createWriteStream(dbCompressed))
             .on('finish', () => {
@@ -328,10 +380,12 @@ module.exports = {
                   // Windows reopen the new file on their next lookup; the old one is
                   // removed on the next launch, once nothing has it open
                   ipcRenderer.send('ai-translations-updated');
+                  track('database', 'ai-translations-download', 'success');
                 })
                 .catch((err) => {
                   /* eslint-disable-next-line no-console */
                   console.log(`Could not install AI translations: ${err}`);
+                  track('database', 'ai-translations-download', 'fail', err.message);
                 })
                 .finally(() => {
                   fs.rm(dbCompressed, { force: true }, () => {});

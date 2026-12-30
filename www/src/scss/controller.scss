@@ -5,13 +5,13 @@ $transparent-black: rgba(0, 0, 0, 0.16);
 $transition-time: 600ms;
 $transition-easing: cubic-bezier(0.165, 0.84, 0.44, 1);
 
+$singleDisplaySearchWidth: 630px;
 $footerOffset: 40px;
 $shortcutTrayHeight: 70px;
 $totalSessionOffset: $footerOffset + $shortcutTrayHeight;
 $sessionPageHeight: calc(100% - #{$totalSessionOffset});
 
 .presenter-view.shortcut-tray-true {
-
   #main-ui,
   .nav-page:nth-child(2) {
     height: $sessionPageHeight;
@@ -21,8 +21,9 @@ $sessionPageHeight: calc(100% - #{$totalSessionOffset});
 /*
   Fonts
 */
-$body-font-family: -apple-system, system-ui, BlinkMacSystemFont, 'Segoe UI', 'Roboto',
-  'Helvetica Neue', Arial, sans-serif !default;
+$body-font-family:
+  -apple-system, system-ui, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica Neue', Arial,
+  sans-serif !default;
 $gurmukhi-font-family: 'gurbaniakhar';
 $gurmukhi-font-family-thick: 'gurbaniakharthick';
 
@@ -117,6 +118,35 @@ ul {
       right: 0;
       z-index: 2;
 
+      // The controller is as wide as its content. Voice Autopilot's lines change as it listens, so
+      // it keeps the search tab's width instead of growing and shrinking with them.
+      .search-pane {
+        min-width: $singleDisplaySearchWidth;
+
+        &.autopilot-pane {
+          width: $singleDisplaySearchWidth;
+        }
+      }
+
+      // Under the Search | Voice Autopilot tabs each part scrolls by itself, so the pane around them
+      // never does: Autopilot's options menu, taller than the pane, gave it a second scrollbar.
+      .single-display-pane > .pane-content:has(> .has-tabs:not(.d-none)) {
+        overflow: hidden;
+      }
+
+      // The menu ends above the footer and scrolls inside when it is longer (interpolated: Sass cannot
+      // compare vh with px). 40px footer, 41px down to the menu, 8px of space.
+      .vf-menu-pop {
+        max-height: calc(#{'max(45vh, 390px)'} - 89px);
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      // While it is open, the start screen behind it keeps its scrollbar's room but not the bar.
+      .search-pane:has(.vf-menu-pop) .vf-autopilot::-webkit-scrollbar-thumb {
+        background-color: transparent;
+      }
+
       .shabad-pane {
         height: 100%;
 
@@ -145,7 +175,7 @@ ul {
         }
 
         .pane-content {
-          >div {
+          > div {
             padding: 0;
           }
         }
@@ -161,6 +191,20 @@ ul {
     }
 
     &-minimize {
+      // Only the header row shows: the search pane's tabs are its header, inside the content.
+      .single-display-pane > .pane-content {
+        overflow: hidden;
+      }
+
+      // Its options would open outside the visible row.
+      .vf-menu {
+        display: none;
+
+        + .single-display-toggle {
+          margin-left: auto;
+        }
+      }
+
       .pane {
         height: 40px;
         transition: 0.3s ease all;
@@ -208,7 +252,7 @@ ul {
       top: 0;
       width: 100%;
 
-      &>.viewer-pane {
+      & > .viewer-pane {
         padding: 0;
 
         & .pane {
@@ -272,6 +316,14 @@ ul {
     width: 100vw;
     display: flex;
     justify-content: space-evenly;
+    // Room for two panes (500px + padding each). Without it the row's own minimum is its longest
+    // unbreakable line, so the whole row grew and shrank with the words Voice Autopilot heard.
+    min-width: 1040px;
+
+    // Let the pane keep its share when an Autopilot line is long; its text ends in an ellipsis.
+    > .search-pane {
+      min-width: 0;
+    }
   }
 
   .multipane-grid {
@@ -281,7 +333,9 @@ ul {
     height: 50%;
   }
 
-  .shabad1-container, .shabad2-container, .shabad3-container {
+  .shabad1-container,
+  .shabad2-container,
+  .shabad3-container {
     grid-row: 1;
   }
 
@@ -296,7 +350,6 @@ ul {
   .shabad3-container {
     grid-column: 5/7;
   }
-
 }
 
 .minimized {
@@ -379,7 +432,7 @@ ul {
   }
 
   &#session-page {
-    ul>li {
+    ul > li {
       align-items: center;
       display: flex;
 
@@ -426,7 +479,7 @@ ul {
       border-bottom: none;
     }
 
-    li>a {
+    li > a {
       cursor: default;
       display: block;
       line-height: normal;
@@ -554,4 +607,4 @@ ul {
 }
 
 @import 'foundation/foundation', 'animations', 'footer', 'forms', 'header', 'helpers', 'search',
-'share-sync', 'settings', 'notifications';
+  'share-sync', 'settings', 'notifications';

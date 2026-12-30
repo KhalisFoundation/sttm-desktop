@@ -20,11 +20,15 @@ const createUserSettingsState = (settingsSchema, savedSettings, userConfigPath) 
   Object.keys(settingsSchema).forEach((settingKey) => {
     const stateVarName = convertToCamelCase(settingKey);
     const stateFuncName = `set${convertToCamelCase(settingKey, true)}`;
+    const savedValue =
+      typeof savedSettings[settingKey] === 'undefined' && settingKey === 'instructions-font-size'
+        ? savedSettings['english-font-size']
+        : savedSettings[settingKey];
 
-    if (typeof savedSettings[settingKey] === 'undefined') {
+    if (typeof savedValue === 'undefined') {
       userSettingsState[stateVarName] = settingsSchema[settingKey].initialValue;
     } else {
-      userSettingsState[stateVarName] = savedSettings[settingKey];
+      userSettingsState[stateVarName] = savedValue;
     }
 
     userSettingsState[stateFuncName] = action((state, payload) => {
@@ -90,6 +94,12 @@ const createUserSettingsState = (settingsSchema, savedSettings, userConfigPath) 
           type: 'settings',
           settings: {
             fontSizes,
+            // Followed only by a web reader who joined from the translation
+            // review QR (sttm-web ignores them for a typed code).
+            translationSources: {
+              english: global.getUserSettings.translationEnglishSource,
+              punjabi: global.getUserSettings.teekaSource,
+            },
           },
         });
       }

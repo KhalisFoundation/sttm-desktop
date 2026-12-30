@@ -1,5 +1,6 @@
 import { handleRequestControl, getFontSizeSlot } from '../utils';
 import { changeFontSize } from '../../../quick-tools-utils';
+import { trackShabadOpen } from '../../../common/analytics';
 
 const remote = require('@electron/remote');
 
@@ -54,6 +55,7 @@ const useSocketListeners = (
         }
 
         changeActiveShabad(shabadId, verseId);
+        trackShabadOpen('controller', shabadId);
         if (!Number.isNaN(lineCount) && lineNumber !== lineCount) setLineNumber(lineCount);
         analytics.trackEvent({
           category: 'controller',
@@ -185,8 +187,11 @@ const useSocketListeners = (
           activeShabadId,
           activeVerseId,
           homeVerse,
-          ceremonyId,
-          sundarGutkaBaniId,
+          // The ids stay set after the bani or ceremony is closed, so a
+          // controller joining while a shabad is on screen was told to open
+          // the old bani. Report only what is actually showing.
+          isCeremonyBani ? ceremonyId : null,
+          isSundarGutkaBani ? sundarGutkaBaniId : null,
           baniLength,
           // mangalPosition,
         ),

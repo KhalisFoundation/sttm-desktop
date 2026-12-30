@@ -18,6 +18,7 @@ const SettingViewer = () => {
     content2,
     content3,
     displayNextLine,
+    akhandpatt,
     leftAlign,
     theme,
     larivaar,
@@ -60,7 +61,8 @@ const SettingViewer = () => {
   const nextLineStyles = {
     fontSize: `${gurbaniFontSize * 3}px`,
     opacity: 0.5,
-    display: displayNextLine ? 'block' : 'none',
+    // as on the sangat screen (Slide.jsx): Akhand Paath view draws no separate next line
+    display: displayNextLine && !akhandpatt ? 'block' : 'none',
   };
 
   const getLarivaarAssistClass = () => {

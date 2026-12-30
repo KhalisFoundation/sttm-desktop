@@ -6,6 +6,7 @@ import { ThemeSelector } from './ThemeSelector';
 import { convertToCamelCase } from '../../common/utils';
 import { Switch } from '../../common/sttm-ui';
 import { i18n } from '../../common/i18n';
+import { track, trackDebounced } from '../../common/analytics';
 
 // Avoid values like 0.30000000000000004 when stepping by 0.1.
 const roundToStep = (value) => Math.round(value * 1000) / 1000;
@@ -32,12 +33,18 @@ const OverlaySetting = ({ settingKey, settingObj, stateVar, stateFunction }) => 
 
   const setValue = (newValue) => baniOverlayActions[stateFunction](newValue);
 
+  // For controls that change many times in a row: only the last value is tracked.
+  const setAndTrack = (newValue) => {
+    setValue(newValue);
+    trackDebounced(`overlay-${stateVar}`, 'overlay', 'overlay-setting', stateVar, newValue);
+  };
+
   // Changing a size by hand turns automatic sizing (Fit text) off.
   const setNumber = (newValue) => {
     const { max, min } = settingObj;
     const clamped = roundToStep(Math.min(max, Math.max(min, newValue)));
     if (clamped !== value) {
-      setValue(clamped);
+      setAndTrack(clamped);
     }
     (settingObj.disableOnChange || []).forEach((disableSetting) => {
       const disabledSetting = convertToCamelCase(disableSetting);
@@ -47,7 +54,20 @@ const OverlaySetting = ({ settingKey, settingObj, stateVar, stateFunction }) => 
     });
   };
 
-  const toggleFormat = (format) => setValue({ ...value, [format]: !value[format] });
+  const toggleFormat = (format) => {
+    track('overlay', 'overlay-setting', `${stateVar}-${format}`, !value[format]);
+    setValue({ ...value, [format]: !value[format] });
+  };
+
+  const toggleSwitch = () => {
+    track('overlay', 'overlay-setting', stateVar, !value);
+    setValue(!value);
+  };
+
+  const changeLayout = (layout) => {
+    track('overlay', 'overlay-layout', layout);
+    setValue(layout);
+  };
 
   const label = title ? i18n.t(`BANI_OVERLAY.${title}`) : null;
   let control;
@@ -55,7 +75,11 @@ const OverlaySetting = ({ settingKey, settingObj, stateVar, stateFunction }) => 
   switch (type) {
     case 'dropdown':
       control = (
-        <select aria-label={label} onChange={(event) => setValue(event.target.value)} value={value}>
+        <select
+          aria-label={label}
+          onChange={(event) => setAndTrack(event.target.value)}
+          value={value}
+        >
           {Object.keys(settingObj.options).map((op) => (
             <option key={op} value={op}>
               {settingObj.options[op]}
@@ -70,7 +94,7 @@ const OverlaySetting = ({ settingKey, settingObj, stateVar, stateFunction }) => 
           <input
             type="color"
             aria-label={label}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => setAndTrack(event.target.value)}
             value={value}
           />
           <code>{value.toUpperCase()}</code>
@@ -140,14 +164,14 @@ const OverlaySetting = ({ settingKey, settingObj, stateVar, stateFunction }) => 
           className="overlay-switch"
           value={Boolean(value) && !disabled}
           disabled={disabled}
-          onToggle={() => setValue(!value)}
+          onToggle={toggleSwitch}
         />
       );
       break;
     case 'custom':
       if (settingObj.key === 'LayoutSelector') {
         control = (
-          <LayoutSelector options={settingObj.options} value={value} onChange={setValue} />
+          <LayoutSelector options={settingObj.options} value={value} onChange={changeLayout} />
         );
       } else if (settingObj.key === 'ThemeSelector') {
         control = <ThemeSelector />;
