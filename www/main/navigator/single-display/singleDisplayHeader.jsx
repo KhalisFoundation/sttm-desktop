@@ -1,13 +1,13 @@
 import React from 'react';
 import { useStoreState, useStoreActions } from 'easy-peasy';
 import ShabadHeader from '../shabad/ShabadHeader';
+import MinimizeToggle from './MinimizeToggle';
 
 export const singleDisplayHeader = () => {
-  const { singleDisplayActiveTab, minimizedBySingleDisplay, historyOrder, verseHistory } =
-    useStoreState((state) => state.navigator);
-  const { setMinimizedBySingleDisplay, setHistoryOrder } = useStoreActions(
+  const { singleDisplayActiveTab, historyOrder, verseHistory } = useStoreState(
     (state) => state.navigator,
   );
+  const { setHistoryOrder } = useStoreActions((state) => state.navigator);
 
   const getActiveTab = (tabName) => {
     let component;
@@ -48,14 +48,6 @@ export const singleDisplayHeader = () => {
     return component;
   };
 
-  const toggleDisplayUI = () => {
-    if (minimizedBySingleDisplay) {
-      setMinimizedBySingleDisplay(false);
-    } else {
-      setMinimizedBySingleDisplay(true);
-    }
-  };
-
   return (
     <div className="header-controller">
       <span>{getActiveTab(singleDisplayActiveTab)}</span>
@@ -76,9 +68,7 @@ export const singleDisplayHeader = () => {
         </div>
       )}
       {singleDisplayActiveTab === 'shabad' && <ShabadHeader />}
-      <span onClick={toggleDisplayUI}>
-        <i className={`fa fa-window-${minimizedBySingleDisplay ? 'maximize' : 'minimize'}`}></i>
-      </span>
+      <MinimizeToggle />
     </div>
   );
 };

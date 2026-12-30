@@ -2,8 +2,8 @@
 //   where="strip": the red strip across the top of the panel
 //   where="note" : one quiet line under the microphone picker, after the strip was closed
 // Both open the sound setup panel: the "Which one are you?" part of the Sound Guide (what to plug
-// in and what to buy, with working buy links), with the three answers that close the strip. The strip's X opens the panel
-// too, so nobody closes the reminder without having seen how to connect.
+// in and what to buy, with working buy links), with the three answers that close the strip. The strip's X
+// closes it for this app run, the same as "I'll set it up later".
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -286,7 +286,7 @@ const MicAdvice = ({ label, where }) => {
       <button
         type="button"
         className="vf-mic-strip-x"
-        onClick={show}
+        onClick={() => choose(label, 'later')}
         tabIndex={hidden ? -1 : undefined}
         aria-label={t('MIC_ADVICE_HIDE')}
         title={t('MIC_ADVICE_HIDE')}

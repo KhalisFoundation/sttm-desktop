@@ -2,7 +2,8 @@
 // microphone (or a webcam, phone or Bluetooth headset) and not the mixer or a direct microphone.
 //
 // The reminder is a red strip at the top of the Voice Autopilot start screen, once per app run.
-// Its X opens the sound setup panel (what to plug in), where the sevadaar says why:
+// Its X closes it, the same as "later". "How to connect" opens the sound setup panel (what to plug
+// in), where the sevadaar can also say why not:
 //   later : "I'll set it up later"         -> a small note for this run, the strip again next run
 //   cant  : "I can't connect a mixer here" -> only the small note, asked again after 60 days
 //   mixer : "This is already my mixer"     -> nothing more for this input

@@ -79,7 +79,9 @@ export const checkAutopilotRequest = () => sendRequest();
 
 /**
  * Set who can use Voice Autopilot on this computer (voice-follow/access.js). The last answer is kept,
- * so a Gurdwara Sahib without internet that day keeps what it had.
+ * so a Gurdwara Sahib without internet that day keeps what it had. With no answer yet, the first launch
+ * waits for one (up to the request's timeout), so Autopilot does not open and then close again where it
+ * is on request. No answer at all: it opens.
  *
  * @param {object} globalState The easy-peasy store of the main window
  */
@@ -103,7 +105,8 @@ export const loadAutopilotAccess = async (globalState) => {
   // A build without the speech model (Linux, for now) has nothing to listen with: the tab stays hidden.
   if (!bundledPack()) return;
 
-  apply(store.get(STORE_KEY));
+  const saved = store.get(STORE_KEY);
+  if (saved) apply(saved);
   const ask = async (fresh) => {
     const config = await fetchConfig({ fresh }).catch(() => null);
     if (config) {
@@ -114,6 +117,8 @@ export const loadAutopilotAccess = async (globalState) => {
       };
       store.set(STORE_KEY, answer);
       apply(answer);
+    } else if (!last) {
+      apply(null);
     }
     await sendRequest();
   };

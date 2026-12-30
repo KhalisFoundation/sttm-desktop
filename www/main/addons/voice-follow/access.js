@@ -1,20 +1,21 @@
-// Who can use Voice Autopilot, by place. The server decides (the "autopilot" part of /config/desktop),
-// so a place can be opened, or everything switched off, without an app update:
+// Who can use Voice Autopilot, by place. It is open everywhere, unless the server says otherwise (the
+// "autopilot" part of /config/desktop), so a place can be made on-request, or everything switched off,
+// without an app update:
 //
 //   "country": "US", "region": "US-CA",      <- where this computer is (region is optional)
 //   "autopilot": {
 //     "disabled": false,                     <- true switches Autopilot off everywhere
-//     "open": ["US"],                        <- works straight away, no sign-in
-//     "signIn": ["*"],                       <- works after signing in once
+//     "approval": ["IN"],                    <- on request: say who you are, then wait until we approve
+//     "requestUrl": "https://...",           <- where the app sends those details (accessRequest.js)
+//     "details": ["GB"],                     <- works after the sevadaar fills in the same details, once
+//     "signIn": ["AU"],                      <- works after signing in once
 //     "waitlist": ["IN-PB"],                 <- sign in, then join the waitlist
 //     "waitlistUrl": "https://...",
-//     "details": ["*"],                      <- works after the sevadaar fills in who they are, once
-//     "approval": ["IN"],                    <- fill in the same details, then wait until we approve
-//     "requestUrl": "https://..."            <- where the app sends those details (accessRequest.js)
+//     "open": ["IN-DL"]                      <- open, inside a country listed above
 //   }
 //
 // A region ("IN-PB") counts before its country ("IN"), and a country before "*" (everywhere else).
-// Listed twice at the same step, the stricter one counts. Not listed at all: the tab is not shown.
+// Listed twice at the same step, the stricter one counts. Not listed at all, or no answer: open.
 const LEVELS = ['approval', 'waitlist', 'signIn', 'details', 'open']; // strictest first
 
 // The speech engine (onnxruntime) has no build for an Intel Mac or 32-bit Windows.
@@ -25,12 +26,13 @@ const upper = (code) => (typeof code === 'string' ? code.trim().toUpperCase() : 
 
 // 'off' | 'open' | 'details' | 'signIn' | 'waitlist' | 'approval' for the server's answer.
 const levelFor = (answer, platform, arch) => {
-  const rules = answer && answer.autopilot;
-  if (!rules || rules.disabled || !runsHere(platform, arch)) return 'off';
+  const { region, country, autopilot } = answer || {};
+  const rules = autopilot || {};
+  if (rules.disabled || !runsHere(platform, arch)) return 'off';
   const lists = (level) => (Array.isArray(rules[level]) ? rules[level].map(upper) : []);
-  const places = [upper(answer.region), upper(answer.country), '*'].filter(Boolean);
+  const places = [upper(region), upper(country), '*'].filter(Boolean);
   const place = places.find((p) => LEVELS.some((level) => lists(level).includes(p)));
-  return place ? LEVELS.find((level) => lists(level).includes(place)) : 'off';
+  return place ? LEVELS.find((level) => lists(level).includes(place)) : 'open';
 };
 
 // What to show now: 'off' | 'open' | 'signIn' (ask to sign in) | 'waitlist' (signed in, not open here yet)
