@@ -1,4 +1,4 @@
-import { DESKTOP_CONFIG_API } from '../common/constants/api-urls';
+import { fetchConfig } from './config';
 import { releases } from './releases';
 
 const remote = require('@electron/remote');
@@ -8,31 +8,8 @@ const analytics = remote.getGlobal('analytics');
 
 // Kept in the app's own store, apart from the user settings
 const STORE_KEY = 'gradualReleases';
-const REQUEST_TIMEOUT = 10000;
 
 const hasRun = (id) => !!store.get(`${STORE_KEY}.${id}.hasRun`);
-
-// In development, STTM_TEST_COUNTRY=IN npm start makes the API answer as if the
-// request came from that country (a local API can't locate localhost).
-const testCountryHeaders = () =>
-  process.env.NODE_ENV === 'development' && process.env.STTM_TEST_COUNTRY
-    ? { 'x-country-code': process.env.STTM_TEST_COUNTRY }
-    : {};
-
-const fetchConfig = async () => {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
-  try {
-    const response = await fetch(DESKTOP_CONFIG_API, {
-      signal: controller.signal,
-      cache: 'no-store',
-      headers: testCountryHeaders(),
-    });
-    return response.ok ? await response.json() : null;
-  } finally {
-    clearTimeout(timer);
-  }
-};
 
 const isReleasedIn = (releaseConfig, country) => {
   if (!releaseConfig || releaseConfig.disabled || !Array.isArray(releaseConfig.countries)) {

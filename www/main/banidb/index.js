@@ -4,9 +4,12 @@ const search = require('./realm-search');
 
 const {
   query,
+  prepareSearch,
   loadShabad,
+  loadFirstLetterIndex,
   loadBanis,
   loadBani,
+  loadBaniIndex,
   loadCeremony,
   loadCeremonies,
   loadVerses,
@@ -15,15 +18,19 @@ const {
   getShabad,
   randomShabad,
   getVerse,
+  getVerseTranslations,
 } = search;
 
 // Re-export CONSTS for use in other areas
 module.exports = {
   CONSTS,
   query,
+  prepareSearch,
   loadShabad,
+  loadFirstLetterIndex,
   loadBanis,
   loadBani,
+  loadBaniIndex,
   loadCeremony,
   loadCeremonies,
   loadVerses,
@@ -32,4 +39,5 @@ module.exports = {
   getShabad,
   randomShabad,
   getVerse,
+  getVerseTranslations,
 };

@@ -5,6 +5,7 @@ import { ipcRenderer } from 'electron';
 import Toolbar from '../toolbar';
 import Navigator from '../navigator';
 import WorkspaceBar from '../workspace-bar';
+import ErrorBoundary from '../common/ErrorBoundary';
 import { useKeys, useSlides } from '../common/hooks';
 
 import {
@@ -14,7 +15,9 @@ import {
   LockScreen,
   AuthDialog,
   Announcement,
+  VoiceFollow,
 } from '../addons';
+import { accessFor } from '../addons/voice-follow/access';
 import { Settings } from '../settings/';
 
 import { DEFAULT_OVERLAY } from '../common/constants';
@@ -50,6 +53,10 @@ const Launchpad = () => {
   const { setOverlayScreen } = useStoreActions((actions) => actions.app);
   const userSettings = useStoreState((state) => state.userSettings);
   const { currentWorkspace, defaultPaneId } = userSettings;
+  // Voice Autopilot runs only where it is open and switched on (navigator/search SearchPane shows the tab).
+  const autopilotOpen =
+    userSettings.voiceFollowEnabled !== false &&
+    accessFor(appState.autopilotLevel, !!appState.userToken, appState.autopilotRequest) === 'open';
 
   const {
     displayWaheguruSlide,
@@ -314,6 +321,11 @@ const Launchpad = () => {
         <InputContext.Provider value={ref}>
           <Navigator />
         </InputContext.Provider>
+        {autopilotOpen && (
+          <ErrorBoundary label="voice-autopilot">
+            <VoiceFollow />
+          </ErrorBoundary>
+        )}
       </div>
     </>
   );

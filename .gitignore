@@ -17,3 +17,11 @@ venv/
 dist/
 # AI translations database, downloaded at runtime from Azure
 www/assets/ai-translations.*
+
+# Speech models the build downloads
+/build-resources/
+
+# End-to-end tests (Playwright)
+e2e/results/
+e2e/.cache/
+e2e/report.md

@@ -82,22 +82,23 @@ const ViewerState = createStore({
     },
     quickToolsOpen: false,
     paddingToolsOpen: false,
+    // Change the draft and return nothing. Returning it freezes the slide: when a value is
+    // set to what it already is (two quick clicks on the same padding button send the same
+    // number), easy-peasy keeps that returned, revoked draft as the state, and from then on
+    // every change to this window's store throws, the next pangti too.
     setQuickToolsOpen: action((state, payload) => {
       const newState = state;
       newState.paddingToolsOpen = false; // explictely making sure we are closing the paddingTools when setting the quick tools.
       newState.quickToolsOpen = payload;
-      return newState;
     }),
     setPaddingToolsOpen: action((state, payload) => {
       const newState = state;
       newState.quickToolsOpen = false; // explictely making sure we are closing the quickTools when setting the padding tools.
       newState.paddingToolsOpen = payload;
-      return newState;
     }),
     setPadding: action((state, payload) => {
       const newState = state;
       newState.containerPadding[payload.type] = payload.value;
-      return newState;
     }),
   },
   hydrateProjectionState: action((state, payload) => {

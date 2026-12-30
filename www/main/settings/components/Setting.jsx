@@ -6,6 +6,7 @@ import { Switch, Checkbox } from '../../common/sttm-ui';
 import { convertToCamelCase } from '../../common/utils';
 import { settings } from '../../../configs/user-settings.json';
 import { i18n } from '../../common/i18n';
+import { BASE_BANI_OPTIONS } from '../../banidb/constants';
 import { track, trackDebounced } from '../../common/analytics';
 
 const Setting = ({ settingObj, stateVar, stateFunction }) => {
@@ -13,8 +14,6 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
   const userSettings = useStoreState((state) => state.userSettings);
   const userSettingsActions = useStoreActions((state) => state.userSettings);
   const { containerPadding } = useStoreState((state) => state.viewerSettings);
-
-  const { disabledContent, filteredBaniOptions } = useStoreState((state) => state.navigator);
 
   // Turning "Collect statistics" off must not itself send an event.
   const isStatisticsOff = (value) => stateVar === 'statistics' && !value;
@@ -131,7 +130,8 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
     case 'switch':
       settingDOM = (
         <Switch
-          controlId={`${title}-switch`}
+          // Not from the title, which two settings can share: a click would then change the first one.
+          controlId={`${stateVar}-switch`}
           className={`control-item-switch-${title}`}
           value={userSettings[stateVar]}
           onToggle={handleInputChange}
@@ -157,14 +157,10 @@ const Setting = ({ settingObj, stateVar, stateFunction }) => {
             onChange={handleInputChange}
             style={{ marginRight: '8px' }}
           >
-            {filteredBaniOptions.map((optionObj, optionIndex) => (
+            {BASE_BANI_OPTIONS.map((optionObj, optionIndex) => (
               <optgroup key={`option-${optionIndex}`} label={dropdownLabel(optionObj.label)}>
                 {optionObj.options.map((optionName, nameIndex) => (
-                  <option
-                    key={`option-name-${nameIndex}`}
-                    value={optionName.id}
-                    disabled={disabledContent.includes(optionName.id)}
-                  >
+                  <option key={`option-name-${nameIndex}`} value={optionName.id}>
                     {optionName.text}
                   </option>
                 ))}

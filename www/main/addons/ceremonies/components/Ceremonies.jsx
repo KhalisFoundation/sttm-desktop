@@ -24,7 +24,7 @@ const Ceremonies = ({ onScreenClose }) => {
         <div className="ceremonies-list ui-ceremonies">
           {isLoadingCeremonies && <div className="sttm-loader" />}
           {!isLoadingCeremonies &&
-            visibleCeremonies.map((c) => (
+          visibleCeremonies.map((c) => (
               <CeremonyPane key={c.token} {...c} onScreenClose={onScreenClose} />
             ))}
         </div>

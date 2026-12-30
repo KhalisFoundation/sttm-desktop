@@ -153,14 +153,18 @@ const BaniController = ({ onScreenClose, className }) => {
           }).show();
         }
       } else {
-        showSyncError(i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'));
+        // Don't nag with a modal on the automatic startup attempt (staging API
+        // is often unreachable in dev); only surface errors for user-initiated sync.
+        if (!silent) {
+          showSyncError(i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'));
+        }
         analytics.trackEvent({
           category: 'sync',
           action: i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'),
           label: 'error',
         });
       }
-    } else {
+    } else if (!silent) {
       showSyncError(i18n.t('TOOLBAR.SYNC_CONTROLLER.INTERNET_ERR'));
     }
 
