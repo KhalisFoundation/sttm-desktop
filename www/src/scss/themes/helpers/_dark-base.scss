@@ -122,7 +122,8 @@
     background-color: $bg-alt;
   }
 
-  .vf-autopilot {
+  .vf-autopilot,
+  .vf-menu {
     --vf-card: #{rgba($white, 0.05)};
     --vf-solid: #{$bg-alt};
     --vf-surface: #{rgba($white, 0.03)};
@@ -131,6 +132,7 @@
     --vf-muted: #{$text-base};
     --vf-faint: #{$text-dim};
     --vf-line: #{rgba($white, 0.12)};
+    --vf-control: #{$darker-grey};
   }
 
   .viewer-pane {

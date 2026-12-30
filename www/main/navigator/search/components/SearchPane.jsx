@@ -6,9 +6,10 @@ import SearchContent from './SearchContent';
 import SearchFooter from './SearchFooter';
 import SearchHeader from './SearchHeader';
 import { classNames } from '../../../common/utils';
+import { i18n } from '../../../common/i18n';
 import { setAutopilotSlot } from '../../../addons/voice-follow/components/autopilotSlot';
 import AudioCaptureIcon from '../../../addons/voice-follow/components/AudioCaptureIcon';
-import { accessFor } from '../../../addons/voice-follow/access';
+import useAutopilotAccess from '../../../addons/voice-follow/components/useAutopilotAccess';
 import AutopilotGate from '../../../addons/voice-follow/components/AutopilotGate';
 import AutopilotWelcome, {
   readWelcomed,
@@ -30,15 +31,12 @@ const readTabSeen = () => {
   }
 };
 
-const SearchPane = ({ className }) => {
-  const { autopilotEnabled, autopilotLive, autopilotLevel, autopilotRequest, userToken } =
-    useStoreState((state) => state.app);
+// tabsEnd: shown at the right end of the tabs row (single display puts its minimize button there).
+const SearchPane = ({ className, tabsEnd }) => {
+  const { autopilotEnabled, autopilotLive } = useStoreState((state) => state.app);
   const { setAutopilotEnabled } = useStoreActions((actions) => actions.app);
-  const { voiceFollowEnabled } = useStoreState((state) => state.userSettings);
-  // The tab shows where Autopilot is offered, unless it is switched off in Settings.
-  const access = accessFor(autopilotLevel, !!userToken, autopilotRequest);
+  const { access, showAutopilot } = useAutopilotAccess();
   const isOpen = access === 'open';
-  const showAutopilot = voiceFollowEnabled !== false && access !== 'off';
   const isAutopilot = showAutopilot && autopilotEnabled;
   const [tabSeen, setTabSeen] = useState(readTabSeen);
   useEffect(() => {
@@ -87,11 +85,13 @@ const SearchPane = ({ className }) => {
           >
             <AudioCaptureIcon />
             <span className="vf-tab-label">Voice Autopilot</span>
+            <span className="vf-tab-beta">{i18n.t('VOICE_FOLLOW.BETA')}</span>
             {isNew && <span className="vf-tab-chip">New</span>}
             {isOpen && autopilotLive && <span className="search-pane-tab-live" title="Listening" />}
             {isOpen && !isAutopilot && <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />}
           </a>
           {isAutopilot && isOpen && welcomed && <AutopilotSettingsMenu />}
+          {tabsEnd}
         </div>
       )}
       {isAutopilot && !isOpen && <AutopilotGate access={access} />}
@@ -104,6 +104,7 @@ const SearchPane = ({ className }) => {
 
 SearchPane.propTypes = {
   className: PropTypes.string,
+  tabsEnd: PropTypes.node,
 };
 
 export default SearchPane;

@@ -3,7 +3,7 @@
 //   where="note" : one quiet line under the microphone picker, after the strip was closed
 // Both open the connection guide (ConnectGuide.jsx): one question at a time, from the livestream
 // computer to the mixer heard through the right input, with its answers that close the strip. The
-// strip's X opens the guide too, so nobody closes the reminder without having seen how to connect.
+// strip's X closes it for this app run, the same as "I'll set it up later".
 import React, { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { i18n } from '../../../common/i18n';
@@ -95,7 +95,7 @@ const MicAdvice = ({ label, where, guide = {} }) => {
       <button
         type="button"
         className="vf-mic-strip-x"
-        onClick={show}
+        onClick={() => choose(label, 'later')}
         tabIndex={hidden ? -1 : undefined}
         aria-label={t('MIC_ADVICE_HIDE')}
         title={t('MIC_ADVICE_HIDE')}

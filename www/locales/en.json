@@ -1,5 +1,6 @@
 {
   "VOICE_FOLLOW": {
+    "BETA": "Beta",
     "WELCOME_TITLE": "Welcome to Voice Autopilot",
     "WELCOME_BETA": "Beta",
     "WELCOME_LEAD": "It listens to the diwan and shows the Shabad and pangti on its own.",

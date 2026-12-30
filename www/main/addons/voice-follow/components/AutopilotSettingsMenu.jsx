@@ -101,7 +101,7 @@ const SpeechModelPick = () => {
 const AutopilotSettingsMenu = () => {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
-  const [advancedOpen, setShowAdvanced] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const {
     autopilotTransliteration,
     autopilotEnglish,
@@ -150,7 +150,6 @@ const AutopilotSettingsMenu = () => {
   const paathEarlyText = paathEarly
     ? t('PAATH_EARLY_SOONER', { seconds: PAATH_EARLY_SECONDS[paathEarly] })
     : t('PAATH_EARLY_NAME_0');
-  const showAdvanced = advancedOpen || !!scrollCenter;
 
   return (
     <div className="vf-menu" ref={ref}>
@@ -256,14 +255,8 @@ const AutopilotSettingsMenu = () => {
               {t('PAATH_EARLY_NOTE')}
             </div>
           </div>
-          {twoModels && (
-            <>
-              <div className="vf-menu-rule" />
-              <SpeechModelPick />
-            </>
-          )}
           <div className="vf-menu-rule" />
-          {/* Advanced: folded away unless opened, or already on. */}
+          {/* Advanced: folded away until opened (the gear's dot tells when something in it is changed). */}
           <button
             type="button"
             id="vf-advanced-toggle"
@@ -276,6 +269,7 @@ const AutopilotSettingsMenu = () => {
           </button>
           {showAdvanced && (
             <>
+              {twoModels && <SpeechModelPick />}
               <Row
                 id="vf-opt-scroll-center"
                 label={t('SCROLL_CENTER')}
