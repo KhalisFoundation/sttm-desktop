@@ -2014,228 +2014,6 @@ $vf-mic-note-space: 40px;
   font-weight: 100 900;
   src: url('../fonts/inter-latin.woff2') format('woff2');
 }
-.vf-sound-panel {
-  position: fixed;
-  inset: 0;
-  z-index: 10000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
-}
-.vf-sound-card {
-  position: relative;
-  // the guide's column (748px) plus the padding: the guide's part shows at full size when it fits
-  width: 796px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 32px);
-  overflow-y: auto;
-  padding: 22px 24px 18px;
-  border-radius: 10px;
-  background: #fff;
-  color: #222;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
-  text-align: left;
-  h2 {
-    margin: 0 28px 6px 0;
-    font-size: 18px;
-    font-weight: 700;
-  }
-  p {
-    margin: 0 0 12px;
-    color: #6b6b6b;
-    font-size: 13px;
-    line-height: 1.45;
-  }
-  // The guide's part (www/assets/docs/sound-guide-panel.html) in the guide's own look: these rules
-  // are copied from the guide (research/av-guide/autopilot-guide.html, .av), and its fonts ship with
-  // the app, so it looks the same without internet. The box is as wide as the guide's printed column
-  // (748px) and MicAdvice.jsx scales it to fit the panel, so lines break where they do in the PDF.
-  .vf-sound-guide {
-    --navy: #1f2f5c;
-    --orange: #d9822b;
-    --sand: #f0c58a;
-    --ink: #1c2440;
-    --ink-2: #565d73;
-    --line: #e3e0d8;
-    --tint: #eef1fa;
-    --warm: #fcf5ec;
-    width: 748px;
-    margin: 0 auto;
-    color: var(--ink);
-    font-family:
-      'VF Guide Inter',
-      Inter,
-      system-ui,
-      -apple-system,
-      'Segoe UI',
-      sans-serif;
-    font-size: 14px;
-    line-height: 1.45;
-    section {
-      padding: 18px 0 0;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    section:first-of-type {
-      padding-top: 0;
-    }
-    .eyebrow {
-      font-size: 11.5px;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: var(--orange);
-    }
-    h2 {
-      font-family: 'VF Guide Serif', Georgia, 'Times New Roman', serif;
-      font-weight: 400;
-      font-size: 19px;
-      color: var(--navy);
-      margin: 0;
-      line-height: 1.2;
-    }
-    p {
-      margin: 0;
-      color: inherit;
-      font-size: inherit;
-      line-height: inherit;
-    }
-    svg {
-      display: block;
-      width: 100%;
-      height: auto;
-    }
-    svg text {
-      font-family: 'VF Guide Inter', Inter, system-ui, sans-serif;
-    }
-    .paths {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 14px;
-    }
-    .path {
-      border: 1.5px solid var(--line);
-      border-radius: 12px;
-      padding: 12px 14px 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      min-width: 0;
-    }
-    .path.best {
-      background: var(--warm);
-      border-color: var(--sand);
-    }
-    .pic {
-      background: var(--tint);
-      border-radius: 8px;
-      padding: 6px;
-    }
-    .path.best .pic {
-      background: #fff;
-    }
-    .chip {
-      align-self: flex-start;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--navy);
-      color: #fff;
-    }
-    .chip.alt {
-      background: var(--tint);
-      color: var(--navy);
-    }
-    .buy {
-      font-size: 12.5px;
-      color: var(--ink-2);
-      border-top: 1px dashed var(--line);
-      padding-top: 7px;
-      margin-top: auto;
-    }
-    .buy b {
-      color: var(--ink);
-    }
-    .buy a {
-      color: var(--navy);
-      font-weight: 600;
-      text-decoration: underline;
-      text-decoration-color: var(--orange);
-      text-underline-offset: 2px;
-      cursor: pointer;
-    }
-    .tip {
-      background: var(--tint);
-      border-radius: 10px;
-      padding: 9px 14px;
-      font-size: 13px;
-    }
-  }
-  .vf-sound-close {
-    position: absolute;
-    top: 14px;
-    right: 14px;
-    border: 0;
-    padding: 4px 8px;
-    background: none;
-    color: #6b6b6b;
-    font-size: 17px;
-    cursor: pointer;
-  }
-  .vf-sound-links {
-    margin-top: 10px;
-    text-align: center;
-    font-size: 13px;
-    // The panel sits outside the Autopilot panel, so its link colours are set here.
-    .vf-hw-link {
-      font-size: 13px;
-      font-weight: 600;
-      text-decoration: none;
-    }
-    .vf-help-guide {
-      color: #b5651d;
-    }
-    .vf-help-wa {
-      color: #1a8a47;
-    }
-  }
-  &:focus {
-    outline: none;
-  }
-  .vf-sound-choices {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
-    margin-top: 14px;
-    padding-top: 12px;
-    border-top: 1px solid rgba(0, 0, 0, 0.1);
-    font-size: 13px;
-    span {
-      color: #6b6b6b;
-      margin-right: 2px;
-    }
-    button {
-      padding: 6px 12px;
-      border: 1px solid rgba(0, 0, 0, 0.18);
-      border-radius: 6px;
-      background: #fff;
-      color: #222;
-      font: inherit;
-      cursor: pointer;
-      &:hover {
-        background: rgba(127, 127, 127, 0.12);
-      }
-    }
-  }
-}
-
 // The phone as the microphone (PhoneMic.jsx): a card under the microphone picker while "Phone (scan
 // a code)" is chosen, and a quiet note for an iPhone picked from the list.
 .vf-phone-note {
@@ -2273,5 +2051,681 @@ $vf-mic-note-space: 40px;
   }
   .mic-level {
     width: 220px;
+  }
+}
+
+// The connection guide (ConnectGuide.jsx): a pop-up over STTM, about 60-80% of the window wide, in
+// the guide's look: grey header with an orange rule, navy serif titles, the recommended answer warm.
+.vf-cg-shade {
+  --navy: #1f2f5c;
+  --orange: #d9822b;
+  --sand: #f0c58a;
+  --warm: #fcf5ec;
+  --tint: #f3f2ef;
+  --ink: #1c2440;
+  --ink-2: #565d73;
+  --line: #e3e0d8;
+  --btn-line: #cfd3dd;
+  --green: #1f7a4a;
+  --serif: 'VF Guide Serif', Georgia, 'Times New Roman', serif;
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+.vf-cg {
+  display: flex;
+  flex-direction: column;
+  width: 78vw;
+  min-width: unquote('min(720px, calc(100vw - 32px))');
+  max-width: unquote('min(1040px, calc(100vw - 32px))');
+  height: 680px;
+  max-height: calc(100vh - 32px);
+  overflow: hidden;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3);
+  color: var(--ink);
+  font-family: 'VF Guide Inter', Inter, system-ui, sans-serif;
+  text-align: left;
+  outline: none;
+  button {
+    font-family: inherit;
+  }
+  b {
+    font-weight: 700;
+  }
+}
+.vf-cg-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 18px 18px 16px 36px;
+  background: #f5f4f1;
+  border-bottom: 3px solid var(--orange);
+}
+.vf-cg-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  span {
+    color: var(--orange);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+  }
+  b {
+    color: var(--navy);
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 400;
+    line-height: 1.1;
+  }
+}
+.vf-cg-stepper {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink-2);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  li.is-now {
+    color: var(--navy);
+    font-weight: 700;
+  }
+}
+.vf-cg-step-dot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--btn-line);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  .is-past & {
+    border-color: var(--orange);
+    color: var(--orange);
+  }
+  .is-now & {
+    border-color: var(--orange);
+    background: var(--orange);
+    color: #fff;
+    font-weight: 700;
+  }
+}
+.vf-cg-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--navy);
+  cursor: pointer;
+  .vf-cg-stepper + & {
+    margin-left: 0;
+  }
+  &:hover {
+    background: #ebe9e4;
+  }
+}
+.vf-cg-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 36px 8px;
+}
+.vf-cg-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  h1 {
+    margin: 0;
+    color: var(--navy);
+    font-family: var(--serif);
+    font-size: 33px;
+    font-weight: 400;
+    line-height: 1.12;
+  }
+  p {
+    max-width: 760px;
+    margin: 2px 0 0;
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+}
+.vf-cg-eyebrow {
+  color: var(--orange);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.vf-cg-grid {
+  display: grid;
+  gap: 16px;
+  &.is-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  &.is-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  &.is-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+}
+.vf-cg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible {
+    border-color: var(--orange);
+    outline: none;
+  }
+  &.is-row {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 16px;
+    color: var(--navy);
+  }
+}
+.vf-cg-pic {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-self: stretch;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  height: 140px;
+  box-sizing: border-box;
+  padding: 14px 16px 12px;
+  border-radius: 10px;
+  background: var(--tint);
+  &.has-badge {
+    padding-top: 26px;
+  }
+  &.is-tall {
+    height: 170px;
+  }
+  .vf-cg-grid.is-4 & {
+    height: 130px;
+  }
+  .vf-cg-art svg {
+    height: 100%;
+    width: auto;
+    max-width: 100%;
+  }
+}
+.vf-cg-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+.vf-cg-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--navy);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.vf-cg-card-title {
+  margin-top: 2px;
+  color: var(--navy);
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 400 !important;
+  line-height: 1.15;
+  .is-row & {
+    margin: 0;
+    font-size: 20px;
+  }
+}
+.vf-cg-card-sub {
+  margin-top: -4px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+  .is-row & {
+    margin: 0;
+    font-size: 13.5px;
+  }
+}
+.vf-cg-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+.vf-cg-dot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  &.is-ok {
+    background: #e3f1e9;
+    color: var(--green);
+  }
+  &.is-warn {
+    background: var(--warm);
+    color: var(--orange);
+  }
+  &.is-small {
+    width: 34px;
+    height: 34px;
+  }
+}
+.vf-cg-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+  &.is-setup {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  &.is-done {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 36px;
+  }
+}
+.vf-cg-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  &.is-gap {
+    gap: 16px;
+  }
+}
+.vf-cg-ask {
+  color: var(--ink);
+  font-size: 15px;
+}
+.vf-cg-scene {
+  position: relative;
+  padding: 20px 18px;
+  border: 1.5px solid var(--tint);
+  border-radius: 14px;
+  background: var(--tint);
+  &.is-rec {
+    border-color: var(--sand);
+    background: var(--warm);
+  }
+  &.is-done {
+    padding: 34px 30px 26px;
+    border-radius: 16px;
+  }
+}
+.vf-cg-connected {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 7px;
+  border-radius: 999px;
+  background: var(--green);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+.vf-cg-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  li {
+    display: flex;
+    gap: 12px;
+    color: var(--ink);
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+}
+.vf-cg-num {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--orange);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.vf-cg-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+  &.is-warm {
+    background: var(--warm);
+  }
+}
+.vf-cg-buy {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+  b {
+    color: var(--ink);
+  }
+}
+.vf-cg-ul {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--orange);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  &:hover {
+    color: var(--orange);
+  }
+}
+.vf-cg-input {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+.vf-cg-input-label {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.vf-cg-input-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 12px;
+  border: 1.5px solid var(--sand);
+  border-radius: 9px;
+  color: var(--navy);
+  select {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+    cursor: pointer;
+  }
+}
+.vf-cg-meter {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #e8e5df;
+  span {
+    display: block;
+    height: 100%;
+    background: var(--green);
+    transition: width 0.1s linear;
+  }
+  .is-silent {
+    background: #b9b5ad;
+  }
+}
+// Under the level bar: the mixer was found and picked (green), or is not there yet (warm).
+.vf-cg-found {
+  display: block;
+  margin-top: 2px;
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--warm);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+  &.is-ok {
+    background: #e7f3ec;
+    color: var(--green);
+    font-weight: 600;
+  }
+}
+.vf-cg-heard {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  &.is-on {
+    color: var(--green);
+  }
+  &.is-off {
+    color: var(--orange);
+  }
+}
+.vf-cg-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border-radius: 12px;
+  background: var(--tint);
+  b {
+    color: var(--navy);
+    font-family: var(--serif);
+    font-size: 20px;
+    font-weight: 400;
+  }
+  span:last-child {
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+}
+.vf-cg-tile-ic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #fff;
+  color: var(--orange);
+}
+.vf-cg-probs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 40px;
+}
+.vf-cg-prob {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  > svg {
+    flex: none;
+    margin-top: 2px;
+    color: var(--orange);
+  }
+  div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  div > b {
+    color: var(--navy);
+    font-size: 15px;
+  }
+  div > span {
+    color: var(--ink-2);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+}
+.vf-cg-done-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  > div {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+  }
+  > div > span {
+    color: var(--ink-2);
+    font-size: 13px;
+  }
+  > div > b {
+    color: var(--navy);
+    font-size: 15.5px;
+  }
+}
+.vf-cg-small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.vf-cg-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 36px 20px;
+}
+.vf-cg-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.vf-cg-foot-text {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.vf-cg-back {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover {
+    color: var(--navy);
+  }
+}
+.vf-cg-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  &:hover {
+    background: #16234a;
+  }
+  &.is-start {
+    height: 48px;
+    padding: 0 24px;
+    background: #f39c1d;
+    font-size: 15.5px;
+    &:hover {
+      background: #e08c12;
+    }
+  }
+}
+// A narrower window: the steps' names go, the numbers stay.
+@media (max-width: 1100px) {
+  .vf-cg-stepper {
+    gap: 10px;
+    li {
+      font-size: 0;
+      gap: 0;
+    }
+    li.is-now {
+      font-size: 13px;
+      gap: 6px;
+    }
   }
 }

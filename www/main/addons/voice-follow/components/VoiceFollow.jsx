@@ -8682,10 +8682,26 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
+  // What the connection guide (opened from the microphone reminder) needs: the same picker as the
+  // start screen, "Use a phone", and Start.
+  const connectGuide = {
+    mics: mics.list,
+    shownMic: phoneChosen ? null : shownMic,
+    onPickMic: chooseMic,
+    onPhone: () => {
+      if (!phoneChosen) togglePhone();
+    },
+    onStart: onMainClick,
+  };
   const autopilotView = (
     <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
       {!active && !micDenied && (
-        <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" onPhone={togglePhone} />
+        <MicAdvice
+          label={shownMic ? shownMic.label : ''}
+          where="strip"
+          onPhone={togglePhone}
+          guide={connectGuide}
+        />
       )}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
@@ -8759,7 +8775,7 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
-          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
+          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" guide={connectGuide} />
           <PhoneMic chosen={phoneChosen} shownLabel={shownMic ? shownMic.label : ''} />
           <HwCheck />
           <HelpLinks />
