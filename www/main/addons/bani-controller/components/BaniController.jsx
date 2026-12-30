@@ -31,6 +31,10 @@ const remote = require('@electron/remote');
 const analytics = remote.getGlobal('analytics');
 const { tryConnection, onEnd, onStatusChange } = shareSync;
 
+// When Sync's session ended and getting a new code fails, how long it waits
+// before each further try.
+const NEW_CODE_RETRY_DELAYS_MS = [5000, 15000, 30000, 60000];
+
 const BaniController = ({ onScreenClose, className }) => {
   const title = 'Mobile device sync';
   const canvasRef = useRef(null);
@@ -119,15 +123,18 @@ const BaniController = ({ onScreenClose, className }) => {
     }
   };
 
-  // `sessionEnded`: Sync is getting a new code by itself because the old
-  // one's session is gone, so it says why the code changed.
-  const remoteSyncInit = async (sessionEnded = false) => {
+  // Returns whether Sync got a code.
+  // `silent`: Sync is connecting by itself, so a failure shows no error.
+  // `sessionEnded`: it is replacing a code whose session is gone, so it says
+  // why the code changed.
+  const remoteSyncInit = async ({ silent = false, sessionEnded = false } = {}) => {
+    let newCode = null;
     setFetchingCode(true);
 
     // 1. check onlineValue
     const onlineValue = await isOnline();
     if (onlineValue) {
-      const newCode = await tryConnection(sessionEnded);
+      newCode = await tryConnection(silent);
 
       if (newCode) {
         const newAdminPin = Math.floor(1000 + Math.random() * 8999);
@@ -169,10 +176,35 @@ const BaniController = ({ onScreenClose, className }) => {
     }
 
     setFetchingCode(false);
+    return newCode !== null;
   };
 
-  const syncToggle = async (forceConnect = false) => {
-    if (isConnected && !forceConnect) {
+  // Replaces a code whose session is gone. If that fails, it tries again a few
+  // times, waiting longer each time. Turning Sync on by hand cancels the wait.
+  const retryTimerRef = useRef(null);
+  const replaceCode = async (retries = 0) => {
+    if (await remoteSyncInit({ silent: true, sessionEnded: true })) {
+      return;
+    }
+    if (retries < NEW_CODE_RETRY_DELAYS_MS.length) {
+      setCodeLabel(i18n.t('TOOLBAR.SYNC_CONTROLLER.SESSION_ENDED_RETRYING'));
+      retryTimerRef.current = setTimeout(
+        () => replaceCode(retries + 1),
+        NEW_CODE_RETRY_DELAYS_MS[retries],
+      );
+    } else {
+      showSyncError(i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'));
+      new Noty({
+        type: 'error',
+        text: i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'),
+        timeout: 10000,
+      }).show();
+    }
+  };
+
+  const syncToggle = async () => {
+    clearTimeout(retryTimerRef.current);
+    if (isConnected) {
       // TODO: Needs to remove this DOM interaction
       document.body.classList.remove('controller-on');
       setListeners(false);
@@ -180,6 +212,8 @@ const BaniController = ({ onScreenClose, className }) => {
       onEnd(code);
       setCode(null);
       setAdminPin(null);
+      // A "reconnecting" or "session ended" message is about the old code.
+      setCodeLabel('');
       analytics.trackEvent({
         category: 'sync',
         action: 'syncStopped',
@@ -204,7 +238,7 @@ const BaniController = ({ onScreenClose, className }) => {
       if (canvas) {
         canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
       }
-      remoteSyncInit(true);
+      replaceCode();
     }
   };
   // share-sync keeps one listener; this ref hands it the latest render's.
@@ -224,7 +258,9 @@ const BaniController = ({ onScreenClose, className }) => {
 
   useEffect(() => {
     onStatusChange((status) => syncStatusRef.current(status));
-    syncToggle(true);
+    // Automatic startup connect — stay silent if the sync server is unreachable.
+    remoteSyncInit({ silent: true });
+    return () => clearTimeout(retryTimerRef.current);
   }, []);
 
   useEffect(() => {

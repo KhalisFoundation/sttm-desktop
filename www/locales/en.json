@@ -624,6 +624,7 @@
       "RECONNECTING": "Sync lost its connection and is reconnecting. Your sync code is:",
       "SESSION_ENDED": "Your sync session ended. Your new sync code is:",
       "SESSION_ENDED_NEW_CODE": "Your sync session ended. Your new sync code is {{code}}.",
+      "SESSION_ENDED_RETRYING": "Your sync session ended. Trying to get a new code.",
       "PIN": "Pin",
       "PRESENT_CODE": "Present Code to Sangat",
       "SANGAT_SYNC": "Sangat Sync",
