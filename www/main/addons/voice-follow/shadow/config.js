@@ -48,14 +48,15 @@ const SHADOW_MIN_FREE_RUN_BYTES = 1.5e9; // a running session stops below this
 const SHADOW_CPU_PAUSE = 0.9;
 const SHADOW_CPU_RESUME = 0.6;
 // Sessions upload straight to Khalis's Azure Blob container with a container SAS that only
-// allows create, write and list. The SAS is never committed: after `npm run build`,
+// allows create and write (no read, list or delete; the build refuses any other key). The SAS is never committed: after `npm run build`,
 // packaging/inject-upload-sas.js replaces the placeholder in the compiled copy of this file
 // from the VF_UPLOAD_SAS environment variable (CI sets it from a repository secret).
 const UPLOAD_URL = 'https://banidb.blob.core.windows.net/voice-follow-training-data';
 const UPLOAD_SAS = '__VF_UPLOAD_SAS__';
 // A second copy of every session goes to Hugging Face in the team's recording layout
-// (hf.js). The write token is entered on the first-launch card (kept in the app's settings)
-// or, if Khalis chooses, injected at build time like the SAS (VF_HF_TOKEN).
+// (hf.js), only when a team member enters a token on the first-launch card (kept in that
+// computer's settings). No token is ever put into a build: an installer is public, and a
+// Hugging Face write token can also read.
 const HF_NAMESPACE = 'khalisfoundation';
 const HF_DATASET_TYPE = 'kirtan';
 const HF_TOKEN = '__VF_HF_TOKEN__';
