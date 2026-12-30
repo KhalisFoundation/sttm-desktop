@@ -211,6 +211,7 @@ const {
   kathaRead,
   kathaBack,
 } = require('./spoken');
+const { createPaathVoice } = require('./paathVoice');
 const {
   PROBATION_MS,
   ardasEnded,
@@ -2131,6 +2132,7 @@ const VoiceFollow = () => {
   useEffect(() => {
     engine.setPaathEarly(paathEarly);
   }, [paathEarly]);
+  const paathVoiceRef = useRef(createPaathVoice()); // is Paath read or sung as kirtan?
   const ringRef = useRef(null); // rolling audio for corrections
   const sessionIdRef = useRef(null);
   // Akhand Paath view (AUTO_AKHAND_VIEW): while Voice Autopilot drives the screen through an
@@ -2769,6 +2771,8 @@ const VoiceFollow = () => {
             sung: ngSung(r),
             voice: r.speech + r.singing >= 0.15,
           });
+          // Paath sung as kirtan: the next pangti speed is for reading only.
+          engine.setPaathSung(paathVoiceRef.current.hear(ng.sm[ng.sm.length - 1]));
           // Logging only: the classifier window as the trace sees it (session log, and the bench
           // trace when the replay driver provides __recordSm).
           const smEv = { speech: r.speech, singing: r.singing, music: r.music, ...ng.sm[ng.sm.length - 1] };
