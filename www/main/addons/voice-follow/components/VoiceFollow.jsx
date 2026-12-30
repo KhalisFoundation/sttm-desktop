@@ -29,9 +29,27 @@ const { createRendererRetrieval } = require('../engine/retrieval/renderer-client
 const { createWarmIndex } = require('./warmIndex');
 const sessionLog = require('../engine/session-log');
 // Opt-in recording of what Autopilot hears (Settings > Other Options), on this computer only.
-const audioRecorder = require('../engine/recorder').createRecorder({
-  root: require('path').join(sessionLog.logDir(), 'recordings'),
-});
+// Made on first use: where there is no user-data folder (some tests) nothing is recorded.
+let audioRecorderMade = null;
+const audioRecorder = {
+  get() {
+    if (audioRecorderMade) return audioRecorderMade;
+    const dir = sessionLog.logDir();
+    if (!dir) return null;
+    // eslint-disable-next-line global-require
+    const { createRecorder } = require('../engine/recorder');
+    // eslint-disable-next-line global-require
+    audioRecorderMade = createRecorder({ root: require('path').join(dir, 'recordings') });
+    return audioRecorderMade;
+  },
+  push(pcm, sampleRate, meta) {
+    const recorder = this.get();
+    return recorder ? recorder.push(pcm, sampleRate, meta) : false;
+  },
+  stop() {
+    if (audioRecorderMade) audioRecorderMade.stop();
+  },
+};
 const { createBoard, mergeTranscript, switchProgress } = require('./liveBoard');
 const { createShelf } = require('./candidateShelf');
 const { installDemoAudio } = require('./devAudio');
