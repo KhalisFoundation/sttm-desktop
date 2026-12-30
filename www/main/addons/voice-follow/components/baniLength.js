@@ -46,12 +46,20 @@ const READ_OPENING = {
   [SOHILA_BANI]: new Set([2367, 3085, 820, 1958]),
 };
 
+// Mundavani (Ang 1429) right after Salok Mahalla 9 was followed as a Bani is the Bhog of Sri Guru
+// Granth Sahib Ji, with Raagmala next. Mundavani also closes Rehras, which has no Raagmala.
+const SALOK_M9_BANI = 30;
+const MUNDAVANI = 5538;
+const isBhogAfterSalokM9 = (fromBani, sid) => fromBani === SALOK_M9_BANI && sid === MUNDAVANI;
+
 // May shabad `sid` of Bani `bani` open that Bani by the reading rule? `userShabads` maps a
 // raised Bani to the shabads of its user-length list (those always may). While Akhand Paath
 // following is on (`akhandPaath`), Sri Guru Granth Sahib Ji is being read Ang after Ang, so a
 // shabad only the raised list has (Sohila's opening on Angs 256, 519, 626 and 819) is that
 // reading going on, not the Bani: it never opens it then.
 const readRuleMayOpen = (bani, sid, userShabads, akhandPaath = false) => {
+  // Mundavani and the salok after it, while the reading is followed in Ang order: the Bhog.
+  if (akhandPaath && (sid === MUNDAVANI || sid === MUNDAVANI + 1)) return false;
   const own = userShabads && userShabads[bani];
   if (!READ_OPENING[bani] || !own || own.has(sid)) return true;
   return !akhandPaath && READ_OPENING[bani].has(sid);
@@ -66,4 +74,5 @@ module.exports = {
   READ_OPENING,
   baniLengthFor,
   readRuleMayOpen,
+  isBhogAfterSalokM9,
 };

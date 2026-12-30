@@ -7,6 +7,7 @@
   <title>SikhiToTheMax Teleprompter</title>
   <link rel="stylesheet" href="bundle.css" />
   <script src="socket.io.js"></script>
+  <script src="pangti-words.js"></script>
 </head>
 
 <body class="teleprompter-page">
@@ -64,15 +65,29 @@
       });
     };
 
+    let pangtis = [];
+    const writeRows = () => {
+      const { larivaar, larivaarAssist: assist, vishraam, vishraamSource: source } = prefs;
+      [...linesEl.children].forEach((row, i) => {
+        const { text, visraam } = pangtis[i];
+        if (larivaar || vishraam) {
+          row.innerHTML = pangtiHtml(text, { larivaar, assist, vishraam, visraam, source });
+        } else {
+          row.textContent = text;
+        }
+      });
+    };
+
     const showPangtis = (lines) => {
       current = null;
-      linesEl.replaceChildren(...lines.map(({ index, text }) => {
+      pangtis = lines;
+      linesEl.replaceChildren(...lines.map(({ index }) => {
         const row = document.createElement('div');
         row.className = 'tp-line';
         row.dataset.index = index;
-        row.textContent = text;
         return row;
       }));
+      writeRows();
     };
 
     // The preview in Settings: while no Shabad is open it shows an example, which STTM puts in the
@@ -93,11 +108,17 @@
     const socket = io();
 
     socket.on('teleprompter-prefs', (data) => {
+      const words = ({ larivaar, larivaarAssist, vishraam, vishraamSource }) =>
+        [larivaar, larivaarAssist, vishraam, vishraamSource].join();
+      const rewrite = words(prefs) !== words(data);
       prefs = data;
+      if (rewrite) writeRows();
       const { style } = document.body;
       style.setProperty('--tp-background', prefs.background);
       style.setProperty('--tp-color', prefs.color);
       style.setProperty('--tp-current-color', prefs.currentColor);
+      style.setProperty('--vishraam-color', prefs.vishraamColor);
+      style.setProperty('--yamki-color', prefs.yamkiColor);
       style.setProperty('--tp-dim', prefs.dim / 100);
       style.setProperty('--tp-font', `'${prefs.font}'`);
       style.setProperty('--tp-gap', `${prefs.gap}vh`);

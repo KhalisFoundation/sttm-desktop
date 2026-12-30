@@ -5,6 +5,14 @@
   const sideOrFull = (layout) => ['split', 'vertical', 'vertical-left'].includes(layout);
   const topOrBottom = (layout) => ['top', 'bottom'].includes(layout);
 
+  // Vishraam colors that can be read on a dark or on a light background.
+  const isLight = (hex) => {
+    const digits = (hex || '#000').slice(1);
+    const full = digits.length < 6 ? digits.replace(/./g, '$&$&') : digits;
+    const [r, g, b] = [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16));
+    return r * 0.299 + g * 0.587 + b * 0.114 > 140;
+  };
+
   // A setting that was never changed is null: it follows the layout, or the translation's look.
   const FILL = {
     showTranslation: () => true,
@@ -21,6 +29,8 @@
     lineGap: () => 0,
     sideSpace: () => 5,
     logoSize: () => 12,
+    vishraamColor: ({ bgColor }) => (isLight(bgColor) ? '#d20b0b' : '#ff5e5e'),
+    yamkiColor: ({ bgColor }) => (isLight(bgColor) ? '#9a6914' : '#ffc500'),
   };
 
   const overlayValue = (name, prefs) => {

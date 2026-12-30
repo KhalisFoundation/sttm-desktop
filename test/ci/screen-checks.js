@@ -300,20 +300,47 @@ async function checks(app, viewer, errors, key) {
     const { fontSize } = await app(appState);
     const was = await viewerShows('the next line', (s) => s.nextLine > 0);
     await inSettings(async () => {
-      await toggle('NEXT_LINE');
+      await toggle('displayNextLine');
       await viewerShows('no next line', (s) => s.nextLine === 0);
-      await toggle('NEXT_LINE');
+      await toggle('displayNextLine');
       await viewerShows('the next line again', (s) => s.nextLine > 0);
-      await toggle('LARIVAAR');
+      await toggle('larivaar');
       await viewerShows('larivaar', (s) => s.larivaar > 0);
-      await toggle('LARIVAAR');
-      await toggle('LEFT_ALIGN');
+      await toggle('larivaar');
+      await toggle('leftAlign');
       await viewerShows('it on the left', (s) => s.left && !s.larivaar);
-      await toggle('LEFT_ALIGN');
+      await toggle('leftAlign');
       await app(act, ['userSettings', 'setGurbaniFontSize', fontSize - 2]);
       await viewerShows('smaller letters', (s) => !s.left && s.size < was.size);
       await app(act, ['userSettings', 'setGurbaniFontSize', fontSize]);
       await viewerShows('the size as before', (s) => s.size === was.size);
+    });
+  });
+
+  await check('Teleprompter settings leave the slide as it is', async () => {
+    await inSettings(async () => {
+      await toggle('webTeleprompterLarivaar');
+      await toggle('webTeleprompterVishraam');
+      const on = await app(() => {
+        const s = window.__store.getState().userSettings; // eslint-disable-line no-underscore-dangle
+        return [
+          s.webTeleprompterLarivaar,
+          s.webTeleprompterVishraam,
+          s.larivaar,
+          s.displayVishraams,
+        ];
+      });
+      if (String(on) !== 'true,true,false,false') throw new Error(`switched ${on}`);
+      await viewerShows('no larivaar', (s) => !s.larivaar);
+      // A label that belongs to another setting's switch would change that one.
+      const wrong = await app(() =>
+        [...document.querySelectorAll('.switch label')]
+          .filter((label) => label.control !== label.parentElement.querySelector('input'))
+          .map((label) => label.htmlFor),
+      );
+      if (wrong.length) throw new Error(`these change another setting: ${wrong}`);
+      await toggle('webTeleprompterVishraam');
+      await toggle('webTeleprompterLarivaar');
     });
   });
 
@@ -340,7 +367,7 @@ async function checks(app, viewer, errors, key) {
     if (biggest > moved * 0.6) throw new Error(`${what}: the list jumped, it did not scroll`);
   };
   await check('Scroll mode: the whole Shabad as a list', async () => {
-    await inSettings(() => toggle('AKHAND_PATH_VIEW'));
+    await inSettings(() => toggle('akhandpatt'));
     const s = await viewerShows('the list', (v) => v.list && v.rows.length > 1 && v.seen);
     if (String(s.rows) !== String(ids)) throw new Error('not every pangti once, in order');
     if (s.verse !== ids[3]) throw new Error('it lost its place');
@@ -378,7 +405,7 @@ async function checks(app, viewer, errors, key) {
       'its list, at its pangti',
       (s) => String(s.rows) === String(nextIds) && s.verse === nextIds[0] && s.seen,
     );
-    await inSettings(() => toggle('AKHAND_PATH_VIEW'));
+    await inSettings(() => toggle('akhandpatt'));
     await viewerShows('one pangti', (s) => !s.list && s.rows.length === 1 && s.seen);
   });
 

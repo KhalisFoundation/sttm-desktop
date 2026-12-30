@@ -71,6 +71,27 @@ body {
   }
 }
 
+.vishraam-v {
+  color: var(--vishraam-color);
+}
+
+.vishraam-y {
+  color: var(--yamki-color);
+}
+
+// Fullscreen and Teleprompter: a word stays on one line, the page makes the text smaller instead.
+.fs-line,
+.tp-line {
+  .normal-word,
+  .light-word {
+    white-space: nowrap;
+  }
+
+  .light-word {
+    opacity: 0.75;
+  }
+}
+
 .content-top,
 .content-bottom {
   background: rgba(44, 62, 80, 0.9);

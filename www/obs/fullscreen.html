@@ -7,6 +7,8 @@
   <title>SikhiToTheMax Fullscreen</title>
   <link rel="stylesheet" href="bundle.css" />
   <script src="socket.io.js"></script>
+  <script src="overlay-parts.js"></script>
+  <script src="pangti-words.js"></script>
 </head>
 
 <body class="fullscreen-page">
@@ -28,6 +30,7 @@
     //   fullscreen.html?translation=Spanish                   English | Spanish | Hindi
     //   fullscreen.html?bg=000000&color=ffffff&gurbani=ffd700 colours (hex, no #)
     // show can list: gurmukhi, transliteration, translation, teeka.
+    // Larivaar, Larivaar Assist and the vishraams are switched on in the Bani Overlay window.
     const params = new URLSearchParams(document.location.search);
     const PARTS = ['gurmukhi', 'transliteration', 'translation', 'teeka'];
     const asked = (params.get('show') || 'gurmukhi,transliteration,translation')
@@ -59,6 +62,12 @@
     if (hex('color')) document.body.style.color = hex('color');
     if (hex('gurbani')) part('gurmukhi').style.color = hex('gurbani');
 
+    const { style: bodyStyle } = document.body;
+    ['vishraam', 'yamki'].forEach((name) => {
+      const color = overlayValue(`${name}Color`, { bgColor: hex('bg') });
+      bodyStyle.setProperty(`--${name}-color`, color);
+    });
+
     // Largest text size (in vh) at which the block fits inside the screen.
     const fit = () => {
       const style = getComputedStyle(screenEl);
@@ -86,6 +95,25 @@
       fit();
     };
 
+    let prefs = {};
+    let source; // the Vishraam Source in Settings
+    let pangti = null; // the pangti that is up, or null for a slide or an announcement
+    const writePangti = () => {
+      const { fullscreenLarivaar: larivaar, fullscreenVishraam: vishraam } = prefs;
+      if (!pangti || !pangti.text) return;
+      if (!larivaar && !vishraam) {
+        part('gurmukhi').textContent = pangti.text;
+        return;
+      }
+      part('gurmukhi').innerHTML = pangtiHtml(pangti.text, {
+        visraam: pangti.visraam,
+        source,
+        larivaar,
+        vishraam,
+        assist: prefs.fullscreenLarivaarAssist,
+      });
+    };
+
     const socket = io();
 
     socket.on('show-line', (request) => {
@@ -101,6 +129,9 @@
         translation: Line[translationChoice] || Line[settings.translation] || Line.English,
         teeka: Line.Punjabi,
       });
+      pangti = { text: Line.Gurmukhi, visraam: Line.Visraam };
+      writePangti();
+      fit();
     });
 
     socket.on('show-misc-text', (request) => {
@@ -109,19 +140,30 @@
       // font; every slide (Mool Mantr, Waheguru, Dhan Guru) is in the Gurbani font.
       // Announcements and slides can carry their own markup, as on the Bani Overlay.
       const target = part(isAnnouncement && !isGurmukhi ? 'translation' : 'gurmukhi');
+      pangti = null;
       write({});
       target.innerHTML = text || '';
       target.hidden = false;
       fit();
     });
 
+    // The Vishraam Source comes with the teleprompter's look.
+    socket.on('teleprompter-prefs', (data) => {
+      if (data.vishraamSource === source) return;
+      source = data.vishraamSource;
+      writePangti();
+      fit();
+    });
+
     // The Gurbani font follows the one chosen in Bani Overlay settings.
-    socket.on('update-prefs', (prefs) => {
-      if (prefs && prefs.gurbaniFont) {
+    socket.on('update-prefs', (data) => {
+      prefs = data || {};
+      writePangti();
+      if (prefs.gurbaniFont) {
         part('gurmukhi').style.fontFamily = `'${prefs.gurbaniFont}', 'Anmol Lipi', sans-serif`;
         part('teeka').style.fontFamily = `'${prefs.gurbaniFont}', 'Anmol Lipi', sans-serif`;
-        fit();
       }
+      fit();
     });
 
     window.addEventListener('resize', fit);

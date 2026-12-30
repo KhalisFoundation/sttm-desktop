@@ -24,6 +24,7 @@
         "vishraam-type",
         "vishraam-source",
         "slide-change",
+        "auto-fit",
         "reset-padding"
       ]
     },
@@ -155,6 +156,11 @@
         "web-teleprompter-gap",
         "web-teleprompter-align",
         "web-teleprompter-place",
+        "web-teleprompter-larivaar",
+        "web-teleprompter-larivaar-assist",
+        "web-teleprompter-vishraam",
+        "web-teleprompter-vishraam-color",
+        "web-teleprompter-yamki-color",
         "web-teleprompter-mirror",
         "reset-web-teleprompter"
       ]
@@ -306,6 +312,12 @@
         "fade-out-in": "SLIDE_CHANGE_FADE_OUT_IN"
       },
       "initialValue": "instant"
+    },
+    "auto-fit": {
+      "title": "AUTO_FIT",
+      "notes": "AUTO_FIT_MSG",
+      "dontApplyClass": true,
+      "initialValue": false
     },
     "shabad-info": {
       "title": "SHABAD_INFO",
@@ -545,6 +557,42 @@
       "initialValue": "center",
       "dontApplyClass": true
     },
+    "web-teleprompter-larivaar": {
+      "title": "LARIVAAR",
+      "type": "switch",
+      "initialValue": false,
+      "dontApplyClass": true
+    },
+    "web-teleprompter-larivaar-assist": {
+      "title": "LARIVAAR_ASSIST",
+      "type": "switch",
+      "condition": "web-teleprompter-larivaar",
+      "conditionValue": true,
+      "initialValue": false,
+      "dontApplyClass": true
+    },
+    "web-teleprompter-vishraam": {
+      "title": "SHOW_VISHRAAMS",
+      "type": "switch",
+      "initialValue": false,
+      "dontApplyClass": true
+    },
+    "web-teleprompter-vishraam-color": {
+      "title": "VISHRAAM_COLOR",
+      "type": "color",
+      "condition": "web-teleprompter-vishraam",
+      "conditionValue": true,
+      "initialValue": "#ff5e5e",
+      "dontApplyClass": true
+    },
+    "web-teleprompter-yamki-color": {
+      "title": "YAMKI_COLOR",
+      "type": "color",
+      "condition": "web-teleprompter-vishraam",
+      "conditionValue": true,
+      "initialValue": "#ffc500",
+      "dontApplyClass": true
+    },
     "web-teleprompter-mirror": {
       "title": "TELEPROMPTER_MIRROR",
       "notes": "TELEPROMPTER_MIRROR_MSG",
@@ -566,6 +614,11 @@
         "web-teleprompter-gap",
         "web-teleprompter-align",
         "web-teleprompter-place",
+        "web-teleprompter-larivaar",
+        "web-teleprompter-larivaar-assist",
+        "web-teleprompter-vishraam",
+        "web-teleprompter-vishraam-color",
+        "web-teleprompter-yamki-color",
         "web-teleprompter-mirror"
       ]
     },
