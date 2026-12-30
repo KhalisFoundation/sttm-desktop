@@ -775,6 +775,7 @@ $vf2-yellow-bar: #f2c200;
 
 .vf-autopilot {
   --vf-card: #fff;
+  --vf-solid: #fff;
   --vf-surface: #fafafa;
   --vf-ink: #{$vf2-ink};
   --vf-on-ink: #fff;
@@ -961,6 +962,16 @@ $vf2-yellow-bar: #f2c200;
     box-shadow: 0 4px 14px rgba(243, 156, 29, 0.3);
   }
 }
+// A solid card under the gate screens: several themes put a picture or a strong colour behind the pane,
+// and the form must read the same on all of them.
+.vf-ap-card {
+  box-sizing: content-box;
+  padding: 22px 26px;
+  border: 1px solid var(--vf-line);
+  border-radius: 14px;
+  background: var(--vf-solid);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.16);
+}
 // The Autopilot mark in a soft orange round, above the title.
 .vf-ap-badge {
   display: flex;
@@ -1045,6 +1056,9 @@ $vf2-yellow-bar: #f2c200;
   color: $vf2-red;
 }
 @media (max-height: 780px) {
+  .vf-ap-card {
+    padding: 14px 22px;
+  }
   .vf-ap-badge,
   .vf-ap-form-note {
     display: none;

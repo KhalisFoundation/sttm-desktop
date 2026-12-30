@@ -90,7 +90,7 @@ const AutopilotGate = ({ access }) => {
   if (access === 'details') {
     return (
       <div className="vf-autopilot is-idle">
-        <div className="vf-ap-start is-denied">
+        <div className="vf-ap-start is-denied vf-ap-card">
           <div className="vf-ap-badge">
             <AudioCaptureIcon size={26} />
           </div>
@@ -117,7 +117,7 @@ const AutopilotGate = ({ access }) => {
 
   return (
     <div className="vf-autopilot is-idle">
-      <div className="vf-ap-start is-denied">
+      <div className="vf-ap-start is-denied vf-ap-card">
         {pending && (
           <div className="vf-ap-badge">
             <i className="fa fa-clock-o" aria-hidden="true" />

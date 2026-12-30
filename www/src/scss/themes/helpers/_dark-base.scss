@@ -124,6 +124,7 @@
 
   .vf-autopilot {
     --vf-card: #{rgba($white, 0.05)};
+    --vf-solid: #{$bg-alt};
     --vf-surface: #{rgba($white, 0.03)};
     --vf-ink: #{$text-bright};
     --vf-on-ink: #{$bg-alt};
