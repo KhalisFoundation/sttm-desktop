@@ -41,3 +41,20 @@ test('Autopilot stopped and started again: as read', () => {
   play(v, 'ssssssss');
   assert.equal(play(v, 's', 14000 + 61000).pop(), false);
 });
+
+test('a Bani opened after kirtan is judged by its own sound', () => {
+  const v = createPaathVoice();
+  play(v, 'ssssssss');
+  v.opened();
+  // read like a chant: neither clearly sung nor clearly read
+  const r = play(v, 'srsrsrsrsrsr', 16000);
+  assert.equal(r[6], true, 'not known yet');
+  assert.ok(r.slice(7).every((x) => x === false));
+});
+
+test('a Bani opened while it is being sung stays sung', () => {
+  const v = createPaathVoice();
+  play(v, 'ssssssss');
+  v.opened();
+  assert.ok(play(v, 'ssssrssssrrsss', 16000).every(Boolean));
+});

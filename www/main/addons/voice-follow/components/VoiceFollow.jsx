@@ -4203,6 +4203,7 @@ const VoiceFollow = () => {
           })
         : await engine.createFollower(verses, { inputSr: sampleRate, newSession: true });
       if (session !== sessionRef.current) return;
+      if (isBani) paathVoiceRef.current.opened();
       followerRef.current = follower;
     } catch (e) {
       if (session !== sessionRef.current) return;
@@ -4827,6 +4828,7 @@ const VoiceFollow = () => {
         const prevBefore = prevShabadRef.current;
         phaseRef.current = 'following';
         lastVerseRef.current = null;
+        if (baniId != null) paathVoiceRef.current.opened();
         followerRef.current = follower;
         // The panel shows the new Shabad's standing at once (a lock is strong evidence);
         // the first following decode replaces this a moment later.

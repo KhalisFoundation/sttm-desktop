@@ -11,7 +11,13 @@ const createPaathVoice = () => {
   let heard = [];
   let last = null;
   let sung = false;
+  let fresh = HEARD; // windows heard since a Bani was opened
   return {
+    // A Bani is opened. What was heard before it (kirtan, or this Bani already being sung) holds only
+    // until HEARD windows of the Bani itself are heard; then those alone say if it is sung.
+    opened() {
+      fresh = 0;
+    },
     // One more window. Returns true while the Paath is sung.
     hear(w) {
       if (last != null && w.t - last > GAP_MS) {
@@ -20,11 +26,13 @@ const createPaathVoice = () => {
       }
       last = w.t;
       // A pause says nothing either way.
-      if (w.sung || w.voice) heard = [...heard, !!w.sung].slice(-HEARD);
+      if (!w.sung && !w.voice) return sung;
+      heard = [...heard, !!w.sung].slice(-HEARD);
+      fresh += 1;
       if (heard.length === HEARD) {
         const n = heard.filter(Boolean).length;
         if (n >= SUNG_MIN) sung = true;
-        else if (n <= READ_MAX) sung = false;
+        else if (n <= READ_MAX || fresh === HEARD) sung = false;
       }
       return sung;
     },
