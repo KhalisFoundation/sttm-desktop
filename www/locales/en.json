@@ -1,5 +1,6 @@
 {
   "VOICE_FOLLOW": {
+    "BETA": "Beta",
     "START_TITLE": "Start Voice Autopilot",
     "INTRO_TITLE": "New: Voice Autopilot",
     "INTRO_DESC": "It listens to the kirtan and keeps the right Shabad and pangti on screen for you.",

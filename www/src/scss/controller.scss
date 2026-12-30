@@ -5,6 +5,7 @@ $transparent-black: rgba(0, 0, 0, 0.16);
 $transition-time: 600ms;
 $transition-easing: cubic-bezier(0.165, 0.84, 0.44, 1);
 
+$singleDisplaySearchWidth: 630px;
 $footerOffset: 40px;
 $shortcutTrayHeight: 70px;
 $totalSessionOffset: $footerOffset + $shortcutTrayHeight;
@@ -117,6 +118,35 @@ ul {
       right: 0;
       z-index: 2;
 
+      // The controller is as wide as its content. Voice Autopilot's lines change as it listens, so
+      // it keeps the search tab's width instead of growing and shrinking with them.
+      .search-pane {
+        min-width: $singleDisplaySearchWidth;
+
+        &.autopilot-pane {
+          width: $singleDisplaySearchWidth;
+        }
+      }
+
+      // Under the Search | Voice Autopilot tabs each part scrolls by itself, so the pane around them
+      // never does: Autopilot's options menu, taller than the pane, gave it a second scrollbar.
+      .single-display-pane > .pane-content:has(> .has-tabs:not(.d-none)) {
+        overflow: hidden;
+      }
+
+      // The menu ends above the footer and scrolls inside when it is longer (interpolated: Sass cannot
+      // compare vh with px). 40px footer, 41px down to the menu, 8px of space.
+      .vf-menu-pop {
+        max-height: calc(#{'max(45vh, 390px)'} - 89px);
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+
+      // While it is open, the start screen behind it keeps its scrollbar's room but not the bar.
+      .search-pane:has(.vf-menu-pop) .vf-autopilot::-webkit-scrollbar-thumb {
+        background-color: transparent;
+      }
+
       .shabad-pane {
         height: 100%;
 
@@ -161,6 +191,20 @@ ul {
     }
 
     &-minimize {
+      // Only the header row shows: the search pane's tabs are its header, inside the content.
+      .single-display-pane > .pane-content {
+        overflow: hidden;
+      }
+
+      // Its options would open outside the visible row.
+      .vf-menu {
+        display: none;
+
+        + .single-display-toggle {
+          margin-left: auto;
+        }
+      }
+
       .pane {
         height: 40px;
         transition: 0.3s ease all;
