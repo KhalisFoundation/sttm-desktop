@@ -28,6 +28,10 @@ const { SP: AcousticSP } = require('../engine/sentencepiece');
 const { createRendererRetrieval } = require('../engine/retrieval/renderer-client');
 const { createWarmIndex } = require('./warmIndex');
 const sessionLog = require('../engine/session-log');
+// Opt-in recording of what Autopilot hears (Settings > Other Options), on this computer only.
+const audioRecorder = require('../engine/recorder').createRecorder({
+  root: require('path').join(sessionLog.logDir(), 'recordings'),
+});
 const { createBoard, mergeTranscript, switchProgress } = require('./liveBoard');
 const { createShelf } = require('./candidateShelf');
 const { installDemoAudio } = require('./devAudio');
@@ -2129,6 +2133,21 @@ const VoiceFollow = () => {
   const saveAudio = useStoreState((state) => state.userSettings.improveVoiceFollow) !== false;
   const saveAudioRef = useRef(true);
   saveAudioRef.current = saveAudio;
+  // Settings > Other Options > "Record audio to improve Voice Autopilot" (off unless turned on):
+  // what Autopilot hears is saved while it runs, and the workspace bar shows the Recording sign.
+  const recordAudio = useStoreState((state) => state.userSettings.autopilotRecording) === true;
+  const recordAudioRef = useRef(false);
+  recordAudioRef.current = recordAudio;
+  const setRecordingLive = useStoreActions((actions) => actions.app.setAutopilotRecordingLive);
+  const recordingLiveRef = useRef(false);
+  const noteRecording = useCallback(
+    (on) => {
+      if (recordingLiveRef.current === on) return;
+      recordingLiveRef.current = on;
+      setRecordingLive(on);
+    },
+    [setRecordingLive],
+  );
   // Gear menu > "Next pangti speed" (starts at the default in user-settings.json): the Paath
   // follower reads it on every window, so a change applies to the Paath being read.
   const paathEarly = useStoreState((state) => state.userSettings.autopilotPaathEarly);
@@ -8037,6 +8056,15 @@ const VoiceFollow = () => {
             ringRef.current = sessionLog.createRing(CORRECTION_SECONDS, sr);
           }
           ringRef.current.push(pcm);
+          // Recorded only here, where Autopilot itself is running, and only when opted in.
+          if (recordAudioRef.current) {
+            noteRecording(
+              audioRecorder.push(pcm, sr, {
+                session: sessionIdRef.current,
+                feature: VF_FEATURE_VERSION,
+              }),
+            );
+          }
         }
         // Detection runs on EVERY chunk, in both phases. This is what makes
         // autopilot un-stuck: the moment a different shabad clearly takes over,
@@ -8566,6 +8594,19 @@ const VoiceFollow = () => {
   useEffect(() => {
     setAutopilotLive(active);
   }, [active, setAutopilotLive]);
+  // Recording ends the moment Autopilot stops or the setting is turned off (also from the sign).
+  useEffect(() => {
+    if (active && recordAudio) return;
+    audioRecorder.stop();
+    noteRecording(false);
+  }, [active, recordAudio, noteRecording]);
+  useEffect(
+    () => () => {
+      audioRecorder.stop();
+      noteRecording(false);
+    },
+    [noteRecording],
+  );
   // A held card fades and goes on time even when no decode arrives (a pause in the singing).
   const shelfShown = shelf.length > 0;
   useEffect(() => {

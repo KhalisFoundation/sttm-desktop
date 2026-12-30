@@ -37,6 +37,8 @@ const GlobalState = createStore({
     autopilotEnabled: false,
     // A Voice-Follow session is running (shown on the Autopilot tab).
     autopilotLive: false,
+    // Voice Autopilot's sound is being recorded (opt-in, voice-follow/engine/recorder.js).
+    autopilotRecordingLive: false,
     // Voice Autopilot's level in this place (voice-follow/access.js).
     autopilotLevel: 'off',
     autopilotWaitlistUrl: '',
@@ -56,6 +58,9 @@ const GlobalState = createStore({
     }),
     setAutopilotLive: action((state, payload) => {
       state.autopilotLive = !!payload;
+    }),
+    setAutopilotRecordingLive: action((state, payload) => {
+      state.autopilotRecordingLive = !!payload;
     }),
     setAutopilotAccess: action((state, { level, waitlistUrl }) => {
       state.autopilotLevel = level;

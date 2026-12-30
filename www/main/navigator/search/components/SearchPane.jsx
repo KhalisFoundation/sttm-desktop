@@ -10,6 +10,9 @@ import { setAutopilotSlot } from '../../../addons/voice-follow/components/autopi
 import AudioCaptureIcon from '../../../addons/voice-follow/components/AudioCaptureIcon';
 import { accessFor } from '../../../addons/voice-follow/access';
 import AutopilotGate from '../../../addons/voice-follow/components/AutopilotGate';
+import AutopilotWelcome, {
+  readWelcomed,
+} from '../../../addons/voice-follow/components/AutopilotWelcome';
 import AutopilotIntro from '../../../addons/voice-follow/components/AutopilotIntro';
 import AutopilotSettingsMenu from '../../../addons/voice-follow/components/AutopilotSettingsMenu';
 
@@ -48,6 +51,8 @@ const SearchPane = ({ className }) => {
     }
   }, [isAutopilot, tabSeen]);
   const isNew = !isAutopilot && !tabSeen;
+  // The first time Autopilot is open here, a short welcome comes before it.
+  const [welcomed, setWelcomed] = useState(readWelcomed);
 
   return (
     <div
@@ -86,11 +91,12 @@ const SearchPane = ({ className }) => {
             {isOpen && autopilotLive && <span className="search-pane-tab-live" title="Listening" />}
             {isOpen && !isAutopilot && <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />}
           </a>
-          {isAutopilot && isOpen && <AutopilotSettingsMenu />}
+          {isAutopilot && isOpen && welcomed && <AutopilotSettingsMenu />}
         </div>
       )}
       {isAutopilot && !isOpen && <AutopilotGate access={access} />}
-      {isAutopilot && isOpen && <Pane content={AutopilotContent} />}
+      {isAutopilot && isOpen && !welcomed && <AutopilotWelcome onDone={() => setWelcomed(true)} />}
+      {isAutopilot && isOpen && welcomed && <Pane content={AutopilotContent} />}
       {!isAutopilot && <Pane header={SearchHeader} content={SearchContent} footer={SearchFooter} />}
     </div>
   );

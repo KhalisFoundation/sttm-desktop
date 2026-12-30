@@ -267,6 +267,20 @@
   margin-left: 3px;
 }
 
+// Title with its note on the line under it (user-settings.json "notesBelow").
+.control-item-stack {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  gap: 2px;
+  min-width: 0;
+
+  .notes {
+    flex-grow: 0;
+    margin-left: 0;
+  }
+}
+
 .control-item-note {
   display: block;
   margin: -4px 0 8px;

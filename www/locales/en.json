@@ -1,5 +1,16 @@
 {
   "VOICE_FOLLOW": {
+    "WELCOME_TITLE": "Welcome to Voice Autopilot",
+    "WELCOME_LEAD": "It listens to the diwan and shows the Shabad and pangti on its own.",
+    "WELCOME_GOOD": "Works best on Paath, and well on most Kirtan.",
+    "WELCOME_WATCH": "It is in beta and can make mistakes, so please keep a sevadaar watching the screen.",
+    "WELCOME_CONTROL": "You can step in any time: search or click as you always do.",
+    "WELCOME_BUTTON": "I understand",
+    "REC_SIGN": "Recording",
+    "REC_TITLE": "Recording audio",
+    "REC_WHY": "You turned on \"Record audio to improve Voice Autopilot\" in Settings.",
+    "REC_WHAT": "The microphone is recorded only while Voice Autopilot is running. Recordings stay on this computer.",
+    "REC_OFF": "Turn off recording",
     "CONNECT_GUIDE": {
       "BRAND": "VOICE AUTOPILOT",
       "HEAD": "Connection guide",
@@ -622,6 +633,8 @@
     "SLIDE_CHANGE_FADE_OUT_IN": "Fade out, then in",
     "VOICE_FOLLOW_ENABLED": "Voice Autopilot (beta)",
     "VOICE_FOLLOW_ENABLED_MSG": "Shows the Voice Autopilot tab (beta: it can make mistakes). Its options are under the gear on that tab",
+    "AUTOPILOT_RECORDING": "Record audio to improve Voice Autopilot",
+    "AUTOPILOT_RECORDING_MSG": "Off unless you turn it on. Records the microphone only while Voice Autopilot is running, and shows a Recording sign while it does. Recordings stay on this computer",
     "TELEPROMPTER_LOOK": "Teleprompter Page",
     "TELEPROMPTER_URL_MSG": "Open this address in a browser on any device on the same network. It shows only the pangtis and follows the one on screen.",
     "TELEPROMPTER_VIEW": "Show",

@@ -626,6 +626,29 @@ $vf2-yellow-bar: #f2c200;
     margin-bottom: 3px;
   }
 }
+// Right end of the workspace bar. The bar styles every div as a 200px tab that greys on hover;
+// this one holds the Recording sign, not a tab.
+.workspace-bar .workspace-bar-right {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  height: auto;
+  min-width: 0;
+  cursor: default;
+  transform: translateY(-50%);
+  z-index: 20;
+
+  &:hover {
+    background-color: transparent !important;
+  }
+}
+.workspace-bar .shadow-rec .shadow-rec-pop p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.45;
+}
 // "Recording audio" / "Mic on" chip at the right of the workspace bar (controller only), clear
 // of the window buttons and the navigator sidebar. The bar styles every div as a 200px tab, so
 // the chip and its popover undo that.
@@ -671,6 +694,19 @@ $vf2-yellow-bar: #f2c200;
   background: #9a9a9a;
   .is-recording & {
     background: #d92d20;
+  }
+  .is-recording & {
+    animation: shadow-rec-pulse 1.6s ease-in-out infinite;
+  }
+}
+@keyframes shadow-rec-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-recording .shadow-rec-dot {
+    animation: none;
   }
 }
 // The bar is its own stacking context (z-index 2), level with the panes below it; lift it
@@ -971,6 +1007,82 @@ $vf2-yellow-bar: #f2c200;
   border-radius: 14px;
   background: var(--vf-solid);
   box-shadow: 0 10px 34px rgba(0, 0, 0, 0.16);
+}
+// One-time welcome (AutopilotWelcome.jsx): fades in, and out on "I understand".
+.vf-welcome {
+  animation: vf-welcome-in 420ms ease-out both;
+
+  &.is-leaving {
+    opacity: 0;
+    transform: translateY(-6px);
+    transition:
+      opacity 280ms ease-in,
+      transform 280ms ease-in;
+  }
+}
+.vf-welcome .vf2-switch.is-primary {
+  padding: 9px 22px;
+  color: #fff;
+  background: $vf2-orange;
+  box-shadow: 0 4px 14px rgba(243, 156, 29, 0.3);
+}
+@keyframes vf-welcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-welcome {
+    animation: none;
+  }
+}
+.vf-welcome-points {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  max-width: 340px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(243, 156, 29, 0.08);
+  list-style: none;
+  text-align: left;
+
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0;
+    color: var(--vf-ink);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .fa {
+    flex: none;
+    width: 16px;
+    margin-top: 2px;
+    font-size: 15px;
+    text-align: center;
+  }
+
+  .is-good .fa {
+    color: #2e9e5b;
+  }
+
+  .is-care .fa {
+    color: $vf2-orange;
+  }
+
+  .is-care span {
+    font-weight: 600;
+  }
 }
 // The Autopilot mark in a soft orange round, above the title.
 .vf-ap-badge {
