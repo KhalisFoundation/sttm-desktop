@@ -2134,8 +2134,13 @@ const VoiceFollow = () => {
   const saveAudioRef = useRef(true);
   saveAudioRef.current = saveAudio;
   // Settings > Other Options > "Record audio to improve Voice Autopilot" (off unless turned on):
-  // what Autopilot hears is saved while it runs, and the workspace bar shows the Recording sign.
-  const recordAudio = useStoreState((state) => state.userSettings.autopilotRecording) === true;
+  // once the sevadaar has also agreed to the notice (RecordingConsent.jsx), what Autopilot hears
+  // is saved while it runs, and the workspace bar shows the Recording sign.
+  const recordAudio =
+    useStoreState(
+      (state) =>
+        state.userSettings.autopilotRecording === true && state.app.autopilotRecordingAgreed,
+    ) === true;
   const recordAudioRef = useRef(false);
   recordAudioRef.current = recordAudio;
   const setRecordingLive = useStoreActions((actions) => actions.app.setAutopilotRecordingLive);

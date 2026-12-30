@@ -55,6 +55,7 @@ const RecordingSign = () => {
           <h4>{t('REC_TITLE')}</h4>
           <p>{t('REC_WHY')}</p>
           <p>{t('REC_WHAT')}</p>
+          <p>{t('REC_HOW')}</p>
           <div className="shadow-rec-actions">
             <button
               type="button"

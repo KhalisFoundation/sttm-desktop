@@ -18,6 +18,7 @@ import {
   VoiceFollow,
 } from '../addons';
 import { accessFor } from '../addons/voice-follow/access';
+import RecordingConsent from '../addons/voice-follow/components/RecordingConsent';
 import { Settings } from '../settings/';
 import { useTeleprompterClear } from '../navigator/shabad/utils/use-teleprompter-feed';
 
@@ -310,6 +311,7 @@ const Launchpad = () => {
   return (
     <>
       <WorkspaceBar />
+      <RecordingConsent />
       <div className={`launchpad${isSingleDisplayMode ? ' single-display misc-pane' : ''}`}>
         <Toolbar />
         {isSundarGutkaOverlay && <SundarGutka onScreenClose={onScreenClose} />}

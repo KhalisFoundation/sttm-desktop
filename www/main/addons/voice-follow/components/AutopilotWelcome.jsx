@@ -1,5 +1,5 @@
 // Shown once, the first time Voice Autopilot is open for this sevadaar: what it is good at, and
-// that a sevadaar should keep watching the screen. It fades in; "I understand" fades it out and
+// that a sevadaar should keep watching the screen. It fills the pane and fades in; "I understand" fades it out and
 // Autopilot comes up. Kept short on purpose.
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
@@ -19,9 +19,9 @@ export const readWelcomed = () => {
 };
 
 const POINTS = [
-  { icon: 'fa-check-circle', text: 'WELCOME_GOOD', tone: 'is-good' },
-  { icon: 'fa-eye', text: 'WELCOME_WATCH', tone: 'is-care' },
-  { icon: 'fa-hand-pointer-o', text: 'WELCOME_CONTROL', tone: 'is-good' },
+  { icon: 'fa-check', name: 'GOOD', tone: 'is-good' },
+  { icon: 'fa-eye', name: 'WATCH', tone: 'is-care' },
+  { icon: 'fa-hand-pointer-o', name: 'CONTROL', tone: 'is-good' },
 ];
 
 const AutopilotWelcome = ({ onDone }) => {
@@ -38,25 +38,31 @@ const AutopilotWelcome = ({ onDone }) => {
   };
 
   return (
-    <div className="vf-autopilot is-idle">
-      <div className={`vf-ap-start is-denied vf-ap-card vf-welcome${leaving ? ' is-leaving' : ''}`}>
-        <div className="vf-ap-badge">
-          <AudioCaptureIcon size={26} />
-        </div>
-        <div className="vf-ap-start-text">
-          <div className="vf-ap-start-title">{t('WELCOME_TITLE')}</div>
-          <div className="vf-ap-start-desc">{t('WELCOME_LEAD')}</div>
-        </div>
-        <ul className="vf-welcome-points">
-          {POINTS.map(({ icon, text, tone }) => (
-            <li key={text} className={tone}>
-              <i className={`fa ${icon}`} aria-hidden="true" />
-              <span>{t(text)}</span>
-            </li>
-          ))}
-        </ul>
-        <div className="vf-ap-actions">
-          <button type="button" className="vf2-switch is-primary" onClick={understood} autoFocus>
+    <div className="vf-autopilot vf-welcome-screen">
+      <div className={`vf-welcome${leaving ? ' is-leaving' : ''}`}>
+        <div className="vf-welcome-body">
+          <div className="vf-welcome-mark">
+            <AudioCaptureIcon size={34} />
+          </div>
+          <div className="vf-welcome-title">
+            {t('WELCOME_TITLE')}
+            <span className="vf-welcome-beta">{t('WELCOME_BETA')}</span>
+          </div>
+          <div className="vf-welcome-lead">{t('WELCOME_LEAD')}</div>
+          <ul className="vf-welcome-points">
+            {POINTS.map(({ icon, name, tone }) => (
+              <li key={name} className={tone}>
+                <span className="vf-welcome-icon">
+                  <i className={`fa ${icon}`} aria-hidden="true" />
+                </span>
+                <span className="vf-welcome-point">
+                  <b>{t(`WELCOME_${name}_TITLE`)}</b>
+                  <span>{t(`WELCOME_${name}`)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="vf-welcome-button" onClick={understood} autoFocus>
             {t('WELCOME_BUTTON')}
           </button>
         </div>
