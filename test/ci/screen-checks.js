@@ -163,7 +163,7 @@ const overlayPort = () =>
   require('@electron/remote').getGlobal('overlayPort');
 /* eslint-enable no-underscore-dangle */
 
-const KEYS = { ArrowRight: 39, ArrowLeft: 37, Space: 32, Enter: 13, Digit1: 49 };
+const KEYS = { ArrowRight: 39, ArrowLeft: 37, Space: 32, Enter: 13, Escape: 27, Digit1: 49 };
 
 /* eslint-disable no-console */
 async function checks(app, viewer, errors, key) {
@@ -520,10 +520,126 @@ async function checks(app, viewer, errors, key) {
     },
   );
 
+  // The computer has only its own microphone, as the guide's sevadaar does.
+  const onlyLaptopMic = () => {
+    const md = navigator.mediaDevices;
+    const real = md.enumerateDevices;
+    const mic = { kind: 'audioinput', deviceId: 'ci', groupId: 'ci', label: 'Built-in Microphone' };
+    const more = [];
+    md.enumerateDevices = async () => [{ ...mic }, ...more];
+    window.ciPlugIn = (label) => {
+      more.push({ kind: 'audioinput', deviceId: `ci-${label}`, groupId: `ci-${label}`, label });
+      md.dispatchEvent(new Event('devicechange'));
+    };
+    window.ciRename = (label) => {
+      mic.label = label;
+      md.dispatchEvent(new Event('devicechange'));
+    };
+    // The level bar's microphone opens slowly, so it is still opening when the guide moves on.
+    const realOpen = md.getUserMedia;
+    window.ciBarTracks = [];
+    md.getUserMedia = async (c) => {
+      if (!c || !c.audio || c.audio.autoGainControl !== false) return realOpen.call(md, c);
+      await new Promise((ok) => {
+        setTimeout(ok, 300);
+      });
+      const stream = await realOpen.call(md, { audio: true });
+      window.ciBarTracks.push(...stream.getTracks());
+      return stream;
+    };
+    // eslint-disable-next-line global-require
+    const { shell } = require('electron');
+    const open = shell.openExternal;
+    window.ciOpened = [];
+    shell.openExternal = async (url) => window.ciOpened.push(url);
+    window.ciRealMics = () => {
+      md.enumerateDevices = real;
+      md.getUserMedia = realOpen;
+      shell.openExternal = open;
+      md.dispatchEvent(new Event('devicechange'));
+    };
+    md.dispatchEvent(new Event('devicechange'));
+  };
+  await check(
+    'Connection guide: links, the keyboard, and the laptop mic is not the mixer',
+    async () => {
+      if (!(await app(openAutopilotTab))) throw new Error('no Voice Autopilot tab');
+      await app(onlyLaptopMic);
+      try {
+        const gone = () =>
+          until('the guide to close', 5, async () => !(await app(count, '.vf-cg')));
+        await until('the reminder', 5, () => app(count, '.vf-mic-strip-how'));
+        await click('.vf-mic-strip-how');
+        await click('.vf-cg-card', { nth: 1 }); // a separate laptop
+        await click('.vf-cg-card', { nth: 0 }); // the mixer can be reached
+        await click('.vf-cg-card', { nth: 2 }); // XLR only: the audio interface
+        await click('.vf-cg-buy a');
+        await sleep(300);
+        const links = await app(() => window.ciOpened);
+        if (links.length !== 1) throw new Error(`a link opened ${links.length} times`);
+        await press('Escape');
+        await gone();
+        const focus = await app(() => document.activeElement.className);
+        if (!/vf-mic-strip-how/.test(focus)) throw new Error(`the keyboard went to "${focus}"`);
+
+        await click('.vf-mic-strip-how');
+        await click('.vf-cg-card', { nth: 0 }); // the same computer
+        await click('.vf-cg-cta'); // on to the sound check, or the end
+        if (await app(count, '.vf-cg-card.is-row')) await click('.vf-cg-card.is-row', { nth: 0 });
+        await until('the last screen', 5, () => app(count, '.vf-cg-cta.is-start'));
+        if (await app(count, '.vf-cg-connected'))
+          throw new Error('the laptop mic was called the mixer');
+        const title = () => app(() => document.querySelector('#vf-cg-title').textContent);
+        const before = await title();
+        await app(() => window.ciRename('Microphone (Realtek Audio)')); // a name that does not tell
+        await until('the question', 5, async () => (await title()) !== before);
+        if (await app(count, '.vf-cg-connected'))
+          throw new Error('an unknown input was called the mixer');
+        await click('.vf-cg-ul'); // the mixer is wired into this input
+        await until('the mixer screen', 5, () => app(count, '.vf-cg-connected'));
+        await press('Escape');
+        await gone();
+        await sleep(600);
+        const open = await app(() => ({
+          all: window.ciBarTracks.length,
+          live: window.ciBarTracks.filter((t) => t.readyState === 'live').length,
+        }));
+        if (!open.all || open.live)
+          throw new Error(`${open.live} of ${open.all} microphones left open by the level bar`);
+
+        // Not the laptop's microphone any more: the reminder is back, and a mixer is plugged in.
+        await app(() => window.ciRename('MacBook Microphone'));
+        await app(() => window.ciPlugIn('Scarlett Solo USB'));
+        const chosen = () => app(() => localStorage.getItem('vf-mic-device'));
+        const was = await chosen();
+        await click('.vf-mic-strip-how');
+        await click('.vf-cg-card', { nth: 0 });
+        await until('the guide to pick the mixer', 5, async () => /Scarlett/.test(await chosen()));
+        await press('Escape');
+        await gone();
+        if ((await chosen()) !== was)
+          throw new Error('closing the guide kept the mixer it had picked');
+      } finally {
+        // The reminder goes with the pretend microphone, and the start button moves up into its place.
+        const top = () => {
+          const el = document.querySelector('.vf-ap-mic');
+          return el ? el.getBoundingClientRect().top : null;
+        };
+        await app(() => window.ciRealMics());
+        await until('the start button to stay in place', 5, async () => {
+          const was = await app(top);
+          await sleep(400);
+          return was !== null && was === (await app(top));
+        });
+      }
+    },
+  );
+
   if (key) {
     await check(`Voice Autopilot finds the Shabad within ${LISTEN_S} s of listening`, async () => {
       if (!(await app(openAutopilotTab))) throw new Error('no Voice Autopilot tab');
       await click('.vf-ap-mic');
+      await until('Autopilot to start', 10, () => app(count, '.vf2-stop'));
       // the overview is up: Autopilot has to take it down when it moves
       await app(act, ['navigator', 'setShabadOverview', { shabadId: SHABAD, verseId: null }]);
       const wanted = key.shabads[0].ids.map(String);

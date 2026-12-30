@@ -170,7 +170,7 @@ async function createDriver({
         },
       }
     : nativeEngine;
-  const engine = replay ? appEngine() : testEngine;
+  const engine = replay && !engineOverride ? appEngine() : testEngine;
   class AudioContext {
     constructor() {
       this.sampleRate = sampleRate;
@@ -210,7 +210,7 @@ async function createDriver({
     setItem: (k, v) => memory.set(k, String(v)),
     removeItem: (k) => memory.delete(k),
   };
-  const events = { addEventListener() {}, removeEventListener() {} };
+  const events = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const replayGlobals = {
     Date: AudioDate,
     window: { AudioContext, localStorage, matchMedia: () => ({ matches: false }), ...events },
@@ -219,6 +219,7 @@ async function createDriver({
     process,
     setInterval: () => 0,
     clearInterval() {},
+    CustomEvent: class {},
     requestAnimationFrame: () => 0,
     cancelAnimationFrame() {},
   };
@@ -408,7 +409,7 @@ ${comparisonMarker}`,
       code = code.replace(
         marker,
         `
-        __capture({ visibleRef, start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
+        __capture({ visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
           ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
@@ -510,6 +511,17 @@ ${comparisonMarker}`,
     chooseLine: (verseId) => bridge.sevadaarLineRef.current(verseId, bridge.snapshot().current),
     stopSession: async () => {
       bridge.stop();
+      await settle();
+    },
+    // A microphone picked on the start screen or in the connection guide, and then Start.
+    chooseMic: (deviceId) => {
+      bridge.micIdRef.current = deviceId;
+    },
+    pluggedIn: (ids) => {
+      bridge.micHereRef.current = (id) => ids.includes(id);
+    },
+    takeOver: async () => {
+      await bridge.takeOver();
       await settle();
     },
     cancelSession: () => bridge.stop(),

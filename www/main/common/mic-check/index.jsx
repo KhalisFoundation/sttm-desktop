@@ -64,7 +64,11 @@ export const useInputLevel = (deviceId, active) => {
             autoGainControl: false,
           },
         });
-        if (stopped) return;
+        if (stopped) {
+          // Another input was picked while this one was opening: let it go.
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
         ctx = new AudioContext();
         const analyser = ctx.createAnalyser();
         analyser.fftSize = 1024;
