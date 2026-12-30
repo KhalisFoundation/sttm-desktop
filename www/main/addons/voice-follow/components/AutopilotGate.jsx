@@ -46,9 +46,14 @@ const DetailsForm = ({ approval }) => {
         const isWrong = wrong.includes(name);
         return (
           <label key={name} className={`vf-ap-field${isWrong ? ' is-wrong' : ''}`}>
-            <span>
-              {t(label)}
-              {note && <span className="vf-ap-field-note"> ({t(note)})</span>}
+            <span className="vf-ap-field-label">
+              <span>
+                {t(label)}
+                {note && !isWrong && <span className="vf-ap-field-note"> ({t(note)})</span>}
+              </span>
+              {isWrong && (
+                <span className="vf-ap-field-error">{t(`DETAILS_NEED_${name.toUpperCase()}`)}</span>
+              )}
             </span>
             <span className="vf-ap-field-box">
               <i className={`fa ${icon}`} aria-hidden="true" />
@@ -61,9 +66,6 @@ const DetailsForm = ({ approval }) => {
                 onChange={(event) => setGiven({ ...given, [name]: event.target.value })}
               />
             </span>
-            {isWrong && (
-              <span className="vf-ap-field-error">{t(`DETAILS_NEED_${name.toUpperCase()}`)}</span>
-            )}
           </label>
         );
       })}
@@ -90,7 +92,7 @@ const AutopilotGate = ({ access }) => {
       <div className="vf-autopilot is-idle">
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-badge">
-            <AudioCaptureIcon size={30} />
+            <AudioCaptureIcon size={26} />
           </div>
           <div className="vf-ap-start-text">
             <div className="vf-ap-start-title">{t('DETAILS_TITLE')}</div>
