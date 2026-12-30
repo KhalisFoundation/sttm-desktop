@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import { i18n } from '../../../common/i18n';
 import { checkDetails } from '../accessRequest';
+import AudioCaptureIcon from './AudioCaptureIcon';
 import { saveAutopilotRequest, checkAutopilotRequest } from '../../../gradual-releases/autopilot';
 
 const { shell } = require('electron');
@@ -12,10 +13,16 @@ const { shell } = require('electron');
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
 
 const FIELDS = [
-  { name: 'gurdwara', label: 'DETAILS_GURDWARA', hint: 'DETAILS_GURDWARA_HINT' },
-  { name: 'sevadaar', label: 'DETAILS_SEVADAAR' },
+  {
+    name: 'gurdwara',
+    icon: 'fa-map-marker',
+    label: 'DETAILS_GURDWARA',
+    hint: 'DETAILS_GURDWARA_HINT',
+  },
+  { name: 'sevadaar', icon: 'fa-user', label: 'DETAILS_SEVADAAR' },
   {
     name: 'contact',
+    icon: 'fa-phone',
     label: 'DETAILS_CONTACT',
     note: 'DETAILS_CONTACT_NOTE',
     hint: 'DETAILS_CONTACT_HINT',
@@ -35,7 +42,7 @@ const DetailsForm = ({ approval }) => {
 
   return (
     <form className="vf-ap-form" onSubmit={onSubmit} noValidate>
-      {FIELDS.map(({ name, label, note, hint }, index) => {
+      {FIELDS.map(({ name, icon, label, note, hint }, index) => {
         const isWrong = wrong.includes(name);
         return (
           <label key={name} className={`vf-ap-field${isWrong ? ' is-wrong' : ''}`}>
@@ -43,14 +50,17 @@ const DetailsForm = ({ approval }) => {
               {t(label)}
               {note && <span className="vf-ap-field-note"> ({t(note)})</span>}
             </span>
-            <input
-              type="text"
-              autoFocus={index === 0}
-              value={given[name]}
-              placeholder={hint ? t(hint) : ''}
-              aria-invalid={isWrong}
-              onChange={(event) => setGiven({ ...given, [name]: event.target.value })}
-            />
+            <span className="vf-ap-field-box">
+              <i className={`fa ${icon}`} aria-hidden="true" />
+              <input
+                type="text"
+                autoFocus={index === 0}
+                value={given[name]}
+                placeholder={hint ? t(hint) : ''}
+                aria-invalid={isWrong}
+                onChange={(event) => setGiven({ ...given, [name]: event.target.value })}
+              />
+            </span>
             {isWrong && (
               <span className="vf-ap-field-error">{t(`DETAILS_NEED_${name.toUpperCase()}`)}</span>
             )}
@@ -79,6 +89,9 @@ const AutopilotGate = ({ access }) => {
     return (
       <div className="vf-autopilot is-idle">
         <div className="vf-ap-start is-denied">
+          <div className="vf-ap-badge">
+            <AudioCaptureIcon size={30} />
+          </div>
           <div className="vf-ap-start-text">
             <div className="vf-ap-start-title">{t('DETAILS_TITLE')}</div>
             <div className="vf-ap-start-desc">{t('DETAILS_DESC')}</div>
@@ -103,6 +116,11 @@ const AutopilotGate = ({ access }) => {
   return (
     <div className="vf-autopilot is-idle">
       <div className="vf-ap-start is-denied">
+        {pending && (
+          <div className="vf-ap-badge">
+            <i className="fa fa-clock-o" aria-hidden="true" />
+          </div>
+        )}
         <div className="vf-ap-start-text">
           <div className="vf-ap-start-title">{t(`${name}_TITLE`)}</div>
           <div className="vf-ap-start-desc">{t(noPage ? 'WAITLIST_SOON' : `${name}_DESC`)}</div>
