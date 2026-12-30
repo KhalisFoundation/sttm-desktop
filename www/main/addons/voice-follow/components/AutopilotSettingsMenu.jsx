@@ -337,7 +337,7 @@ const AutopilotSettingsMenu = () => {
                 onChange={changeAutoOpen}
               />
               {autoOpenFailed && (
-                <div className="vf-pick-note" role="status">
+                <div className="vf-update-msg" role="status">
                   {t('AUTO_OPEN_FAILED')}
                 </div>
               )}
