@@ -2770,6 +2770,7 @@ const VoiceFollow = () => {
             plain: ngPlainSpeech(r),
             sung: ngSung(r),
             voice: r.speech + r.singing >= 0.15,
+            tabla: r.tabla,
           });
           // Paath sung as kirtan: the next pangti speed is for reading only.
           engine.setPaathSung(paathVoiceRef.current.hear(ng.sm[ng.sm.length - 1]));
