@@ -6,8 +6,22 @@ const { expect } = require('@playwright/test');
 /** Letters only, lower-cased: "Teerath Naavan Jao" and "teerath naavan jaau" compare equal. */
 const letters = (text) => text.toLowerCase().replace(/[^a-z]/g, '');
 
-/** The line without spaces or verse markers, for comparing Gurmukhi ASCII text. */
-const compact = (text) => text.replace(/[\s\]।॥]/g, '');
+/**
+ * Does the text on screen have this line in it? Both are read in place as written: spaces and verse
+ * markers are passed over while comparing, and every other character has to be the same.
+ */
+const isPassedOver = (ch) => /[\s\]।॥]/.test(ch);
+const comparedAt = (text) => [...text.keys()].filter((i) => !isPassedOver(text[i]));
+const hasLine = (screen, line) => {
+  const text = Array.from(screen);
+  const want = Array.from(line);
+  const at = comparedAt(text);
+  const wantAt = comparedAt(want);
+  return at.some(
+    (_, from) =>
+      from + wantAt.length <= at.length && wantAt.every((w, k) => text[at[from + k]] === want[w]),
+  );
+};
 
 /**
  * The first letter of each word of a Gurmukhi ASCII line, as first-letter
@@ -18,7 +32,7 @@ const firstLetters = (text) =>
   text
     .split(/\s+/)
     .filter((word) => /[a-zA-Z<>^]/.test(word))
-    .map((word) => word.replace(/^[i\W_]+/, '')[0] || '')
+    .map((word) => (word.match(/[^i\W_]/) || [''])[0])
     .join('');
 
 // The toolbar's items, by the id suffix the app gives them.
@@ -75,7 +89,7 @@ class SearchWindow {
   /** Index of the first result whose Gurmukhi (ASCII font text) contains `text`, or -1. */
   async indexOfResult(text) {
     const results = await this.searchResults();
-    return results.findIndex((result) => compact(result.gurmukhi).includes(compact(text)));
+    return results.findIndex((result) => hasLine(result.gurmukhi, text));
   }
 
   async openResult(index = 0) {
@@ -153,4 +167,4 @@ class SearchWindow {
   }
 }
 
-module.exports = { SearchWindow, compact, firstLetters, letters };
+module.exports = { SearchWindow, hasLine, firstLetters, letters };
