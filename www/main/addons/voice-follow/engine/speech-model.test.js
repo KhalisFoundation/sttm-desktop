@@ -107,4 +107,25 @@ test('a pack missing a file or the blank is refused with a clear message', () =>
     JSON.stringify({ onnx: 'none.onnx', tokenizer: 't.model', blank: 0 }),
   );
   assert.throws(() => loadPack(dir), /missing t\.model/);
+  fs.writeFileSync(path.join(dir, 't.model'), spModel([['<unk>', 0, 2]]));
+  assert.throws(() => loadPack(dir), /missing none\.onnx/);
+});
+
+test('a pack whose large file can be downloaded loads without it, and uses it when it is there', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-pack-'));
+  fs.writeFileSync(path.join(dir, 't.model'), spModel([['<unk>', 0, 2]]));
+  fs.writeFileSync(
+    path.join(dir, 'model.json'),
+    JSON.stringify({ onnx: 'large.onnx', tokenizer: 't.model', blank: 0 }),
+  );
+  const weights = { file: 'large.onnx' };
+  assert.throws(() => loadPack(dir, { file: 'other.onnx' }), /missing large\.onnx/);
+  const without = loadPack(dir, weights);
+  assert.strictEqual(without.onnx, null);
+  assert.strictEqual(without.download, weights);
+  assert.deepStrictEqual(without.vocab, ['<unk>']);
+  fs.writeFileSync(path.join(dir, 'large.onnx'), '');
+  const having = loadPack(dir, weights);
+  assert.strictEqual(having.onnx, path.join(dir, 'large.onnx'));
+  assert.strictEqual(having.download, null);
 });

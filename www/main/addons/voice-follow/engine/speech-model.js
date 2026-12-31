@@ -1,8 +1,8 @@
 // Which speech model the engine runs: the model pack shipped with the app (Zipformer v1, see
-// bundledPack below). There is no other model behind it: an install whose pack is missing or
-// damaged does not run Khalis Autopilot and says so (see missing below). A developer or a benchmark
-// can run another CTC model by pointing VF_SPEECH_MODEL at a model pack: a folder with the model's
-// own files and a model.json, for example
+// bundledPack below), whose large file is downloaded at the first Start (model-files.js). There is no
+// other model behind it: an install whose pack is missing or damaged does not run Khalis Autopilot
+// and says so (see missing below). A developer or a benchmark can run another CTC model by pointing
+// VF_SPEECH_MODEL at a model pack: a folder with the model's own files and a model.json, for example
 //
 //   { "name": "jaspal-v1", "onnx": "sggs-large-epoch90.int8.onnx", "tokenizer": "bpe.model", "blank": 0 }
 //
@@ -19,6 +19,7 @@
 // A streaming model (audio heard once, state kept) also has "stream": see stream.js.
 const fs = require('fs');
 const path = require('path');
+const FILES = require('./model-files');
 
 const DEFAULT_IO = {
   audio: 'audio',
@@ -89,7 +90,9 @@ function parseSentencePiece(buf) {
   return { pieces, modelType };
 }
 
-function loadPack(dir) {
+// weights: where the pack's large file can be downloaded (model-files.js). Such a pack may come without
+// it: `onnx` is then null and `download` says what is missing (model-manager.js gets it).
+function loadPack(dir, weights = null) {
   const root = path.resolve(dir);
   const cfg = JSON.parse(fs.readFileSync(path.join(root, 'model.json'), 'utf8'));
   const file = (f) => {
@@ -111,10 +114,12 @@ function loadPack(dir) {
         featuresLen: cfg.frontend.featuresLen,
       }
     : null;
+  const here = !weights || weights.file !== cfg.onnx || fs.existsSync(path.resolve(root, cfg.onnx));
   return {
     name: cfg.name || path.basename(root),
     dir: root,
-    onnx: file(cfg.onnx),
+    onnx: here ? file(cfg.onnx) : null,
+    download: here ? null : weights,
     frontend: fe,
     io: { ...DEFAULT_IO, ...(cfg.io || {}) },
     blank: cfg.blank,
@@ -144,7 +149,8 @@ function missing(reason) {
 }
 
 // A model pack shipped with the app (Zipformer v1, fetched by the build workflow): Resources/voice-follow/speech-pack in
-// the installed app, build-resources/voice-follow/speech-pack when run from the source folder.
+// the installed app, build-resources/voice-follow/speech-pack when run from the source folder. (A source
+// folder may hold the large file too; then nothing is downloaded.)
 function bundledPack(name = 'speech-pack') {
   const tries = [];
   if (process.resourcesPath) tries.push(path.join(process.resourcesPath, 'voice-follow', name));
@@ -170,7 +176,7 @@ function active() {
         current = missing('the speech model is not in this install');
       } else {
         try {
-          current = loadPack(dir);
+          current = loadPack(dir, FILES['speech-pack']);
         } catch (e) {
           // eslint-disable-next-line no-console
           console.error(`[voice-follow] bundled speech model pack not usable: ${e.message}`);
@@ -192,7 +198,7 @@ function stream() {
     const dir = process.env.VF_SPEECH_MODEL ? null : bundledPack('speech-pack-stream');
     if (dir && active().dir) {
       try {
-        const m = loadPack(dir);
+        const m = loadPack(dir, FILES['speech-pack-stream']);
         if (!m.stream) throw new Error('model.json has no "stream"');
         if (!sameLetters(m, active())) throw new Error('its tokenizer differs from the full model');
         streaming = m;

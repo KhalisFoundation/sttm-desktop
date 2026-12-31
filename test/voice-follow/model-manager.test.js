@@ -1,41 +1,77 @@
+// The speech model's large file: found, downloaded on demand, resumed, verified. A small server on this
+// computer stands in for the internet.
 const fs = require('fs');
+const http = require('http');
+const https = require('https');
 const path = require('path');
 const os = require('os');
 const vm = require('vm');
+const crypto = require('crypto');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const file = path.resolve(__dirname, '../../www/main/addons/voice-follow/engine/model-manager.js');
 
-function fixture(t, type = 'renderer', model = null) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-model-cache-test-'));
+const ROOT = path.resolve(__dirname, '../..');
+const ENGINE = path.join(ROOT, 'www/main/addons/voice-follow/engine');
+const file = path.join(ENGINE, 'model-manager.js');
+const CONTENT = crypto.randomBytes(300000);
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+
+// serve(req, res, n): what the server does at its nth request.
+async function fixture(t, { type = 'renderer', serve, model, stream = null } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vf-model-manager-test-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const profile = path.join(root, 'profile');
   const temporary = path.join(root, 'temporary');
-  const pack = path.join(root, 'speech-pack', 'model.onnx');
+  const asked = [];
+  let port = 0;
+  if (serve) {
+    const server = http.createServer((req, res) => {
+      asked.push({ url: req.url, range: req.headers.range });
+      serve(req, res, asked.length);
+    });
+    await new Promise((ok) => {
+      server.listen(0, '127.0.0.1', ok);
+    });
+    port = server.address().port;
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+  }
+  const source = {
+    file: 'model.onnx',
+    url: 'https://models.test/model.onnx',
+    bytes: CONTENT.length,
+    sha256: sha(CONTENT),
+  };
+  const active = model || { onnx: null, download: source };
   const app = {
     getPath: (name) => {
       assert.equal(name, 'userData');
       return profile;
     },
   };
-  let downloads = 0;
   const mod = { exports: {} };
-  vm.runInNewContext(`(function(require,module,process){${fs.readFileSync(file, 'utf8')}\n})`, {})(
+  const globals = { URL, setTimeout: (fn) => setTimeout(fn, 1) };
+  vm.runInNewContext(
+    `(function(require,module,process){${fs.readFileSync(file, 'utf8')}\n})`,
+    globals,
+  )(
     (id) => {
       if (id === 'electron') return type === 'browser' ? { app } : {};
       if (id === '@electron/remote') {
         assert.equal(type, 'renderer');
         return { app };
       }
-      // speech-model.js: the shipped pack, or the reason there is none
-      if (id === './speech-model')
-        return { active: () => model || { onnx: pack, missing: undefined } };
+      if (id === './speech-model') return { active: () => active, stream: () => stream };
       if (id === 'os') return { tmpdir: () => temporary };
       if (id === 'https')
         return {
-          get: () => {
-            downloads++;
-            throw new Error('Network forbidden in this test');
+          ...https,
+          get: (url, options, done) => {
+            assert.ok(serve, 'no download expected in this test');
+            const { pathname } = new URL(url);
+            return http.get({ ...options, host: '127.0.0.1', port, path: pathname }, done);
           },
         };
       return require(id);
@@ -43,47 +79,182 @@ function fixture(t, type = 'renderer', model = null) {
     mod,
     { type, pid: process.pid },
   );
-  function write(location) {
-    fs.mkdirSync(path.dirname(location), { recursive: true });
-    fs.writeFileSync(location, 'test model file');
-  }
-  return { manager: mod.exports, profile, temporary, pack, write, downloads: () => downloads };
+  const models = path.join(profile, 'voice-follow', 'models');
+  const dest = path.join(models, `${source.sha256.slice(0, 12)}-model.onnx`);
+  return { manager: mod.exports, root, profile, temporary, models, dest, source, active, asked };
 }
 
-test('Electron renderer resolves its persistent profile through remote.app', (t) => {
-  const f = fixture(t);
+const whole = (req, res) => {
+  const from = Number((/bytes=(\d+)-/.exec(req.headers.range || '') || [])[1] || 0);
+  res.writeHead(from ? 206 : 200, { 'content-length': CONTENT.length - from });
+  res.end(CONTENT.subarray(from));
+};
+
+test('Electron renderer resolves its persistent profile through remote.app', async (t) => {
+  const f = await fixture(t);
   assert.equal(f.manager.modelDir(), path.join(f.profile, 'voice-follow'));
 });
-test('Electron main process retains its own app profile', (t) => {
-  const f = fixture(t, 'browser');
+test('Electron main process retains its own app profile', async (t) => {
+  const f = await fixture(t, { type: 'browser' });
   assert.equal(f.manager.modelDir(), path.join(f.profile, 'voice-follow'));
 });
-test('plain Node retains the temporary test fallback', (t) => {
-  const f = fixture(t, null);
+test('plain Node retains the temporary test fallback', async (t) => {
+  const f = await fixture(t, { type: null });
   assert.equal(f.manager.modelDir(), path.join(f.temporary, 'sttm', 'voice-follow'));
 });
-test('the shipped model pack is used as it is, with no download', async (t) => {
-  const f = fixture(t);
-  f.write(f.pack);
+
+test('a model file that lies beside its pack is used as it is, with no download', async (t) => {
+  const f = await fixture(t, { model: { onnx: __filename } });
   assert.equal(f.manager.isReady(), true);
-  assert.equal(await f.manager.ensureModel(), f.pack);
-  assert.equal(f.downloads(), 0);
+  assert.equal(f.manager.downloadMb(), 0);
+  assert.equal(await f.manager.ensureModel(), __filename);
 });
-test('no model pack in the install: a clear reason, no other model, no download', async (t) => {
-  const f = fixture(t, 'renderer', {
-    onnx: null,
-    missing: 'the speech model is not in this install',
-  });
+test('no model pack in the install: a clear reason, no download', async (t) => {
+  const missing = 'the speech model is not in this install';
+  const f = await fixture(t, { model: { onnx: null, missing } });
   assert.equal(f.manager.isReady(), false);
   await assert.rejects(
     f.manager.ensureModel(),
     /not in this install\. Please install SikhiToTheMax again/,
   );
-  assert.equal(f.downloads(), 0);
 });
-test('a pack whose model file has gone is refused the same way', async (t) => {
-  const f = fixture(t);
+
+test('nothing is downloaded by asking whether the model is here', async (t) => {
+  const f = await fixture(t, { serve: whole });
   assert.equal(f.manager.isReady(), false);
-  await assert.rejects(f.manager.ensureModel(), /speech model file is missing/);
-  assert.equal(f.downloads(), 0);
+  f.manager.downloadMb();
+  assert.equal(f.asked.length, 0);
+});
+test('the first use downloads the model once, shows how far it is, and later uses do not', async (t) => {
+  const f = await fixture(t, { serve: whole });
+  const seen = [];
+  const off = f.manager.onDownload((p) => seen.push(p && p.percent));
+  // Two at the same time share one download.
+  const [a, b] = await Promise.all([f.manager.ensureModel(), f.manager.ensureModel()]);
+  assert.equal(a, f.dest);
+  assert.equal(b, f.dest);
+  assert.deepEqual(fs.readFileSync(f.dest), CONTENT);
+  assert.equal(f.asked.length, 1);
+  assert.ok(seen.includes(100));
+  assert.equal(seen[seen.length - 1], null);
+  assert.equal(f.manager.downloading(), null);
+  off();
+  assert.equal(f.manager.isReady(), true);
+  assert.equal(await f.manager.ensureModel(), f.dest);
+  assert.equal(f.asked.length, 1);
+});
+test('a relative redirect is followed', async (t) => {
+  const f = await fixture(t, {
+    serve: (req, res) => {
+      if (req.url === '/cdn/file') whole(req, res);
+      else res.writeHead(307, { location: '/cdn/file' }).end();
+    },
+  });
+  await f.manager.ensureModel();
+  assert.deepEqual(fs.readFileSync(f.dest), CONTENT);
+});
+test('a lost connection goes on from where it stopped', async (t) => {
+  const f = await fixture(t, {
+    serve: (req, res, n) => {
+      if (n > 1) {
+        whole(req, res);
+        return;
+      }
+      res.writeHead(200, { 'content-length': CONTENT.length });
+      res.write(CONTENT.subarray(0, 100000), () => setTimeout(() => res.destroy(), 50));
+    },
+  });
+  await f.manager.ensureModel();
+  assert.equal(f.asked.length, 2);
+  assert.match(f.asked[1].range, /^bytes=[1-9]\d*-$/);
+  assert.deepEqual(fs.readFileSync(f.dest), CONTENT);
+});
+test('a download the app was closed on goes on at the next start', async (t) => {
+  const f = await fixture(t, { serve: whole });
+  fs.mkdirSync(f.models, { recursive: true });
+  fs.writeFileSync(`${f.dest}.part`, CONTENT.subarray(0, 120000));
+  await f.manager.ensureModel();
+  assert.equal(f.asked[0].range, 'bytes=120000-');
+  assert.deepEqual(fs.readFileSync(f.dest), CONTENT);
+});
+test('a server that sends the whole file again is fine too', async (t) => {
+  const f = await fixture(t, {
+    serve: (req, res) => res.writeHead(200).end(CONTENT),
+  });
+  fs.mkdirSync(f.models, { recursive: true });
+  fs.writeFileSync(`${f.dest}.part`, CONTENT.subarray(0, 120000));
+  await f.manager.ensureModel();
+  assert.deepEqual(fs.readFileSync(f.dest), CONTENT);
+});
+test('a file that is not the pinned one is never used', async (t) => {
+  const other = Buffer.from(CONTENT);
+  other[5] = (other[5] + 1) % 256;
+  const f = await fixture(t, { serve: (req, res) => res.writeHead(200).end(other) });
+  await assert.rejects(f.manager.ensureModel(), /did not verify/);
+  assert.equal(f.manager.isReady(), false);
+  assert.deepEqual(fs.readdirSync(f.models), []);
+});
+test('no internet: a few tries, a clear message, and the next Start can try again', async (t) => {
+  let online = false;
+  const f = await fixture(t, {
+    serve: (req, res) => (online ? whole(req, res) : res.destroy()),
+  });
+  await assert.rejects(f.manager.ensureModel(), (e) => {
+    assert.equal(e.code, 'MODEL_DOWNLOAD');
+    assert.match(e.message, /Check the internet connection/);
+    return true;
+  });
+  assert.equal(f.asked.length, 4);
+  assert.equal(f.manager.downloading(), null);
+  online = true;
+  assert.equal(await f.manager.ensureModel(), f.dest);
+});
+test('a refusal is not asked for again and again', async (t) => {
+  const f = await fixture(t, { serve: (req, res) => res.writeHead(401).end() });
+  await assert.rejects(f.manager.ensureModel(), /server refused it \(HTTP 401\)/);
+  assert.equal(f.asked.length, 1);
+});
+test('the model of an earlier version is removed, the other model of this one stays', async (t) => {
+  const other = { file: 'light.onnx', bytes: 3, sha256: sha(Buffer.from('abc')) };
+  const f = await fixture(t, { serve: whole, stream: { onnx: null, download: other } });
+  const light = `${other.sha256.slice(0, 12)}-light.onnx`;
+  fs.mkdirSync(f.models, { recursive: true });
+  fs.writeFileSync(path.join(f.models, light), 'abc');
+  fs.writeFileSync(path.join(f.models, '000000000000-old.onnx'), 'old');
+  await f.manager.ensureModel();
+  assert.deepEqual(fs.readdirSync(f.models).sort(), [light, path.basename(f.dest)].sort());
+});
+test('a downloaded file that the disk spoiled is removed, a good one stays', async (t) => {
+  const f = await fixture(t, { serve: whole });
+  await f.manager.ensureModel();
+  await f.manager.removeIfDamaged(f.active);
+  assert.equal(f.manager.isReady(), true);
+  const spoiled = Buffer.from(CONTENT);
+  spoiled[9] = (spoiled[9] + 1) % 256;
+  fs.writeFileSync(f.dest, spoiled);
+  await f.manager.removeIfDamaged(f.active);
+  assert.equal(f.manager.isReady(), false);
+});
+
+test('the installers carry only the small files, from the revisions the app downloads from', () => {
+  const files = require(path.join(ENGINE, 'model-files.js'));
+  const read = (name) => fs.readFileSync(path.join(ROOT, name), 'utf8');
+  ['.github/workflows/build-windows.yml', '.github/workflows/build-mac.yml'].forEach((name) => {
+    const workflow = read(name);
+    ['speech-pack', 'speech-pack-stream'].forEach((pack) => {
+      const { url, file: large } = files[pack];
+      assert.ok(workflow.includes(url.slice(0, url.lastIndexOf('/'))), `${name}: ${pack}`);
+      assert.ok(!workflow.includes(large), `${name} fetches ${large}`);
+    });
+  });
+  const small = ['model.json', 'chars.model'];
+  const packs = JSON.parse(read('package.json')).build.extraResources.filter((r) => r.from);
+  assert.deepEqual(
+    packs.map((r) => [r.to, r.filter]),
+    [
+      ['voice-follow/speech-pack', small],
+      ['voice-follow/speech-pack-stream', small],
+    ],
+  );
+  assert.ok(!/\.onnx/.test(read('packaging/electron-builder.macArm.yml')));
 });

@@ -1,19 +1,15 @@
 // Speech or singing? Google's YAMNet (AudioSet sound classifier, Apache 2.0; an unmodified
 // ONNX export) tells spoken audio (Ardas, katha, announcements) from kirtan, which the
-// Gurbani model cannot: katha about a Shabad shares its words. Optional: downloaded once in
-// the background (16 MB, size and SHA-256 checked) and, until it is there or if it fails,
+// Gurbani model cannot: katha about a Shabad shares its words. Optional: downloaded once,
+// beside the speech model (16 MB, size and SHA-256 checked) and, until it is there or if it fails,
 // Khalis Autopilot works exactly as without it.
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const modelManager = require('./model-manager');
 const { resampleTo16k } = require('./infer');
+const SOURCE = require('./model-files').classifier;
 
-const FILE = 'yamnet.onnx';
-const BYTES = 16093355;
-const SHA256 = 'd3835ffbbd4a1bb3e777f0ca217b5007907f5171dd5d17c4236b95b2af8f908e';
-const URL =
-  'https://huggingface.co/audiomagic/yamnet-onnx/resolve/f25b741c2f0bdc6d7e6db24b5fddda23347dbafd/yamnet.onnx';
+const { file: FILE, bytes: BYTES } = SOURCE;
 // AudioSet class indices (yamnet_class_map.csv): speech, conversation, narration; music,
 // musical instrument; singing, chant. (Paath read together keeps a singing/chant score
 // near 0.3; Ardas, katha and announcements stay near 0.)
@@ -28,7 +24,7 @@ const ort = () => {
   return ortModule;
 };
 
-// A build that carries the classifier beside the app needs no download.
+// A source folder may hold the classifier already.
 const bundledFile = () => {
   const dirs = [
     process.resourcesPath && path.join(process.resourcesPath, 'voice-follow'),
@@ -48,7 +44,6 @@ const bundledFile = () => {
 };
 const filePath = () =>
   process.env.VF_SPEECH_MODEL || bundledFile() || path.join(modelManager.modelDir(), FILE);
-const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const isComplete = (file) => {
   try {
     return fs.statSync(file).size === BYTES;
@@ -56,6 +51,13 @@ const isComplete = (file) => {
     return false;
   }
 };
+
+// Get the file only, while the speech model downloads: a first session then has the classifier too.
+async function fetchFile() {
+  const file = filePath();
+  if (!isComplete(file)) await modelManager.download(SOURCE, file);
+  return file;
+}
 
 let sessionPromise = null;
 let session = null;
@@ -69,15 +71,7 @@ function ensure() {
     if (unusable) return Promise.resolve(null);
     if (failedAt && Date.now() - failedAt < RETRY_MS) return Promise.resolve(null);
     sessionPromise = (async () => {
-      const file = filePath();
-      if (!isComplete(file)) {
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        await modelManager.download(URL, file);
-        if (!isComplete(file) || sha256(file) !== SHA256) {
-          fs.unlinkSync(file);
-          throw new Error('speech model download did not verify');
-        }
-      }
+      const file = await fetchFile();
       try {
         session = await ort().InferenceSession.create(file, {
           intraOpNumThreads: 1,
@@ -123,4 +117,4 @@ async function classify(raw, sampleRate) {
 
 const loaded = () => !!session;
 
-module.exports = { ensure, classify, loaded };
+module.exports = { ensure, fetchFile, classify, loaded };
