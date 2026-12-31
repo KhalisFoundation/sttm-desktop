@@ -43,6 +43,8 @@ test('sent once where details open Autopilot, again at each check while approval
   assert.equal(needsSending(null, 'details'), false);
   assert.equal(needsSending(saved, 'details'), true);
   assert.equal(needsSending({ ...saved, sentAt: 2 }, 'details'), false);
+  assert.equal(needsSending(saved, 'open'), true); // given offline: sent later
+  assert.equal(needsSending({ ...saved, sentAt: 2 }, 'open'), false);
   assert.equal(needsSending({ ...saved, sentAt: 2 }, 'approval'), true);
   assert.equal(needsSending({ ...saved, sentAt: 2, approved: true }, 'approval'), false);
 });

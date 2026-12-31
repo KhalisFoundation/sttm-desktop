@@ -1,6 +1,7 @@
 // The details a sevadaar gives the first time the Autopilot tab is opened: the Gurdwara Sahib, their
-// name, and a phone number (preferred) or an email. Where the level is 'details' Autopilot opens once
-// they are given; where it is 'approval' it opens once we approve the request (rules: access.js).
+// name, and a phone number (preferred) or an email. Asked once per computer where the level is 'open' (the
+// default), 'details' or 'approval'. Autopilot starts once they are given, with or without internet;
+// where it is 'approval' it opens once we approve the request (rules: access.js).
 //
 // The app holds no key. The details go by https to the address the server names (`requestUrl`), as
 //   POST { id, gurdwara, sevadaar, contact, country, region, version }

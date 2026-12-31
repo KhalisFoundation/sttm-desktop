@@ -40,7 +40,12 @@ window.localStorage.setItem('vfWelcomed', '1');
 
 const state = {
   navigator: { activeShabadId: 1 },
-  app: { autopilotEnabled: true, autopilotLive: true, autopilotLevel: 'open' },
+  app: {
+    autopilotEnabled: true,
+    autopilotLive: true,
+    autopilotLevel: 'open',
+    autopilotRequest: { filled: true },
+  },
   userSettings: { voiceFollowEnabled: true, currentWorkspace: 'presenter', baniLength: 'short' },
 };
 const otherPane = { __esModule: true };
