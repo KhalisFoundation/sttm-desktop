@@ -52,6 +52,15 @@ const accessFor = (level, signedIn, request) => {
   return level === 'signIn' ? 'open' : 'waitlist';
 };
 
+// What the Autopilot tab shows: 'welcome' (the one-time welcome, "I understand"), 'gate' (the details
+// form, waiting for approval, sign in or the waitlist) or 'autopilot'. The welcome comes first, before
+// the details are asked. Where signing in or a waitlist comes first, it waits until Autopilot is open.
+const screenFor = (access, welcomed) => {
+  const welcomeFirst = access === 'open' || access === 'details' || access === 'pending';
+  if (!welcomed && welcomeFirst) return 'welcome';
+  return access === 'open' ? 'autopilot' : 'gate';
+};
+
 // Only an https address is ever taken from the server's answer.
 const waitlistUrlFor = (answer) => {
   const url = answer && answer.autopilot && answer.autopilot.waitlistUrl;
@@ -61,6 +70,7 @@ const waitlistUrlFor = (answer) => {
 module.exports = {
   levelFor,
   accessFor,
+  screenFor,
   startsAfterDetails,
   waitlistUrlFor,
   runsHere,

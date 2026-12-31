@@ -1,6 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { levelFor, accessFor, startsAfterDetails, waitlistUrlFor, runsHere } = require('./access');
+const {
+  levelFor,
+  accessFor,
+  screenFor,
+  startsAfterDetails,
+  waitlistUrlFor,
+  runsHere,
+} = require('./access');
 
 const autopilot = {
   open: ['US', 'CA'],
@@ -92,4 +99,19 @@ test('where approval is needed, the details alone do not open Autopilot', () => 
   assert.equal(accessFor('approval', true, { filled: true, approved: false }), 'pending');
   assert.equal(accessFor('approval', false, { filled: true, approved: true }), 'open');
   assert.equal(at('IN', '', { details: ['IN'], approval: ['IN'] }), 'approval');
+});
+
+test('the welcome comes before the details form, once', () => {
+  assert.equal(screenFor('details', false), 'welcome');
+  assert.equal(screenFor('details', true), 'gate');
+  assert.equal(screenFor('pending', false), 'welcome');
+  assert.equal(screenFor('pending', true), 'gate');
+  assert.equal(screenFor('open', false), 'welcome');
+  assert.equal(screenFor('open', true), 'autopilot');
+});
+
+test('where signing in or a waitlist comes first, the welcome waits until Autopilot is open', () => {
+  assert.equal(screenFor('signIn', false), 'gate');
+  assert.equal(screenFor('waitlist', false), 'gate');
+  assert.equal(screenFor('signIn', true), 'gate');
 });

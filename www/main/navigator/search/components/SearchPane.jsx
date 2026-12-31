@@ -10,6 +10,7 @@ import { i18n } from '../../../common/i18n';
 import { setAutopilotSlot } from '../../../addons/voice-follow/components/autopilotSlot';
 import AudioCaptureIcon from '../../../addons/voice-follow/components/AudioCaptureIcon';
 import useAutopilotAccess from '../../../addons/voice-follow/components/useAutopilotAccess';
+import { screenFor } from '../../../addons/voice-follow/access';
 import AutopilotGate from '../../../addons/voice-follow/components/AutopilotGate';
 import AutopilotWelcome, {
   readWelcomed,
@@ -52,8 +53,9 @@ const SearchPane = ({ className, tabsEnd }) => {
     }
   }, [isAutopilot, tabSeen]);
   const isNew = !isAutopilot && !tabSeen;
-  // The first time Autopilot is open here, a short welcome comes before it.
+  // The first time on the Autopilot tab, a short welcome comes before anything else (access.js).
   const [welcomed, setWelcomed] = useState(readWelcomed);
+  const screen = screenFor(access, welcomed);
 
   return (
     <div
@@ -106,9 +108,9 @@ const SearchPane = ({ className, tabsEnd }) => {
           {tabsEnd}
         </div>
       )}
-      {isAutopilot && !isOpen && <AutopilotGate access={access} />}
-      {isAutopilot && isOpen && !welcomed && <AutopilotWelcome onDone={() => setWelcomed(true)} />}
-      {isAutopilot && isOpen && welcomed && <Pane content={AutopilotContent} />}
+      {isAutopilot && screen === 'welcome' && <AutopilotWelcome onDone={() => setWelcomed(true)} />}
+      {isAutopilot && screen === 'gate' && <AutopilotGate access={access} />}
+      {isAutopilot && screen === 'autopilot' && <Pane content={AutopilotContent} />}
       {!isAutopilot && <Pane header={SearchHeader} content={SearchContent} footer={SearchFooter} />}
     </div>
   );
