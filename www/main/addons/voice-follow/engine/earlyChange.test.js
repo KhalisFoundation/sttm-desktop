@@ -3,7 +3,13 @@
 // Gurbani.
 const test = require('node:test');
 const assert = require('node:assert');
-const { FollowerV2, heardUnits, setEarlyChange, earlyChange } = require('./follower2');
+const {
+  FollowerV2,
+  heardUnits,
+  setEarlyChange,
+  setPaathSung,
+  earlyChange,
+} = require('./follower2');
 
 const LINES = [
   'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ',
@@ -91,6 +97,19 @@ test('a sung Bani is never changed early', () => {
   const f = make({ baniId: 90 });
   hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
   assert.strictEqual(hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ').lineIndex, 0);
+});
+
+test('a Bani sung as kirtan just now is not changed early, and is again once it is read', () => {
+  const heard = () => {
+    const f = make();
+    hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ');
+    return hear(f, 'ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ ਐਤਵਾਰ').lineIndex;
+  };
+  setEarlyChange(2);
+  setPaathSung(true);
+  assert.strictEqual(heard(), 0);
+  setPaathSung(false);
+  assert.strictEqual(heard(), 1);
 });
 
 test('the last pangti has nothing after it', () => {
