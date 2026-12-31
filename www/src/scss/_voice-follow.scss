@@ -1263,6 +1263,22 @@ $vf2-yellow-bar: #f2c200;
     }
   }
 }
+// A tall pane: more room between the parts, so the welcome fills the pane and the button sits lower.
+@container (min-height: 500px) and (min-width: 621px) {
+  .vf-welcome-body {
+    gap: 14px;
+  }
+  .vf-welcome-mark {
+    margin-bottom: 10px;
+  }
+  .vf-welcome-points {
+    margin: 26px 0 30px;
+
+    li {
+      padding: 26px 18px;
+    }
+  }
+}
 // A short pane: no mark, tighter, so nothing scrolls.
 @container (max-height: 470px) {
   .vf-welcome-mark {
@@ -2896,9 +2912,13 @@ button.vf-ap-side-title {
 }
 // The form as the first screen (AutopilotGate.jsx): one field under the other, straight on the pane. It
 // gets smaller with the pane, so the button is always in view.
+// The same ground as the welcome before it: the theme's own colour with a soft orange glow at the top.
 .vf-autopilot.is-idle.is-details {
   padding: 12px 18px;
   container: vf-details / size;
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(243, 156, 29, 0.2), rgba(243, 156, 29, 0) 70%),
+    var(--vf-solid);
 }
 .vf-ap-details {
   gap: 12px;
