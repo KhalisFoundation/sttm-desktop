@@ -1,7 +1,7 @@
-// When to remind a sevadaar that Voice Autopilot is listening through the computer's own
+// When to remind a sevadaar that Khalis Autopilot is listening through the computer's own
 // microphone (or a webcam, phone or Bluetooth headset) and not the mixer or a direct microphone.
 //
-// The reminder is a red strip at the top of the Voice Autopilot start screen, once per app run.
+// The reminder is a red strip at the top of the Khalis Autopilot start screen, once per app run.
 // Its X closes it, the same as "later". "How to connect" opens the connection guide (what to plug
 // in), where the sevadaar can also say why not:
 //   later : "I'll set it up later"         -> a small note for this run, the strip again next run

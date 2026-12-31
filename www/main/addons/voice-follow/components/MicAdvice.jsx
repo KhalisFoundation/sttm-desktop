@@ -1,4 +1,4 @@
-// The microphone reminder in the Voice Autopilot start screen (rules: micReminder.js).
+// The microphone reminder in the Khalis Autopilot start screen (rules: micReminder.js).
 //   where="strip": the red strip across the top of the panel
 //   where="note" : one quiet line under the microphone picker, after the strip was closed
 // Both open the connection guide (ConnectGuide.jsx): one question at a time, from the livestream

@@ -1,4 +1,4 @@
-// Who can use Voice Autopilot, by place. It is open everywhere, unless the server says otherwise (the
+// Who can use Khalis Autopilot, by place. It is open everywhere, unless the server says otherwise (the
 // "autopilot" part of /config/desktop), so a place can be made on-request, or everything switched off,
 // without an app update:
 //

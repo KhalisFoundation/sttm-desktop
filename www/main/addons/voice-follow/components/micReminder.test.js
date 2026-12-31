@@ -25,7 +25,7 @@ const fakeStorage = () => {
 const LAPTOP = 'MacBook Pro Microphone (Built-in)';
 const DAY = 24 * 60 * 60 * 1000;
 
-describe('Voice Autopilot microphone reminder', () => {
+describe('Khalis Autopilot microphone reminder', () => {
   let storage;
   beforeEach(() => {
     storage = fakeStorage();

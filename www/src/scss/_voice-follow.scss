@@ -1791,7 +1791,7 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// Voice Autopilot tab while Search is open: a soft Kesari light passes across the label (always), and
+// Khalis Autopilot tab while Search is open: a soft Kesari light passes across the label (always), and
 // until the tab is first opened a small NEW chip pings gently (vfTabSeen in SearchPane.jsx).
 .search-pane-tab.vf-tab-shimmer {
   .audio-capture-icon {
@@ -1806,7 +1806,7 @@ $vf2-yellow-bar: #f2c200;
     animation: vf-tab-shine 3.2s ease-in-out infinite;
   }
 }
-// Always on the tab while Voice Autopilot is in beta. Dark text on orange reads on every theme.
+// Always on the tab while Khalis Autopilot is in beta. Dark text on orange reads on every theme.
 .vf-tab-beta {
   padding: 1px 7px;
   border-radius: 9px;
@@ -1862,7 +1862,7 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// First-launch callout anchored under the Voice Autopilot tab (AutopilotIntro.jsx)
+// First-launch callout anchored under the Khalis Autopilot tab (AutopilotIntro.jsx)
 .search-pane-tab {
   .vf-intro {
     position: absolute;
@@ -2028,7 +2028,7 @@ $vf2-yellow-bar: #f2c200;
   overflow: visible;
   overflow-wrap: anywhere;
 }
-// Voice Autopilot's own settings: a gear at the right of the Search / Voice Autopilot tabs.
+// Khalis Autopilot's own settings: a gear at the right of the Search / Khalis Autopilot tabs.
 .vf-menu {
   position: relative;
   margin-left: auto;

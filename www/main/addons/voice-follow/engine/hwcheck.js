@@ -1,4 +1,4 @@
-// "Check this computer": a ~10 s test of how well this PC runs Voice Autopilot, so testers (and we) know
+// "Check this computer": a ~10 s test of how well this PC runs Khalis Autopilot, so testers (and we) know
 // whether a problem could be the hardware. Idea from Karanbir Singh's kirtan-captioning setup screen;
 // no adaptive cadence here, just a minimum bar for the experimental build.
 //
@@ -152,9 +152,9 @@ function summary(r, version) {
   const head = r.error
     ? `Check failed: ${r.error}`
     : {
-        great: 'Great: runs Voice Autopilot comfortably',
-        ok: 'Meets the minimum for Voice Autopilot',
-        below: 'Below the minimum: Voice Autopilot may fall behind',
+        great: 'Great: runs Khalis Autopilot comfortably',
+        ok: 'Meets the minimum for Khalis Autopilot',
+        below: 'Below the minimum: Khalis Autopilot may fall behind',
       }[r.verdict];
   const pace = r.error
     ? ''
@@ -164,7 +164,7 @@ function summary(r, version) {
           : `finding ${r.pass10Ms} ms per 10 s window, following ${r.pass4Ms} ms per 4 s window`
       })`;
   return `${head}${pace} | ${s.cpu}, ${s.cores} cores, ${s.ramGb} GB RAM, ${s.os} ${s.arch}${
-    version ? ` | Voice Autopilot ${version}` : ''
+    version ? ` | Khalis Autopilot ${version}` : ''
   }`;
 }
 

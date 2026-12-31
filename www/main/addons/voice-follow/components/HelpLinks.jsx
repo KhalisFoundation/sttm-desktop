@@ -1,5 +1,5 @@
-// "Autopilot guide · WhatsApp group": one quiet line under "Check this computer" in the Voice Autopilot
-// panel (shown only while Voice Autopilot is not listening).
+// "Autopilot guide · WhatsApp group": one quiet line under "Check this computer" in the Khalis Autopilot
+// panel (shown only while Khalis Autopilot is not listening).
 import React from 'react';
 import { i18n } from '../../../common/i18n';
 

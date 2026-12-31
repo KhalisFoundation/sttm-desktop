@@ -1,4 +1,4 @@
-// Voice Autopilot's panel must keep its size while it runs. It has grown and shrunk with the
+// Khalis Autopilot's panel must keep its size while it runs. It has grown and shrunk with the
 // words heard more than once (the row, the scrollbar, a "Changing to" card above the list), so
 // this draws the real Navigator and the real VoiceFollow panel with the real stylesheet in a
 // hidden Electron window, walks it through what happens in a program and measures it each time.
@@ -48,7 +48,7 @@ const measure = (work) =>
     });
   });
 
-describe('Voice Autopilot panel keeps its size while running', () => {
+describe('Khalis Autopilot panel keeps its size while running', () => {
   let sizes;
   before(async () => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sttm-panel-size-'));

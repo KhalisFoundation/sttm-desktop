@@ -1,4 +1,4 @@
-// How Voice Autopilot compares what it hears with a pangti, keeping the pangti exactly as the
+// How Khalis Autopilot compares what it hears with a pangti, keeping the pangti exactly as the
 // database gives it.
 //
 // A pangti is Satguru's Bani: it is never altered, not even in memory for a comparison. A

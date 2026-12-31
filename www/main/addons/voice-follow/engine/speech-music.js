@@ -2,7 +2,7 @@
 // ONNX export) tells spoken audio (Ardas, katha, announcements) from kirtan, which the
 // Gurbani model cannot: katha about a Shabad shares its words. Optional: downloaded once in
 // the background (16 MB, size and SHA-256 checked) and, until it is there or if it fails,
-// Voice Autopilot works exactly as without it.
+// Khalis Autopilot works exactly as without it.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');

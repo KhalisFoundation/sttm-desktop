@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { i18n } from '../../../common/i18n';
 
-// First-launch callout for the Voice Autopilot tab: shown once per computer (bump the version to
+// First-launch callout for the Khalis Autopilot tab: shown once per computer (bump the version to
 // show it again after a big change). Start opens the tab; Not now just hides it.
 const INTRO_VERSION = 1;
 const KEY = 'vfIntroSeen';

@@ -8,7 +8,7 @@ const speechChoice = require('../engine/model-choice');
 const speechModel = require('../engine/speech-model');
 const { settings } = require('../../../../configs/user-settings.json');
 
-// Voice Autopilot's own options, behind a gear on the Autopilot tab, so they no longer sit in the
+// Khalis Autopilot's own options, behind a gear on the Autopilot tab, so they no longer sit in the
 // main Settings list.
 const Chip = ({ id, label, tip, on, onChange }) => (
   <button

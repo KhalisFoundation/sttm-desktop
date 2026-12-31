@@ -1,4 +1,4 @@
-// The "Recording" sign at the right of the workspace bar. It shows only while Voice Autopilot's
+// The "Recording" sign at the right of the workspace bar. It shows only while Khalis Autopilot's
 // sound is being recorded, which happens only after the sevadaar turned that on in Settings
 // (engine/recorder.js). Pointing at it says why it is recording and offers to turn it off.
 import React, { useEffect, useRef, useState } from 'react';

@@ -1,5 +1,5 @@
-// "Check this computer" — one quiet line under the mic picker in the Voice Autopilot panel (shown only
-// while Voice Autopilot is not listening). Runs engine/hwcheck.js (~5-10 s), shows a one-line verdict
+// "Check this computer" — one quiet line under the mic picker in the Khalis Autopilot panel (shown only
+// while Khalis Autopilot is not listening). Runs engine/hwcheck.js (~5-10 s), shows a one-line verdict
 // against the minimum bar for the experimental build, and lets a tester copy the details for Slack.
 // The last result is kept per computer (localStorage) and written to the diagnostics log, so a session
 // with problems can be checked against the computer's own result.
