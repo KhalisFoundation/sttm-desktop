@@ -1,11 +1,11 @@
-// Help links for the Voice Autopilot panel: the setup guide (a PDF shipped inside the app, so it opens
+// Help links for the Khalis Autopilot panel: the setup guide (a PDF shipped inside the app, so it opens
 // with no internet at the Gurdwara Sahib) and the testers' WhatsApp group.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
 const WHATSAPP_URL = 'https://chat.whatsapp.com/BiAFUXGQk67KMbrVkNVGWn';
-const GUIDE_FILE = 'voice-autopilot-guide.pdf';
+const GUIDE_FILE = 'khalis-autopilot-guide.pdf';
 // Online copy of the same guide, opened only when the shipped PDF cannot be opened.
 const GUIDE_URL =
   'https://drive.google.com/file/d/12CqWkjoGM37xLA3AizYyD0UH9znLsbOW/view?usp=sharing';

@@ -1,4 +1,4 @@
-// The page of connect-guide.test.js: the real reminder strip and connection guide in real React.
+// The page of connect-guide.test.js: the real microphone warning and connection guide in real React.
 // Texts show as their keys, so the checks do not depend on the wording.
 const path = require('path');
 const { createRequire } = require('module');
@@ -34,7 +34,6 @@ function load(file) {
 }
 
 const MicAdvice = load(path.join(MAIN, 'addons/voice-follow/components/MicAdvice.jsx')).default;
-const { resetRun } = require(path.join(MAIN, 'addons/voice-follow/components/micReminder'));
 
 const LAPTOP = { deviceId: 'laptop', label: 'Built-in Microphone' };
 const MIXER = { deviceId: 'mixer', label: 'Scarlett Solo USB' };
@@ -54,24 +53,24 @@ const click = async (selector, nth = 0) => {
   el.click();
   await settle();
 };
+const warned = () => all('.vf-mic-warn').length === 1;
 const title = () => document.querySelector('#vf-cg-title').textContent;
 
 // The guide open on a computer with these microphones, listening through the laptop's.
 const open = async (mics, onPhone) => {
   localStorage.clear();
-  resetRun();
   const now = {};
   const Panel = () => {
     const [micId, setMicId] = React.useState('laptop');
     now.mic = micId;
     const shownMic = mics.find((d) => d.deviceId === micId);
     const guide = { mics, shownMic, chosenMic: micId, onPickMic: setMicId, onStart() {}, onPhone };
-    return React.createElement(MicAdvice, { label: shownMic.label, where: 'strip', guide });
+    return React.createElement(MicAdvice, { label: shownMic.label, guide });
   };
   const root = createRoot(document.getElementById('root'));
   root.render(React.createElement(Panel));
   await settle();
-  await click('.vf-mic-strip-how');
+  await click('.vf-mic-warn-how');
   return { now, close: () => root.unmount() };
 };
 const escape = async () => {
@@ -107,9 +106,11 @@ exports.walk = async () => {
 
   guide = await open([LAPTOP, MIXER]);
   await click('.vf-cg-card', 0);
+  seen.warning = { mixerPicked: warned(), guideOpen: all('.vf-cg').length > 0 };
   seen.closedEarly = { during: guide.now.mic };
   await escape();
   seen.closedEarly.after = guide.now.mic;
+  seen.warning.laptopBack = warned();
   guide.close();
 
   guide = await open([LAPTOP, MIXER]);
@@ -127,6 +128,12 @@ exports.walk = async () => {
   await click('.vf-cg-card', 1); // Keep the laptop mic
   seen.keptLaptop.after = guide.now.mic;
   seen.keptLaptop.open = all('.vf-cg').length > 0;
+  seen.warning.keptLaptop = warned();
+  await click('.vf-mic-warn-how');
+  await otherOptions();
+  await click('.vf-cg-card', 2); // Set it up later
+  seen.warning.later = warned() && all('.vf-cg').length === 0;
+  seen.warning.buttons = all('.vf-mic-warn button').length;
   guide.close();
   return seen;
 };

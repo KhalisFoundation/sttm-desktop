@@ -1,6 +1,6 @@
-// Opt-in recording of the sound Voice Autopilot listens to, to help improve it.
+// Opt-in recording of the sound Khalis Autopilot listens to, to help improve it.
 //  - Off unless the sevadaar turns on Settings > Other Options > "Record audio to improve
-//    Voice Autopilot". Runs only while Voice Autopilot is running: the caller pushes the very
+//    Khalis Autopilot". Runs only while Khalis Autopilot is running: the caller pushes the very
 //    chunks Autopilot hears, so nothing is recorded when it is stopped.
 //  - Saved on this computer only, under <userData>/voice-follow/recordings/<start time>/ as
 //    16 kHz mono WAV parts, with a small session.json (times, versions, the session id that
@@ -173,7 +173,7 @@ function createRecorder({ root, freeBytes = diskFree, now = Date.now, keepBytes 
     }
   };
 
-  // One chunk of what Voice Autopilot hears (mono float PCM). Returns whether it was recorded.
+  // One chunk of what Khalis Autopilot hears (mono float PCM). Returns whether it was recorded.
   const push = (pcm, sampleRate, meta = {}) => {
     if (!pcm || !pcm.length || !sampleRate) return !!S;
     if (S && S.sampleRate !== sampleRate) stop(); // the microphone changed: a new recording

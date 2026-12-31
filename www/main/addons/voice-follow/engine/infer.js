@@ -3,7 +3,7 @@
 /* eslint-disable max-classes-per-file, prefer-destructuring, no-continue, no-restricted-syntax */
 // Shared karansea CTC inference core (JS port of the numpy bits).
 // onnxruntime-node is a native addon. Load it on first use, not when the app opens: on a PC that
-// cannot load it (old CPU, missing Microsoft C++ runtime) only Voice Autopilot fails, with a message,
+// cannot load it (old CPU, missing Microsoft C++ runtime) only Khalis Autopilot fails, with a message,
 // instead of the whole window staying white.
 let ortModule = null;
 const ort = () => {

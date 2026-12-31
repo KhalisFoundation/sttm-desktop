@@ -10,12 +10,16 @@ const analytics = remote.getGlobal('analytics');
 const themeObjects = require('../../../configs/overlay_presets.json');
 
 export const ThemeSelector = () => {
-  const { setOverlayTheme, setTextColor, setBgColor, setGurbaniTextColor } = useStoreActions(
-    (state) => state.baniOverlay,
-  );
-  const { overlayTheme, gurbaniTextColor, textColor, bgColor } = useStoreState(
-    (state) => state.baniOverlay,
-  );
+  const {
+    setOverlayTheme,
+    setTextColor,
+    setBgColor,
+    setGurbaniTextColor,
+    setPunjabiColor,
+    setTransliterationColor,
+  } = useStoreActions((state) => state.baniOverlay);
+  const { overlayTheme, gurbaniTextColor, textColor, bgColor, punjabiColor, transliterationColor } =
+    useStoreState((state) => state.baniOverlay);
   // Older saved settings hold the theme in kebab case (the default is "a-new-day").
   const currentTheme = convertToCamelCase(overlayTheme);
 
@@ -26,6 +30,13 @@ export const ThemeSelector = () => {
     }
     if (clickedThemeObj.textColor !== textColor) {
       setTextColor(clickedThemeObj.textColor);
+    }
+    // A theme colors all the text: these two take the translation's color again.
+    if (punjabiColor !== null) {
+      setPunjabiColor(null);
+    }
+    if (transliterationColor !== null) {
+      setTransliterationColor(null);
     }
     if (clickedThemeObj.gurbaniTextColor !== gurbaniTextColor) {
       setGurbaniTextColor(clickedThemeObj.gurbaniTextColor);

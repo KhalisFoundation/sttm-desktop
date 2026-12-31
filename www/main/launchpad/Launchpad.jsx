@@ -54,7 +54,7 @@ const Launchpad = () => {
   const { setOverlayScreen } = useStoreActions((actions) => actions.app);
   const userSettings = useStoreState((state) => state.userSettings);
   const { currentWorkspace, defaultPaneId } = userSettings;
-  // Voice Autopilot runs only where it is open and switched on (navigator/search SearchPane shows the tab).
+  // Khalis Autopilot runs only where it is open and switched on (navigator/search SearchPane shows the tab).
   const autopilotOpen =
     userSettings.voiceFollowEnabled !== false &&
     accessFor(appState.autopilotLevel, !!appState.userToken, appState.autopilotRequest) === 'open';
@@ -324,7 +324,7 @@ const Launchpad = () => {
           <Navigator />
         </InputContext.Provider>
         {autopilotOpen && (
-          <ErrorBoundary label="voice-autopilot">
+          <ErrorBoundary label="khalis-autopilot">
             <VoiceFollow />
           </ErrorBoundary>
         )}

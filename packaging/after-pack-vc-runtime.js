@@ -1,6 +1,6 @@
 /* eslint-disable no-console */
 // electron-builder afterPack hook (Windows only): put the Microsoft Visual C++ runtime DLLs next to
-// Voice Autopilot's speech engine (onnxruntime-node) inside the packed app.
+// Khalis Autopilot's speech engine (onnxruntime-node) inside the packed app.
 //
 // onnxruntime.dll and onnxruntime_binding.node import MSVCP140.dll, MSVCP140_1.dll,
 // MSVCP140_ATOMIC_WAIT.dll, VCRUNTIME140.dll and VCRUNTIME140_1.dll. Electron itself does not ship

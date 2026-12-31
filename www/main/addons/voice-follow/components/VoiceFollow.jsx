@@ -7,18 +7,19 @@ import { filterRequiredVerseItems } from '../../../navigator/shabad/utils/filter
 import { loadBani as loadBaniRows } from '../../../navigator/utils/load-bani';
 import { useNewShabad } from '../../../navigator/search/hooks/use-new-shabad';
 import updateMultipane from '../../../navigator/search/utils/update-multipane';
-import resultsTranslit from '../../../common/utils/results-translit';
+import resultsTranslit, { resultsTranslitChoice } from '../../../common/utils/results-translit';
 import { VoiceWave } from '../../../common/sttm-ui';
 import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
-import HwCheck from './HwCheck';
+import AutopilotSettingsPanel from './AutopilotSettingsPanel';
+import { HwTick } from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
+import PresenceCheck from './PresenceCheck';
 
 const anvaad = require('anvaad-js');
 const { ipcRenderer, shell } = require('electron');
 const banidb = require('../../../banidb');
-const aiTranslationDB = require('../../../banidb/pss-db');
 const { slideStrings } = require('../../../common/constants/slidedb');
 // In-process native engine (onnxruntime-node): no Python sidecar, no websocket.
 const engine = require('../engine');
@@ -54,6 +55,19 @@ const { createBoard, mergeTranscript, switchProgress } = require('./liveBoard');
 const { createShelf } = require('./candidateShelf');
 const { installDemoAudio } = require('./devAudio');
 const { vfAnalytics, createRunStats } = require('./vfAnalytics');
+const { createPresence } = require('./presence');
+
+// Is somebody watching? (presence.js). Developers: VF_PRESENCE_S=30 asks after 30 s, and counts as
+// unanswered 30 s later (and shakes after 30 s more).
+const PRESENCE_TEST_MS = Number(process.env.VF_PRESENCE_S) * 1000 || undefined;
+const PRESENCE_TICK_MS = PRESENCE_TEST_MS ? 1000 : 10000;
+const PRESENCE_FIX_MS = 45000; // how long "Fix it" keeps saying what to do
+const presence = createPresence({
+  askAfterMs: PRESENCE_TEST_MS,
+  akhandAskAfterMs: PRESENCE_TEST_MS,
+  noticeAfterMs: PRESENCE_TEST_MS,
+  onOutcome: (how, seconds) => vfAnalytics.track('vf_presence', { label: how, value: seconds }),
+});
 
 /* global __recordRoute -- set by the benchmark only */
 installDemoAudio(); // developer demos only (VF_DEMO_WAV); a no-op otherwise
@@ -983,7 +997,7 @@ const AKHAND_SECTION_BANIS = new Set([
 const PAATH_SEQ_BACKS = 2; // moves back of 2+ pangtis that end it (kirtan returns; a reader rarely does)
 // Akhand Paath following switches the projector to STTM's Akhand Paath view (see syncAkpViewRef).
 const AUTO_AKHAND_VIEW = true;
-// The view is a saved STTM setting: remembered here while Voice Autopilot has it on, so a view
+// The view is a saved STTM setting: remembered here while Khalis Autopilot has it on, so a view
 // left on when STTM closed (or crashed) mid Akhand Paath is put back at the next launch.
 const AKP_VIEW_KEY = 'vf-akhand-view-ours';
 const PAATH_SEQ_OFF = { on: false, streak: 0, backs: 0, cross: { sid: null, n: 0 }, back: null };
@@ -1360,88 +1374,31 @@ const toAkhar = shownText;
 // Gurbani in the app's Gurmukhi font.
 const Gurmukhi = ({ text }) => <span className="gurmukhi">{toAkhar(text)}</span>;
 Gurmukhi.propTypes = { text: PropTypes.string };
-// With Voice Autopilot's own "Transliteration" option on, a pangti from the database gets its
-// transliteration under it. Never used for the heard words (those are the model's, not Bani).
+// The transliteration chosen in Khalis Autopilot's settings, under a pangti from the database. Never used
+// for the heard words (those are the model's, not Bani).
+const useTranslitChoice = () =>
+  resultsTranslitChoice(useStoreState((state) => state.userSettings.autopilotTransliteration));
 const LineTranslit = ({ text }) => {
-  const on = useStoreState((state) => state.userSettings.autopilotTransliteration);
-  if (!on || !text) return null;
-  return <span className="vf2-translit">{resultsTranslit(toAkhar(text))}</span>;
-};
-LineTranslit.propTypes = { text: PropTypes.string };
-// With the "English" option on, a pangti gets its English translation from the database, looked
-// up by verse ID, in the English source chosen for the slides. Read-only; cached per verse.
-const englishCache = new Map();
-const englishOf = (verseId, source) => {
-  const key = `${verseId}:${source}`;
-  if (!englishCache.has(key)) {
-    englishCache.set(
-      key,
-      Promise.resolve()
-        .then(() =>
-          // An AI source has no text for some pangtis (or is not downloaded yet): show the
-          // database's own English there, as the slide does.
-          Promise.resolve(
-            aiTranslationDB.isAiSource(source)
-              ? aiTranslationDB.getTranslation(verseId, source)
-              : '',
-          ).then(
-            (ai) =>
-              ai ||
-              banidb
-                .getVerseTranslations(verseId)
-                .then((t) => (t && t.en && (t.en[source] || t.en.bdb)) || ''),
-          ),
-        )
-        .catch(() => ''),
-    );
-  }
-  return englishCache.get(key);
-};
-// A newly downloaded AI translations file replaces what was looked up before it.
-aiTranslationDB.onUpdate(() => englishCache.clear());
-const LineEnglish = ({ verseId }) => {
-  const on = useStoreState((state) => state.userSettings.autopilotEnglish);
-  const source = useStoreState((state) => state.userSettings.translationEnglishSource) || 'bdb';
-  const [text, setText] = useState('');
-  useEffect(() => {
-    let live = true;
-    setText('');
-    if (on && verseId != null) englishOf(verseId, source).then((t) => live && setText(t || ''));
-    return () => {
-      live = false;
-    };
-  }, [on, verseId, source]);
-  if (!on || verseId == null) return null;
-  // Its line is kept while the translation loads, so the card does not shrink and grow again.
+  const choice = useTranslitChoice();
+  if (choice === 'none' || !text) return null;
   return (
-    <span className="vf2-english" lang="en">
-      {text || '\u00a0'}
+    <span className={`vf2-translit is-${choice}`} lang={choice === 'hindi' ? 'hi' : 'en'}>
+      {resultsTranslit(toAkhar(text), choice)}
     </span>
   );
 };
-LineEnglish.propTypes = { verseId: PropTypes.number };
-// A pangti's extras under it: transliteration and/or English, each only when its option is on.
-const LineExtras = ({ text, verseId }) => (
-  <>
-    <LineTranslit text={text} />
-    <LineEnglish verseId={verseId} />
-  </>
-);
-LineExtras.propTypes = { text: PropTypes.string, verseId: PropTypes.number };
-// The next pangti: unchanged markup when both options are off (the row's ellipsis rules expect it).
-const NextPangti = ({ text, verseId }) => {
-  const { autopilotTransliteration, autopilotEnglish } = useStoreState(
-    (state) => state.userSettings,
-  );
-  if (!autopilotTransliteration && !autopilotEnglish) return <Gurmukhi text={text} />;
+LineTranslit.propTypes = { text: PropTypes.string };
+// The next pangti: unchanged markup without a transliteration (the row's ellipsis rules expect it).
+const NextPangti = ({ text }) => {
+  if (useTranslitChoice() === 'none') return <Gurmukhi text={text} />;
   return (
     <span className="vf2-next-text">
       <Gurmukhi text={text} />
-      <LineExtras text={text} verseId={verseId} />
+      <LineTranslit text={text} />
     </span>
   );
 };
-NextPangti.propTypes = { text: PropTypes.string, verseId: PropTypes.number };
+NextPangti.propTypes = { text: PropTypes.string };
 // A line with the heard words in bold, so a candidate shows why it is there.
 const MarkedLine = ({ line, keys }) => {
   const words = lineWordsOf(line);
@@ -2157,7 +2114,7 @@ const VoiceFollow = () => {
   const saveAudio = useStoreState((state) => state.userSettings.improveVoiceFollow) !== false;
   const saveAudioRef = useRef(true);
   saveAudioRef.current = saveAudio;
-  // Settings > Other Options > "Record audio to improve Voice Autopilot" (off unless turned on):
+  // Settings > Other Options > "Record audio to improve Khalis Autopilot" (off unless turned on):
   // once the sevadaar has also agreed to the notice (RecordingConsent.jsx), what Autopilot hears
   // is saved while it runs, and the workspace bar shows the Recording sign.
   const recordAudio =
@@ -2177,7 +2134,7 @@ const VoiceFollow = () => {
     },
     [setRecordingLive],
   );
-  // Gear menu > "Next pangti speed" (starts at the default in user-settings.json): the Paath
+  // Gear menu > "Verse Switch" (starts at the default in user-settings.json): the Paath
   // follower reads it on every window, so a change applies to the Paath being read.
   const paathEarly = useStoreState((state) => state.userSettings.autopilotPaathEarly);
   useEffect(() => {
@@ -2185,14 +2142,14 @@ const VoiceFollow = () => {
   }, [paathEarly]);
   const ringRef = useRef(null); // rolling audio for corrections
   const sessionIdRef = useRef(null);
-  // Akhand Paath view (AUTO_AKHAND_VIEW): while Voice Autopilot drives the screen through an
+  // Akhand Paath view (AUTO_AKHAND_VIEW): while Khalis Autopilot drives the screen through an
   // Akhand Paath (after the reading first crossed into a next Shabad), the projector shows
   // STTM's own Akhand Paath view: the whole Shabad, the current pangti highlighted, so the
   // sangat reads on and a change a moment late does not matter. Put back when it ends. Never
   // while the sevadaar drives; a view the sevadaar turned on or off themselves is left alone.
   const akhandpatt = useStoreState((state) => state.userSettings.akhandpatt);
   const setAkhandpatt = useStoreActions((actions) => actions.userSettings.setAkhandpatt);
-  const akpViewRef = useRef({ on: false }); // true = Voice Autopilot turned the view on
+  const akpViewRef = useRef({ on: false }); // true = Khalis Autopilot turned the view on
   const akpStoreRef = useRef(null);
   akpStoreRef.current = { akhandpatt, setAkhandpatt };
   const syncAkpViewRef = useRef(null);
@@ -2221,7 +2178,7 @@ const VoiceFollow = () => {
       sessionLog.logEvent('akhand_view', { session: sessionIdRef.current, on: false });
     }
   };
-  // At launch: a view Voice Autopilot left on (STTM closed mid Akhand Paath) goes back off.
+  // At launch: a view Khalis Autopilot left on (STTM closed mid Akhand Paath) goes back off.
   useEffect(() => {
     try {
       if (window.localStorage.getItem(AKP_VIEW_KEY) !== '1') return;
@@ -2340,6 +2297,10 @@ const VoiceFollow = () => {
     if (autopilotSlot) warmModel(0);
   }, [autopilotSlot]);
   const setAutopilotLive = useStoreActions((actions) => actions.app.setAutopilotLive);
+  const setAutopilotEnabled = useStoreActions((actions) => actions.app.setAutopilotEnabled);
+  // "Still following along?": '' | 'ask' | 'unanswered' | 'urgent' | 'fix' (the tab's dot shows it too).
+  const presenceView = useStoreState((state) => state.app.autopilotPresence);
+  const setPresenceView = useStoreActions((actions) => actions.app.setAutopilotPresence);
 
   const followerRef = useRef(null); // Follower (track a known shabad/bani)
   const recognizerRef = useRef(null); // Recognizer (blind auto-detect)
@@ -2786,7 +2747,7 @@ const VoiceFollow = () => {
   // One step of the not-Gurbani slide. d: { hop, s, word } for a decode (s: how well it fits
   // the Shabad on screen; word: words, not letters), { follow } for the follower moving on, or
   // null for an audio chunk (pcm). Only
-  // while Voice Autopilot follows a Shabad it put on screen; never during a crossed Akhand
+  // while Khalis Autopilot follows a Shabad it put on screen; never during a crossed Akhand
   // Paath; never over a slide it did not put up; only ever takes down its own slide.
   // Every NG_SM_WINDOW_S of audio the loop processes goes to the speech-music classifier (one
   // at a time; nothing when the model is not loaded). Results: { t, plain } for NG_TALK_MS.
@@ -4112,7 +4073,7 @@ const VoiceFollow = () => {
     // Ceremonies (Anand Karaj, Antam Sanskar, …) are free-form and not supported.
     if (isCeremonyBani) {
       setStatus('error');
-      setDetail("Voice Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
+      setDetail("Khalis Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
       return;
     }
     const isBani = isSundarGutkaBani && !!sundarGutkaBaniId;
@@ -5485,6 +5446,7 @@ const VoiceFollow = () => {
   // A sevadaar tap: adopt this shabad NOW through the same path every automatic
   // lock and switch uses, so following, the return slot and every rule behave
   // exactly as after an automatic switch. Nothing is remembered about the tap.
+  const answerPresenceRef = useRef(() => {}); // set below, where the run is known to be visible
   const pickCandidate = useCallback(
     async (c) => {
       if (!c || c.shabadId == null || lockingRef.current) return;
@@ -5507,6 +5469,7 @@ const VoiceFollow = () => {
         return;
       }
       vetoRef.current = null;
+      answerPresenceRef.current('change');
       // The screen change this tap makes (after the follower is built) is the sevadaar's.
       vfScreenRef.current.tapUntil = Date.now() + 10000;
       autopilotLock({ shabadId: c.shabadId, verseId: c.verseId, verse }, { manual: true });
@@ -7095,6 +7058,9 @@ const VoiceFollow = () => {
             }
           }
         }
+        // Nobody answers "Still following along?": a new Shabad needs a little more evidence. Not an Akhand
+        // Paath, which goes on to the next Shabad all the time.
+        const unwatchedExtra = paathSeqRef.current.on ? 0 : presence.extraWins();
         const stepSlot = (slot, sCand, lineIdx = -1) => {
           // Suppress confirmation only for identities in the tied leader set.
           const vetoed =
@@ -7131,7 +7097,7 @@ const VoiceFollow = () => {
             )
           ) {
             slot.lastScore = sCand; // eslint-disable-line no-param-reassign
-            return slot.wins >= SWITCH_CONFIRM; // a shared line: hold the count
+            return slot.wins >= SWITCH_CONFIRM + unwatchedExtra; // a shared line: hold the count
           }
           slot.wins = step.wins; // eslint-disable-line no-param-reassign
           const isNextPiece = !!(medleyNext && medleyNext.has(slot.shabadId));
@@ -7226,7 +7192,8 @@ const VoiceFollow = () => {
             Date.now() - fragRef.current.since < PC_FRAGMENT_COOLDOWN_S * 1000
           )
             assisted = false;
-          const bar = assisted ? Math.max(1, needed - 1) : needed;
+          const bar =
+            (assisted ? Math.max(1, needed - 1) : needed) + (isNextPiece ? 0 : unwatchedExtra);
           const commit = slot.wins >= (isNextPiece ? Math.max(1, bar - AARTI_NEXT_EASE) : bar);
           if (spanBlocks(commit)) return false;
           return commit;
@@ -8061,7 +8028,7 @@ const VoiceFollow = () => {
             engine.pace.tierName() === 'sync' &&
             (ngs.ours || Date.now() - lastRead >= READ_TIER_IDLE_MS);
           engine.pace.setScoped(readOn && !readOver);
-          // Akhand Paath view on the projector while Voice Autopilot drives a crossed reading.
+          // Akhand Paath view on the projector while Khalis Autopilot drives a crossed reading.
           syncAkpViewRef.current(
             visibleRef.current &&
               phaseRef.current === 'following' &&
@@ -8508,7 +8475,7 @@ const VoiceFollow = () => {
       // Switched to an unsupported content type — stop cleanly.
       stop();
       setStatus('error');
-      setDetail("Voice Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
+      setDetail("Khalis Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
       return;
     }
     let key = null;
@@ -8623,6 +8590,51 @@ const VoiceFollow = () => {
   useEffect(() => {
     setAutopilotLive(active);
   }, [active, setAutopilotLive]);
+  // Is somebody watching? (presence.js). It asks only about a pangti that is being followed on screen.
+  const canAskRef = useRef(false);
+  canAskRef.current = active && !!currentView && !ngHoldView && !isMiscSlide;
+  const answerPresence = (how) => {
+    presence.answer(how);
+    setPresenceView(how === 'fix' ? 'fix' : '');
+  };
+  answerPresenceRef.current = answerPresence;
+  useEffect(() => {
+    if (!active) return undefined;
+    presence.begin();
+    let at = null; // Chromium also sends mousemove when the page moves under a still mouse
+    const onMove = (e) => {
+      const moved = at && (at.x !== e.screenX || at.y !== e.screenY);
+      at = { x: e.screenX, y: e.screenY };
+      if (moved) presence.used();
+    };
+    // 'vf-presence': a Sync controller with the right PIN (bani-controller/hooks/use-socket-listeners.js).
+    const uses = ['mousedown', 'wheel', 'keydown', 'touchstart', 'vf-presence'];
+    window.addEventListener('mousemove', onMove, { passive: true, capture: true });
+    uses.forEach((name) =>
+      window.addEventListener(name, presence.used, { passive: true, capture: true }),
+    );
+    let shown = '';
+    const timer = setInterval(() => {
+      const state = presence.tick({
+        akhand: paathSeqRef.current.on,
+        canAsk: canAskRef.current,
+      });
+      if (state && state !== shown) setPresenceView(state);
+      shown = state;
+    }, PRESENCE_TICK_MS);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('mousemove', onMove, { capture: true });
+      uses.forEach((name) => window.removeEventListener(name, presence.used, { capture: true }));
+      presence.end();
+      setPresenceView('');
+    };
+  }, [active, setPresenceView]);
+  useEffect(() => {
+    if (presenceView !== 'fix') return undefined;
+    const timer = setTimeout(() => setPresenceView(''), PRESENCE_FIX_MS);
+    return () => clearTimeout(timer);
+  }, [presenceView, setPresenceView]);
   // Recording ends the moment Autopilot stops or the setting is turned off (also from the sign).
   useEffect(() => {
     if (active && recordAudio) return;
@@ -8672,7 +8684,7 @@ const VoiceFollow = () => {
   const chooseMic = (deviceId) => {
     setMicId(deviceId);
     saveMicPref(deviceId);
-    // An iPhone picked by hand is picked on purpose: no microphone reminder for it.
+    // An iPhone picked by hand is picked on purpose: no microphone warning for it.
     const picked = mics.list.find((d) => d.deviceId === deviceId);
     if (picked && isPhoneInput(picked.label)) micReminder.choose(picked.label, 'phone');
   };
@@ -8702,11 +8714,11 @@ const VoiceFollow = () => {
   // Human-readable status line (avoids surfacing internal states like "idle").
   let statusText =
     status === 'idle'
-      ? 'Press Start for Voice Autopilot'
+      ? 'Press Start for Khalis Autopilot'
       : `${STATUS_LABEL[status] || status}${detail ? ` · ${detail}` : ''}`;
-  if (hiddenRun || (SHADOW_BUILD && !active)) statusText = 'Press Start for Voice Autopilot';
+  if (hiddenRun || (SHADOW_BUILD && !active)) statusText = 'Press Start for Khalis Autopilot';
   if (status === 'error' && modelProblem && !hiddenRun)
-    statusText = `Voice Autopilot cannot start: ${modelProblem}`;
+    statusText = `Khalis Autopilot cannot start: ${modelProblem}`;
 
   // Live stats (shown while listening). Word is 1-based like the line; confidence
   // reads as a friendly percentage.
@@ -8787,6 +8799,9 @@ const VoiceFollow = () => {
         (recent && key === sc.prevKey);
       if (appOwned || t < sc.tapUntil) return;
       vfAnalytics.correction(r.manual(key !== prevKey ? 'shabad' : 'pangti'));
+      // Changing the screen answers "Still following along?". Only with the computer (or a controller) just
+      // used: a change of Autopilot's own taken for the sevadaar's must not count as somebody there.
+      if (presence.usedWithin(3000)) answerPresenceRef.current('change');
     } catch (_) {
       /* usage counts never get in the way */
     }
@@ -8938,21 +8953,12 @@ const VoiceFollow = () => {
   }
   // The next pangti: from the follower's position, else the line after the one on screen.
   let nextLine = null;
-  let nextVerseId = null;
   let atEnd = false;
-  // Verse IDs of the live and next pangtis (the profile keeps one per display line), so the
-  // English translation is looked up by ID.
-  const profVerses = (curProfileRef.current && curProfileRef.current.verses) || null;
-  const verseIdAt = (i) => (profVerses && i >= 0 && profVerses[i] ? profVerses[i].verseId : null);
-  let liveIdx = posIsCurrent ? pos.lineIndex : -1;
-  if (liveIdx < 0 && liveLine && profLines) liveIdx = profLines.findIndex((l) => l === liveLine);
-  const liveVerseId = verseIdAt(liveIdx);
   if (showNext && currentView && profLines) {
     let at = posIsCurrent ? pos.lineIndex : -1;
     if (at < 0 && liveLine) at = profLines.findIndex((l) => l === liveLine);
     if (at >= 0 && at + 1 < profLines.length) {
       nextLine = profLines[at + 1] || null;
-      nextVerseId = verseIdAt(at + 1);
     }
     // On the last pangti there is no next one: the row says so instead of standing empty.
     else if (at >= 0 && at + 1 >= profLines.length) atEnd = true;
@@ -9121,8 +9127,8 @@ const VoiceFollow = () => {
   );
 
   const ratingAsk = SHADOW_BUILD && !active && askRating && (
-    <div className="vf-rate" role="group" aria-label="How did Voice Autopilot do?">
-      <span>How did Voice Autopilot do?</span>
+    <div className="vf-rate" role="group" aria-label="How did Khalis Autopilot do?">
+      <span>How did Khalis Autopilot do?</span>
       <button type="button" onClick={() => rate('up')} title="Good" aria-label="Good">
         👍
       </button>
@@ -9145,7 +9151,21 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
-  // What the connection guide (opened from the microphone reminder) needs: the same picker as the
+  // The details form was just sent: start as if Start were pressed, once. The slot is there only when the
+  // panel itself is on screen, so this waits for the welcome and for the Autopilot tab.
+  const startAsked = useStoreState((state) => state.app.autopilotStartAsked);
+  const setStartAsked = useStoreActions((actions) => actions.app.setAutopilotStartAsked);
+  const startAskedRef = useRef(false); // already acted on
+  useEffect(() => {
+    if (!startAsked || !autopilotSlot || startAskedRef.current) return;
+    startAskedRef.current = true;
+    setStartAsked(false);
+    checkMicAccess().then((blocked) => {
+      // Start pressed meanwhile (visibleRef): never start twice, or stop what runs.
+      if (!blocked && !visibleRef.current) onMainClick();
+    });
+  }, [startAsked, autopilotSlot]);
+  // What the connection guide (opened from the microphone warning) needs: the same picker as the
   // start screen, and Start.
   const connectGuide = {
     mics: mics.list,
@@ -9154,80 +9174,117 @@ const VoiceFollow = () => {
     onPickMic: chooseMic,
     onStart: onMainClick,
   };
+  // Not listening: the start screen (or the blocked microphone) over a row with the computer check and the
+  // help links, and beside them the settings when open (from the gear, SearchPane.jsx, or the check).
+  const settingsView = useStoreState((state) => state.app.autopilotSettingsView);
+  const setSettingsView = useStoreActions((actions) => actions.app.setAutopilotSettingsView);
   const autopilotView = (
-    <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
-      {!active && !micDenied && (
-        <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" guide={connectGuide} />
-      )}
-      {!active && micDenied && (
-        <div className="vf-ap-start is-denied">
-          <div className="vf-ap-mic-off" aria-hidden="true">
-            <i className="fa fa-microphone" />
-          </div>
-          <div className="vf-ap-start-text">
-            <div className="vf-ap-start-title">{i18n.t('VOICE_FOLLOW.MIC_DENIED_TITLE')}</div>
-            <div className="vf-ap-start-desc">
-              {i18n.t(MIC_DENIED_DESC[os.platform()] || 'VOICE_FOLLOW.MIC_DENIED_DESC')}
+    <div
+      className={`vf-autopilot${active ? ' is-active' : ' is-idle is-split'}`}
+      data-vf-cards={cardStyle}
+    >
+      {!active && (
+        <>
+          <div className="vf-ap-main">
+            <div className="vf-ap-body">
+              {micDenied ? (
+                <div className="vf-ap-start is-denied">
+                  <div className="vf-ap-mic-off" aria-hidden="true">
+                    <i className="fa fa-microphone" />
+                  </div>
+                  <div className="vf-ap-start-text">
+                    <div className="vf-ap-start-title">
+                      {i18n.t('VOICE_FOLLOW.MIC_DENIED_TITLE')}
+                    </div>
+                    <div className="vf-ap-start-desc">
+                      {i18n.t(MIC_DENIED_DESC[os.platform()] || 'VOICE_FOLLOW.MIC_DENIED_DESC')}
+                    </div>
+                  </div>
+                  <div className="vf-ap-actions">
+                    {micSettingsUrl && (
+                      <button
+                        type="button"
+                        className="vf2-switch is-primary"
+                        onClick={openMicSettings}
+                      >
+                        {i18n.t('VOICE_FOLLOW.OPEN_SETTINGS')}
+                      </button>
+                    )}
+                    <button type="button" className="vf2-switch" onClick={retryMic}>
+                      {i18n.t('VOICE_FOLLOW.TRY_AGAIN')}
+                    </button>
+                  </div>
+                  {ratingAsk}
+                </div>
+              ) : (
+                <div className="vf-ap-start">
+                  <button
+                    type="button"
+                    className="vf-ap-mic"
+                    onClick={onMainClick}
+                    title={startTitle}
+                    aria-label={startTitle}
+                  >
+                    <i className="fa fa-microphone" aria-hidden="true" />
+                  </button>
+                  <div className="vf-ap-start-text">
+                    <button type="button" className="vf2-switch vf-ap-go" onClick={onMainClick}>
+                      {startTitle}
+                    </button>
+                    <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
+                    <div className="vf-ap-start-desc is-stay">
+                      {i18n.t('VOICE_FOLLOW.START_STAY')}
+                    </div>
+                  </div>
+                  <MicAdvice label={shownMic ? shownMic.label : ''} guide={connectGuide}>
+                    <span className="vf-ap-source-pick">
+                      <select
+                        value={shownMic ? shownMic.deviceId : ''}
+                        title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
+                        aria-label={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
+                        onChange={(e) => chooseMic(e.target.value)}
+                      >
+                        {!shownMic && (
+                          <option value="">{i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}</option>
+                        )}
+                        {mics.list.map((d) => (
+                          <option key={d.deviceId} value={d.deviceId}>
+                            {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
+                          </option>
+                        ))}
+                      </select>
+                    </span>
+                  </MicAdvice>
+                  {dlBar}
+                  {status === 'error' && <div className="vf-status">{statusText}</div>}
+                  {ratingAsk}
+                </div>
+              )}
+            </div>
+            <div className="vf-ap-foot">
+              <HwTick onOpen={() => setSettingsView('advanced')} />
+              <HelpLinks />
             </div>
           </div>
-          <div className="vf-ap-actions">
-            {micSettingsUrl && (
-              <button type="button" className="vf2-switch is-primary" onClick={openMicSettings}>
-                {i18n.t('VOICE_FOLLOW.OPEN_SETTINGS')}
-              </button>
-            )}
-            <button type="button" className="vf2-switch" onClick={retryMic}>
-              {i18n.t('VOICE_FOLLOW.TRY_AGAIN')}
-            </button>
-          </div>
-          {ratingAsk}
-        </div>
-      )}
-      {!active && !micDenied && (
-        <div className="vf-ap-start">
-          <button
-            type="button"
-            className="vf-ap-mic"
-            onClick={onMainClick}
-            title={startTitle}
-            aria-label={startTitle}
-          >
-            <i className="fa fa-microphone" aria-hidden="true" />
-          </button>
-          <div className="vf-ap-start-text">
-            <div className="vf-ap-start-title">{startTitle}</div>
-            <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
-          </div>
-          <label className="vf-ap-source">
-            <span className="vf-ap-source-label">{i18n.t('VOICE_FOLLOW.LISTENING_THROUGH')}</span>
-            <span className="vf-ap-source-pick">
-              <i className="fa fa-microphone" aria-hidden="true" />
-              <select
-                value={shownMic ? shownMic.deviceId : ''}
-                title={i18n.t('VOICE_FOLLOW.CHOOSE_MIC')}
-                onChange={(e) => chooseMic(e.target.value)}
-              >
-                {!shownMic && <option value="">{i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}</option>}
-                {mics.list.map((d) => (
-                  <option key={d.deviceId} value={d.deviceId}>
-                    {d.label || i18n.t('VOICE_FOLLOW.DEFAULT_MIC')}
-                  </option>
-                ))}
-              </select>
-            </span>
-          </label>
-          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" guide={connectGuide} />
-          <HwCheck />
-          <HelpLinks />
-          {dlBar}
-          {status === 'error' && <div className="vf-status">{statusText}</div>}
-          {ratingAsk}
-        </div>
+          {settingsView && <AutopilotSettingsPanel view={settingsView} onView={setSettingsView} />}
+        </>
       )}
 
       {active && (
         <div className={`vf2-body${shabadRows.length === 0 ? ' is-quiet' : ''}`}>
           {dlBar}
+          {presenceView && !ngHoldView && (
+            <PresenceCheck
+              state={presenceView}
+              onYes={() => answerPresence('yes')}
+              onFix={() => answerPresence('fix')}
+              onSearch={() => {
+                setPresenceView('');
+                setAutopilotEnabled(false);
+              }}
+              onClose={() => setPresenceView('')}
+            />
+          )}
           {holdCard}
           <>
             <section
@@ -9255,7 +9312,7 @@ const VoiceFollow = () => {
                 }}
               >
                 {liveLine ? <Gurmukhi text={liveLine} /> : i18n.t('VOICE_FOLLOW.LISTENING')}
-                {liveLine && <LineExtras text={liveLine} verseId={liveVerseId} />}
+                {liveLine && <LineTranslit text={liveLine} />}
               </div>
               {/* The next pangti (marked by a thin grey bar) and Stop share one row, so Stop
                   sits near the top of the panel without adding a line. */}
@@ -9263,7 +9320,7 @@ const VoiceFollow = () => {
                 {nextLine && (
                   <div className="vf2-next-line" title={i18n.t('VOICE_FOLLOW.NEXT')}>
                     <span className="vf2-next-mark" aria-hidden="true" />
-                    <NextPangti text={nextLine} verseId={nextVerseId} />
+                    <NextPangti text={nextLine} />
                   </div>
                 )}
                 {/* On the last pangti there is no next one: a quiet "End of Shabad" (or
@@ -9330,7 +9387,7 @@ const VoiceFollow = () => {
                 >
                   <span className="vf2-cand-line">
                     <MarkedLine line={c.line} keys={heardKeys} />
-                    <LineExtras text={c.line} verseId={c.verseId} />
+                    <LineTranslit text={c.line} />
                   </span>
                   {!c.isChange && <LiveBar value={c.pct} />}
                   <LivePct value={c.pct} />

@@ -1,13 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const {
-  createVerseScroller,
-  topOfScreen,
-  centerOfScreen,
-  isFar,
-  glideMs,
-  ease,
-} = require('./verse-scroll');
+const { createVerseScroller, topOfScreen, isFar, glideMs, ease } = require('./verse-scroll');
 
 const box = { boxHeight: 800, scrollTop: 1000, maxTop: 5000, offset: 20 };
 
@@ -38,14 +31,6 @@ test('a pangti that does not fit under the space above it moves up, never past t
   assert.strictEqual(1000 + 300 - nearly, 50);
   const taller = topOfScreen({ ...box, offset: 100, rowTop: 300, rowHeight: 900 });
   assert.strictEqual(1000 + 300 - taller, 0);
-});
-
-test('center: the Gurbani line is in the middle; the ends of the list and a tall line hold', () => {
-  const line = { ...box, lineTop: 700, lineHeight: 100 };
-  assert.strictEqual(centerOfScreen(line), 1350); // its top is then 350 down: (800 - 100) / 2
-  assert.strictEqual(centerOfScreen({ ...line, scrollTop: 0, lineTop: 20 }), 0);
-  assert.strictEqual(centerOfScreen({ ...line, scrollTop: 4900 }), 5000);
-  assert.strictEqual(centerOfScreen({ ...line, lineTop: 300, lineHeight: 900 }), 1300);
 });
 
 test('a move inside the Shabad glides, only a very far one does not', () => {
@@ -97,7 +82,6 @@ const withList = (run) => {
   const rows = Array.from({ length: 40 }, (_, i) => ({
     isConnected: true,
     parentElement: list,
-    querySelector: () => null,
     getBoundingClientRect: () => ({ top: i * 240 - page.scrollTop, height: 240 }),
   }));
   [list.firstElementChild] = rows;
@@ -136,7 +120,7 @@ const withList = (run) => {
   test(`a step every ${gap} ms never leaves the pangti off the screen`, () => {
     withList(({ page, rows, pass, scroller }) => {
       for (let i = 1; i <= 30; i += 1) {
-        scroller.glide(rows[i], false);
+        scroller.glide(rows[i]);
         pass(gap, () => {
           const { top } = rows[i].getBoundingClientRect();
           assert.ok(top < 800, `pangti ${i} is ${Math.round(top)} px down a window of 800`);
@@ -154,7 +138,7 @@ test('a step, and the move back to the asthai, glide and do not jump', () => {
       const from = page.scrollTop;
       let last = from;
       let biggest = 0;
-      scroller.glide(rows[i], false);
+      scroller.glide(rows[i]);
       pass(1500, () => {
         biggest = Math.max(biggest, Math.abs(page.scrollTop - last));
         last = page.scrollTop;
@@ -168,11 +152,11 @@ test('a step, and the move back to the asthai, glide and do not jump', () => {
 test('a step during the move back to the asthai goes on gliding', () => {
   withList(({ page, rows, pass, scroller }) => {
     page.scrollTo({ top: 14 * 240 });
-    scroller.glide(rows[1], false);
+    scroller.glide(rows[1]);
     pass(300);
     let last = page.scrollTop;
     let biggest = 0;
-    scroller.glide(rows[2], false);
+    scroller.glide(rows[2]);
     pass(1500, () => {
       biggest = Math.max(biggest, Math.abs(page.scrollTop - last));
       last = page.scrollTop;

@@ -134,7 +134,38 @@ body .overlay-wrapper[hidden] {
 
 .o-transliteration,
 .o-teeka {
-  display: none;
+  display: block;
+}
+
+// Parts switched off (applyOverlayPrefs() in index.html sets these classes). Not for a slide or
+// an announcement (text-mode), which is written in the translation's place, or the Akhand Paath
+// view, which has its translations in the Gurbani's place.
+body:not(.text-mode):not(.akp-mode) {
+  &.punjabi-off .part-punjabi,
+  &.transliteration-off .part-transliteration,
+  &.translation-off .part-translation {
+    display: none;
+  }
+
+  // Nothing left in the second box: no empty strip in split, no empty half in the vertical
+  // layouts, where the first box takes its place.
+  &.translation-off.transliteration-off {
+    .content-bottom {
+      display: none;
+    }
+
+    &.layout-vertical .content-top,
+    &.layout-vertical-left .content-top {
+      height: 90vh;
+    }
+  }
+
+  // The bottom bar of split is now lower than the logo beside it: keep the logo whole.
+  &.layout-split.translation-off .logo-wrapper,
+  &.layout-split.transliteration-off .logo-wrapper {
+    height: auto;
+    position: fixed;
+  }
 }
 
 .layout-top {
@@ -207,11 +238,6 @@ body .overlay-wrapper[hidden] {
       display: none;
     }
   }
-
-  .o-teeka,
-  .o-transliteration {
-    display: none;
-  }
 }
 
 // Classic with the box near the top, and the logo moved out of its way.
@@ -261,11 +287,6 @@ body .overlay-wrapper[hidden] {
       margin: auto;
     }
   }
-
-  .o-teeka,
-  .o-transliteration {
-    display: block;
-  }
 }
 
 .layout-vertical-left {
@@ -295,11 +316,6 @@ body .overlay-wrapper[hidden] {
   .content-bottom {
     position: static;
     padding-bottom: 3vh;
-  }
-
-  .o-teeka,
-  .o-transliteration {
-    display: block;
   }
 
   .content-bar {

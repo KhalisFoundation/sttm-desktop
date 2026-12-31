@@ -1,5 +1,4 @@
-// "Autopilot guide · WhatsApp group": one quiet line under "Check this computer" in the Voice Autopilot
-// panel (shown only while Voice Autopilot is not listening).
+// "Autopilot guide" and "WhatsApp group": the row at the foot of the Khalis Autopilot panel (shown only while Khalis Autopilot is not listening).
 import React from 'react';
 import { i18n } from '../../../common/i18n';
 
@@ -9,19 +8,18 @@ const { WHATSAPP_URL, openGuide } = require('./guideLinks');
 const HelpLinks = () => {
   if (!shell) return null;
   return (
-    <div className="vf-hw vf-help">
+    <div className="vf-help">
       <button
         type="button"
-        className="vf-hw-link vf-help-guide"
+        className="vf-hw-link"
         title={i18n.t('VOICE_FOLLOW.HELP_GUIDE_TIP')}
         onClick={() => openGuide(shell, __dirname)}
       >
         <i className="fa fa-book" aria-hidden="true" /> {i18n.t('VOICE_FOLLOW.HELP_GUIDE')}
       </button>
-      {' · '}
       <button
         type="button"
-        className="vf-hw-link vf-help-wa"
+        className="vf-hw-link"
         title={i18n.t('VOICE_FOLLOW.HELP_WHATSAPP_TIP')}
         onClick={() => shell.openExternal(WHATSAPP_URL)}
       >

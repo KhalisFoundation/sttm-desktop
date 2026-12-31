@@ -1,0 +1,239 @@
+// Khalis Autopilot's own options, shared by the gear menu while it listens (AutopilotSettingsMenu.jsx)
+// and by the settings beside the start screen while it does not (AutopilotSettingsPanel.jsx).
+import React, { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
+import { useStoreState, useStoreActions } from 'easy-peasy';
+import { i18n } from '../../../common/i18n';
+import { classNames } from '../../../common/utils';
+import { RESULTS_TRANSLIT, resultsTranslitChoice } from '../../../common/utils/results-translit';
+
+const speechChoice = require('../engine/model-choice');
+const speechModel = require('../engine/speech-model');
+const { settings } = require('../../../../configs/user-settings.json');
+
+const Row = ({ id, label, note, tip, on, onChange }) => (
+  <div className="vf-menu-row" title={tip}>
+    <label htmlFor={id}>
+      {label}
+      <span className="vf-ap-side-note">{note}</span>
+    </label>
+    <button
+      type="button"
+      id={id}
+      role="switch"
+      aria-checked={!!on}
+      className={classNames('vf-sw', on && 'vf-sw-on')}
+      onClick={() => onChange(!on)}
+    />
+  </div>
+);
+Row.propTypes = {
+  id: PropTypes.string,
+  label: PropTypes.string,
+  note: PropTypes.string,
+  tip: PropTypes.string,
+  on: PropTypes.bool,
+  onChange: PropTypes.func,
+};
+
+// How much sooner than Normal the next pangti goes up at each slider stop: the mean over the 55
+// Paath recordings of the follower bench (stops: EARLY_STOPS in engine/follower2).
+const PAATH_EARLY_SECONDS = ['0', '0.2', '0.5', '0.6', '0.8', '1.0', '1.3', '1.4', '1.6'];
+// The stop the app starts with, until the sangat chooses.
+const PAATH_EARLY_DEFAULT = settings['autopilot-paath-early'].initialValue;
+
+// Which speech model hears: this computer's own choice, or the sevadaar's. Both follow the same rules.
+const SPEECH_PICKS = ['auto', 'full', 'stream'];
+export const SpeechModelPick = () => {
+  const [, redraw] = useState(0);
+  useEffect(() => speechChoice.onChange(() => redraw((n) => n + 1)), []);
+  const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
+  const pick = speechChoice.picked();
+  const loaded = speechChoice.loaded();
+  const now = loaded && (loaded.stream ? 'stream' : 'full');
+  const waiting = now && pick !== 'auto' && pick !== now;
+  return (
+    <div className="vf-pick" title={t('SPEECH_TIP')}>
+      <div className="vf-pick-head">
+        <span id="vf-opt-speech-label">{t('SPEECH')}</span>
+        {now && (
+          <span className="vf-pick-value" id="vf-opt-speech-now">
+            {t('SPEECH_NOW', { name: t(`SPEECH_${now.toUpperCase()}`) })}
+          </span>
+        )}
+      </div>
+      <div className="vf-speech-picks" role="radiogroup" aria-labelledby="vf-opt-speech-label">
+        {SPEECH_PICKS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            id={`vf-opt-speech-${p}`}
+            role="radio"
+            aria-checked={pick === p}
+            title={t(`SPEECH_${p.toUpperCase()}_TIP`)}
+            className={classNames('vf-chip', pick === p && 'vf-chip-on')}
+            onClick={() => speechChoice.setPick(p)}
+          >
+            {t(`SPEECH_${p.toUpperCase()}`)}
+          </button>
+        ))}
+      </div>
+      {waiting && (
+        <div className="vf-pick-note" role="status">
+          {t('SPEECH_WAITING')}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// The options as they are now, and what changes them.
+export const useAutopilotOptions = () => {
+  const { autopilotTransliteration, akhandpatt, autopilotPaathEarly } = useStoreState(
+    (state) => state.userSettings,
+  );
+  const actions = useStoreActions((all) => all.userSettings);
+  const paathEarly = PAATH_EARLY_SECONDS[Number(autopilotPaathEarly)]
+    ? Number(autopilotPaathEarly)
+    : PAATH_EARLY_DEFAULT;
+  return {
+    translit: resultsTranslitChoice(autopilotTransliteration),
+    scrollMode: !!akhandpatt,
+    paathEarly,
+    paathEarlyChanged: paathEarly !== PAATH_EARLY_DEFAULT,
+    paathEarlyText: paathEarly
+      ? i18n.t('VOICE_FOLLOW.MENU.PAATH_EARLY_SOONER', { seconds: PAATH_EARLY_SECONDS[paathEarly] })
+      : i18n.t('VOICE_FOLLOW.MENU.PAATH_EARLY_NAME_0'),
+    twoModels: !!speechModel.stream(), // nothing to choose in a build with one speech model
+    setTranslit: actions.setAutopilotTransliteration,
+    setScrollMode: actions.setAkhandpatt,
+    setPaathEarly: actions.setAutopilotPaathEarly,
+  };
+};
+
+// An option differs from its default: the gear shows a dot. Scroll mode is not counted, because Autopilot
+// itself changes it.
+export const useOptionsChanged = (options) => {
+  const [speechPick, setSpeechPick] = useState(speechChoice.picked);
+  useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
+  return (
+    options.translit !== 'none' ||
+    options.paathEarlyChanged ||
+    (options.twoModels && speechPick !== 'auto')
+  );
+};
+
+// Under the current, next and possible new pangtis.
+export const TranslitPick = ({ options }) => (
+  <div className="vf-menu-row" title={i18n.t('VOICE_FOLLOW.MENU.TRANSLIT_TIP')}>
+    <label htmlFor="vf-opt-translit">
+      {i18n.t('VOICE_FOLLOW.MENU.TRANSLIT')}
+      <span className="vf-ap-side-note">{i18n.t('VOICE_FOLLOW.MENU.TRANSLIT_NOTE')}</span>
+    </label>
+    <span className="vf-ap-source-pick vf-select">
+      <select
+        id="vf-opt-translit"
+        value={options.translit}
+        onChange={(e) => options.setTranslit(e.target.value)}
+      >
+        {RESULTS_TRANSLIT.map((choice) => (
+          <option key={choice} value={choice}>
+            {i18n.t(`VOICE_FOLLOW.MENU.TRANSLIT_${choice.toUpperCase()}`)}
+          </option>
+        ))}
+      </select>
+    </span>
+  </div>
+);
+
+// Scroll mode is STTM's Akhand Paath view (the same setting as in Settings): the whole Shabad or Bani on
+// the sangat screen, scrolling with the current pangti. Autopilot turns it on by itself during an Akhand
+// Paath; a choice made here is the sevadaar's own and Autopilot leaves it alone.
+export const ScrollModeRow = ({ options }) => (
+  <Row
+    id="vf-opt-scroll-mode"
+    label={i18n.t('VOICE_FOLLOW.MENU.SCROLL_MODE')}
+    note={i18n.t('VOICE_FOLLOW.MENU.SCROLL_MODE_NOTE')}
+    tip={i18n.t('VOICE_FOLLOW.MENU.SCROLL_MODE_TIP')}
+    on={options.scrollMode}
+    onChange={options.setScrollMode}
+  />
+);
+
+// When the next pangti goes up in read Paath: the sangat's own choice. It starts at the default in
+// configs/user-settings.json; Normal waits until the pangti is started.
+export const PaathEarlyPick = ({ options }) => {
+  const { paathEarly, paathEarlyText, setPaathEarly } = options;
+  const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
+  return (
+    <div className="vf-pick" title={t('PAATH_EARLY_TIP')}>
+      <div className="vf-pick-head">
+        <label htmlFor="vf-opt-paath-early">{t('PAATH_EARLY')}</label>
+        <span className="vf-ap-side-note" id="vf-opt-paath-early-note">
+          {t('PAATH_EARLY_NOTE')}
+        </span>
+        <span className={classNames('vf-pick-value', paathEarly > 0 && 'vf-pick-value-on')}>
+          {paathEarlyText}
+        </span>
+      </div>
+      {/* The names sit above the track: Normal, Early in the middle, Earliest. */}
+      <div className="vf-slider-stops" aria-hidden="true">
+        {[0, 4, 8].map((n) => (
+          <button
+            key={n}
+            type="button"
+            tabIndex={-1}
+            id={`vf-opt-paath-early-${n}`}
+            className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
+            onClick={() => setPaathEarly(n)}
+          >
+            {t(`PAATH_EARLY_NAME_${n}`)}
+          </button>
+        ))}
+      </div>
+      <input
+        type="range"
+        id="vf-opt-paath-early"
+        aria-describedby="vf-opt-paath-early-note"
+        className="vf-slider vf-slider-ticks"
+        min="0"
+        max="8"
+        step="1"
+        value={paathEarly}
+        aria-valuetext={paathEarlyText}
+        style={{ '--vf-fill': `${paathEarly * 12.5}%` }}
+        onChange={(e) => setPaathEarly(Number(e.target.value))}
+      />
+      {/* Under each tick (every second stop): how much sooner than Normal, on average. */}
+      <div className="vf-slider-times" aria-hidden="true">
+        {[0, 2, 4, 6, 8].map((n) => (
+          <button
+            key={n}
+            type="button"
+            tabIndex={-1}
+            className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
+            style={{ '--vf-at': n / 8 }}
+            onClick={() => setPaathEarly(n)}
+          >
+            {t('PAATH_EARLY_TICK', { seconds: PAATH_EARLY_SECONDS[n] })}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const optionsShape = {
+  options: PropTypes.shape({
+    translit: PropTypes.oneOf(RESULTS_TRANSLIT),
+    scrollMode: PropTypes.bool,
+    paathEarly: PropTypes.number,
+    paathEarlyText: PropTypes.string,
+    setTranslit: PropTypes.func,
+    setScrollMode: PropTypes.func,
+    setPaathEarly: PropTypes.func,
+  }).isRequired,
+};
+TranslitPick.propTypes = optionsShape;
+ScrollModeRow.propTypes = optionsShape;
+PaathEarlyPick.propTypes = optionsShape;
