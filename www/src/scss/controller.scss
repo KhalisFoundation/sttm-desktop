@@ -118,7 +118,7 @@ ul {
       right: 0;
       z-index: 2;
 
-      // The controller is as wide as its content. Voice Autopilot's lines change as it listens, so
+      // The controller is as wide as its content. Khalis Autopilot's lines change as it listens, so
       // it keeps the search tab's width instead of growing and shrinking with them.
       .search-pane {
         min-width: $singleDisplaySearchWidth;
@@ -128,7 +128,7 @@ ul {
         }
       }
 
-      // Under the Search | Voice Autopilot tabs each part scrolls by itself, so the pane around them
+      // Under the Search | Khalis Autopilot tabs each part scrolls by itself, so the pane around them
       // never does: Autopilot's options menu, taller than the pane, gave it a second scrollbar.
       .single-display-pane > .pane-content:has(> .has-tabs:not(.d-none)) {
         overflow: hidden;
@@ -317,7 +317,7 @@ ul {
     display: flex;
     justify-content: space-evenly;
     // Room for two panes (500px + padding each). Without it the row's own minimum is its longest
-    // unbreakable line, so the whole row grew and shrank with the words Voice Autopilot heard.
+    // unbreakable line, so the whole row grew and shrank with the words Khalis Autopilot heard.
     min-width: 1040px;
 
     // Let the pane keep its share when an Autopilot line is long; its text ends in an ellipsis.

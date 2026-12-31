@@ -1,8 +1,8 @@
 // Which speech model the engine runs: the model pack shipped with the app (Zipformer v1, see
-// bundledPack below), whose large file is downloaded at the first Start (model-files.js). There is no other model behind it: an install whose pack is missing or
-// damaged does not run Voice Autopilot and says so (see missing below). A developer or a benchmark
-// can run another CTC model by pointing VF_SPEECH_MODEL at a model pack: a folder with the model's
-// own files and a model.json, for example
+// bundledPack below), whose large file is downloaded at the first Start (model-files.js). There is no
+// other model behind it: an install whose pack is missing or damaged does not run Khalis Autopilot
+// and says so (see missing below). A developer or a benchmark can run another CTC model by pointing
+// VF_SPEECH_MODEL at a model pack: a folder with the model's own files and a model.json, for example
 //
 //   { "name": "jaspal-v1", "onnx": "sggs-large-epoch90.int8.onnx", "tokenizer": "bpe.model", "blank": 0 }
 //
@@ -130,9 +130,9 @@ function loadPack(dir, weights = null) {
   };
 }
 
-// No usable model pack: Voice Autopilot cannot run. Nothing is thrown here, because this is read
+// No usable model pack: Khalis Autopilot cannot run. Nothing is thrown here, because this is read
 // while the app's modules load and must not stop the app from opening; model-manager refuses to
-// start the engine with this reason, which Voice Autopilot shows.
+// start the engine with this reason, which Khalis Autopilot shows.
 function missing(reason) {
   return {
     name: 'missing',

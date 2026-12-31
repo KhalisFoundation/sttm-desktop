@@ -1,5 +1,5 @@
-// The large files of Voice Autopilot, which are not in the installer: they are downloaded the first time
-// somebody starts Voice Autopilot (model-manager.js), and only the ones this computer needs. Every file
+// The large files of Khalis Autopilot, which are not in the installer: they are downloaded the first time
+// somebody starts Khalis Autopilot (model-manager.js), and only the ones this computer needs. Every file
 // is pinned to one revision and checked by size and SHA-256, so the app can never run another model than
 // the one it was measured with. The small files of a model pack (model.json and the tokenizer) do ship in
 // the installer (the build workflows fetch them from the same revisions): the engine reads the letters

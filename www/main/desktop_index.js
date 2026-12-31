@@ -14,7 +14,7 @@ global.platform.init();
 
 // Location-based releases, e.g. a new default translation source
 require('./js/gradual-releases').runGradualReleases(GlobalState);
-// Who can use Voice Autopilot here
+// Who can use Khalis Autopilot here
 require('./js/gradual-releases/autopilot').loadAutopilotAccess(GlobalState);
 
 document.body.classList.add(process.platform);

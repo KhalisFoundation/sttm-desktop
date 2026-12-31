@@ -193,7 +193,6 @@ const secondaryWindows = {
   },
 };
 let manualUpdate = false;
-let lastLine;
 
 function openSecondaryWindow(windowName) {
   if (windowName === 'overlayWindow') {
@@ -775,14 +774,14 @@ ipcMain.on('viewer-runtime-error', (event, message) => {
   }
 });
 
-// Voice Autopilot failed while drawing and its panel went away (ErrorBoundary): tell us, so a crash at a
+// Khalis Autopilot failed while drawing and its panel went away (ErrorBoundary): tell us, so a crash at a
 // Gurdwara Sahib is not known only to the sevadaar. The stack names code, never what was heard.
 ipcMain.on('autopilot-crash', (event, message) => {
   if (event.sender !== mainWindow?.webContents) return;
   const text = String(message).slice(0, 2000);
   log.error(`[autopilot] Panel failed: ${text}`);
   trackApp('error', 'autopilot-crash', text.slice(0, 200));
-  if (sentryDsn) Sentry.captureMessage(`Voice Autopilot panel failed: ${text}`, 'error');
+  if (sentryDsn) Sentry.captureMessage(`Khalis Autopilot panel failed: ${text}`, 'error');
 });
 
 ipcMain.on('projection-render-state', (event, state) => {
@@ -1092,7 +1091,13 @@ function createBroadcastFiles(arg) {
 
 let seq = Math.floor(Math.random() * 100);
 
-const showLine = async (line, socket = io) => {
+// What the overlay pages have now, for a page that opens later (OBS restarted, say): the
+// settings, the last line, and the slide or announcement put up after it, if any.
+let lastOverlayPrefs = null;
+let lastOverlayLine = null;
+let lastOverlayText = null;
+
+const showLine = async (line) => {
   const lineWithSettings = line;
   lineWithSettings.languageSettings = {
     translation: savedSettings.translationLanguage,
@@ -1101,7 +1106,12 @@ const showLine = async (line, socket = io) => {
 
   const payload = lineWithSettings;
   if (Object.keys(line).length) {
-    socket.emit('show-line', payload);
+    io.emit('show-line', payload);
+    // A list still loading sends a line with nothing in it, which the pages leave out.
+    if (line.Line && line.Line.Gurmukhi !== undefined) {
+      lastOverlayLine = payload;
+      lastOverlayText = null;
+    }
   }
   const zoomToken = store.get('userPrefs.app.zoomToken');
   if (zoomToken && line.Line && line.Line.Unicode) {
@@ -1120,6 +1130,7 @@ const showLine = async (line, socket = io) => {
 
 const updateOverlayVars = (overlayPrefs) => {
   if (overlayPrefs) {
+    lastOverlayPrefs = overlayPrefs;
     io.emit('update-prefs', overlayPrefs);
   } else if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('get-overlay-prefs');
@@ -1443,10 +1454,14 @@ ipcMain.on('deleteToken', () => {
 });
 
 io.on('connection', (socket) => {
-  updateOverlayVars();
-  if (lastLine) {
-    showLine(lastLine, socket);
+  // Only to the page that just opened, settings first: the pages already open have it all.
+  if (lastOverlayPrefs) {
+    socket.emit('update-prefs', lastOverlayPrefs);
+  } else {
+    updateOverlayVars();
   }
+  if (lastOverlayLine) socket.emit('show-line', lastOverlayLine);
+  if (lastOverlayText) socket.emit('show-misc-text', lastOverlayText);
 });
 
 ipcMain.on('show-line', (event, arg) => {
@@ -1457,7 +1472,6 @@ ipcMain.on('show-line', (event, arg) => {
   // blank after a swap until the next real line is picked.
   const isPaneSync = linePayload && linePayload.paneSync === true;
   if (!isPaneSync) {
-    lastLine = linePayload;
     lastPresenterIpc = { channel: 'show-line', data: linePayload };
     showLine(linePayload);
   }
@@ -1487,6 +1501,7 @@ ipcMain.on('show-line', (event, arg) => {
 });
 
 ipcMain.on('show-misc-text', (event, arg) => {
+  lastOverlayText = arg;
   io.emit('show-misc-text', arg);
 });
 
@@ -1680,7 +1695,7 @@ ipcMain.on('set-user-setting', (event, settingChanger) => {
   mainWindow.webContents.send('set-user-setting', settingChanger);
 });
 
-// Voice Autopilot's start screen: the system microphone permission, read without asking.
+// Khalis Autopilot's start screen: the system microphone permission, read without asking.
 // 'denied'/'restricted' show the "Microphone access needed" screen; 'unknown' where the
 // system has no such setting (Linux).
 ipcMain.handle('voice-follow:mic-access', () => {

@@ -15,7 +15,7 @@
 //     HEARD_MARK_DOUBT). The leniency is only for what was heard; the pangti is never read
 //     without its marks and nothing of it is exchanged. Its results equal the former
 //     letters-only index on every query tested, without reading Gurbani without its matras.
-const { Compared } = require('../compared');
+const { Compared, isNuktaLetter, heardSpelling, nuktaLetterHeard } = require('../compared');
 
 const asIs = (s) => new Compared(s);
 // The distinct runs of n compared characters (search keys, not text), read with a sliding
@@ -50,15 +50,8 @@ const MARK_BIT = new Map();
   0x0a75,
 ].forEach((cp, k) => MARK_BIT.set(cp, 2 ** k));
 const NUKTA = 0x0a3c;
-// BaniDB writes ਲ਼ ਸ਼ ਖ਼ ਗ਼ ਜ਼ ਫ਼ as one character: compared as its letter with a nukta written on it
-// (its canonical decomposition, per code point; the text is not changed).
-const NUKTA_LETTER = new Map(
-  [0x0a33, 0x0a36, 0x0a59, 0x0a5a, 0x0a5b, 0x0a5e].map((cp) => [
-    cp,
-    String.fromCodePoint(cp).normalize('NFD').codePointAt(0),
-  ]),
-);
-// Units of a text: parallel arrays of letters and mark sets.
+// Units of a text: parallel arrays of letters and mark sets. Every letter is kept as written; one that
+// has its nukta in the same character has that mark written on it.
 function units(text) {
   const v = new Compared(text);
   const l = [];
@@ -68,8 +61,8 @@ function units(text) {
     const bit = MARK_BIT.get(cp);
     if (bit) {
       if (m.length) m[m.length - 1] |= bit; // eslint-disable-line no-bitwise
-    } else if (NUKTA_LETTER.has(cp)) {
-      l.push(NUKTA_LETTER.get(cp));
+    } else if (isNuktaLetter(cp)) {
+      l.push(cp);
       m.push(MARK_BIT.get(NUKTA));
     } else {
       l.push(cp);
@@ -88,6 +81,17 @@ const heardMarksWritten = (heard, pangti) => (heard & ~pangti) === 0;
 // (VF_HEARD_MARK_DOUBT overrides it for benchmarks.)
 const HEARD_MARK_DOUBT = Number(process.env.VF_HEARD_MARK_DOUBT || 1);
 const unitKey = (l, i) => String.fromCodePoint(l[i], l[i + 1], l[i + 2]);
+// Heard side only: every run of three pangti letters a heard run may stand for. A heard letter is also
+// looked up as the same letter with its nukta, as the database writes it.
+const pangtiKeys = (heardKey) => {
+  let keys = [''];
+  Array.from(heardKey).forEach((ch) => {
+    const withNukta = nuktaLetterHeard(ch.codePointAt(0));
+    const letters = withNukta > 0 ? [ch, String.fromCodePoint(withNukta)] : [ch];
+    keys = keys.flatMap((k) => letters.map((c) => k + c));
+  });
+  return keys;
+};
 
 class TextIndex {
   constructor(rows) {
@@ -143,7 +147,7 @@ class TextIndex {
   }
 
   searchLenient(text, merged) {
-    const { l, m } = units(text);
+    const { l, m } = units(heardSpelling(text));
     // Each run of three heard letters counts once, with every way it was heard there.
     const query = new Map(); // key -> [[h0, h1, h2], ...]
     for (let k = 0; k + 3 <= l.length; k += 1) {
@@ -155,24 +159,32 @@ class TextIndex {
     const scores = new Map();
     let weight = 0;
     query.forEach((heardMarks, key) => {
-      const p = this.lenient.get(key);
-      const idf = Math.log(1 + this.rows.length / (1 + (p ? p.rows.size : 0)));
+      const found = pangtiKeys(key)
+        .map((k) => this.lenient.get(k))
+        .filter(Boolean);
+      let count = found.length ? found[0].rows.size : 0; // pangtis that have the run
+      if (found.length > 1) count = new Set(found.flatMap((p) => [...p.rows])).size;
+      const idf = Math.log(1 + this.rows.length / (1 + count));
       weight += idf;
-      if (!p) return;
+      if (!count) return;
       const hit = new Map(); // row -> best agreement for this run
-      for (let j = 0; j < p.flat.length; j += 4) {
-        const row = p.flat[j];
-        if ((hit.get(row) || 0) === 1) continue; // eslint-disable-line no-continue
-        const written = heardMarks.some(
-          ([h0, h1, h2]) =>
-            heardMarksWritten(h0, p.flat[j + 1]) &&
-            heardMarksWritten(h1, p.flat[j + 2]) &&
-            heardMarksWritten(h2, p.flat[j + 3]),
-        );
-        const agree = written ? 1 : HEARD_MARK_DOUBT;
-        if (agree > (hit.get(row) || 0)) hit.set(row, agree);
-      }
-      hit.forEach((agree, id) => scores.set(id, (scores.get(id) || 0) + idf * agree));
+      found.forEach((p) => {
+        for (let j = 0; j < p.flat.length; j += 4) {
+          const row = p.flat[j];
+          if ((hit.get(row) || 0) === 1) continue; // eslint-disable-line no-continue
+          const written = heardMarks.some(
+            ([h0, h1, h2]) =>
+              heardMarksWritten(h0, p.flat[j + 1]) &&
+              heardMarksWritten(h1, p.flat[j + 2]) &&
+              heardMarksWritten(h2, p.flat[j + 3]),
+          );
+          const agree = written ? 1 : HEARD_MARK_DOUBT;
+          if (agree > (hit.get(row) || 0)) hit.set(row, agree);
+        }
+      });
+      // in the order of the database, so that of two equal pangtis the first is kept
+      const hits = found.length > 1 ? [...hit].sort((x, y) => x[0] - y[0]) : [...hit];
+      hits.forEach(([id, agree]) => scores.set(id, (scores.get(id) || 0) + idf * agree));
     });
     this.mergeScores(scores, weight, merged);
   }

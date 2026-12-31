@@ -401,9 +401,15 @@ $overlay-radius: 8px;
     }
   }
 
-  output {
-    min-width: 46px;
+  input[type='text'] {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    font-variant-numeric: tabular-nums;
+    height: 28px;
+    padding: 0;
     text-align: center;
+    width: 46px;
   }
 }
 

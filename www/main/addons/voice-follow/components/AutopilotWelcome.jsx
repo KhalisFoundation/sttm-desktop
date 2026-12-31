@@ -1,4 +1,4 @@
-// Shown once, the first time Voice Autopilot is open for this sevadaar: what it is good at, and
+// Shown once, the first time Khalis Autopilot is open for this sevadaar: what it is good at, and
 // that a sevadaar should keep watching the screen. It fills the pane and fades in; "I understand" fades it out and
 // Autopilot comes up. Kept short on purpose.
 import React, { useState } from 'react';

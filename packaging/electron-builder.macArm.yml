@@ -17,7 +17,7 @@ files:
 asarUnpack:
   - node_modules/better-sqlite3/**/*
   - node_modules/onnxruntime-node/bin/**/*
-  # Voice Autopilot guide (PDF): the system viewer cannot open a file inside app.asar
+  # Khalis Autopilot guide (PDF): the system viewer cannot open a file inside app.asar
   - www/assets/docs/**/*
 
 npmRebuild: false
@@ -28,7 +28,7 @@ extraResources:
     to: assets
     filter:
       - '*.db'
-  # The small files of Voice Autopilot's speech models, fetched by the workflow. The app downloads the
+  # The small files of Khalis Autopilot's speech models, fetched by the workflow. The app downloads the
   # large ones at the first Start (engine/model-files.js)
   - from: build-resources/voice-follow/speech-pack
     to: voice-follow/speech-pack

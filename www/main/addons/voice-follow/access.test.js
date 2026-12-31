@@ -1,6 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { levelFor, accessFor, waitlistUrlFor, requestUrlFor, runsHere } = require('./access');
+const {
+  levelFor,
+  accessFor,
+  startsAfterDetails,
+  waitlistUrlFor,
+  requestUrlFor,
+  runsHere,
+} = require('./access');
 
 const autopilot = {
   open: ['US', 'CA'],
@@ -51,7 +58,6 @@ test('off where the speech engine cannot run', () => {
 });
 
 test('signing in opens the sign-in places, and leads to the waitlist in the others', () => {
-  assert.equal(accessFor('open', false), 'open');
   assert.equal(accessFor('signIn', false), 'signIn');
   assert.equal(accessFor('signIn', true), 'open');
   assert.equal(accessFor('waitlist', false), 'signIn');
@@ -71,6 +77,21 @@ test('where details are asked, Autopilot opens once they are given', () => {
   assert.equal(accessFor('details', false, null), 'details');
   assert.equal(accessFor('details', false, { filled: false }), 'details');
   assert.equal(accessFor('details', false, { filled: true, approved: false }), 'open');
+});
+
+test('the default level asks for the details once too, and off stays off', () => {
+  const level = levelFor(null, 'win32', 'x64'); // no answer: a computer without internet
+  assert.equal(accessFor(level, false), 'details');
+  assert.equal(accessFor(level, true, { filled: false }), 'details');
+  assert.equal(accessFor(level, false, { filled: true, sent: false }), 'open');
+  assert.equal(accessFor('off', false, { filled: true }), 'off');
+});
+
+test('Autopilot starts by itself after the form only where the details are enough', () => {
+  assert.deepEqual(
+    ['open', 'details', 'approval', 'signIn', 'waitlist', 'off'].filter(startsAfterDetails),
+    ['open', 'details'],
+  );
 });
 
 test('where approval is needed, the details alone do not open Autopilot', () => {

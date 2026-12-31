@@ -1,6 +1,6 @@
 name: Tests
 
-# What every pull request into dev has to pass: lint, the unit tests, and the Voice Autopilot
+# What every pull request into dev has to pass: lint, the unit tests, and the Khalis Autopilot
 # component tests against the Gurbani database as the app downloads it.
 
 on:
@@ -58,7 +58,7 @@ jobs:
           mkdir -p .ci/user-data
           curl -fsSL --retry 3 -o .ci/db.zip https://banidb.blob.core.windows.net/database/sttmdesktop-evergreen-v2.zip
           unzip -qo .ci/db.zip -d .ci/user-data
-      - name: Voice Autopilot component tests
+      - name: Khalis Autopilot component tests
         if: ${{ !cancelled() }}
         env:
           VF_BANIDB_USER_DATA: ${{ github.workspace }}/.ci/user-data

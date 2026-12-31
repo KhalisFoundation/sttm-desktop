@@ -68,8 +68,8 @@ jobs:
           npm install -g npm@9.8.1
           npm install --legacy-peer-deps
 
-      - name: Small files of the speech models (Voice Autopilot, bundled into the installer)
-        # The speech engine runs only on this one; the other build hides Voice Autopilot.
+      - name: Small files of the speech models (Khalis Autopilot, bundled into the installer)
+        # The speech engine runs only on this one; the other build hides Khalis Autopilot.
         if: matrix.arch == 'x64'
         shell: bash
         env:
@@ -77,7 +77,7 @@ jobs:
         run: |
           # Zipformer v1 (Gurbani-AI-sevadaar/sttm-asr-zipformer-v1, Apache-2.0): model.json and tokenizer,
           # checked by SHA-256. The large files are not bundled: the app downloads them at the first Start
-          # of Voice Autopilot, from the same revisions (engine/model-files.js; a unit test compares them).
+          # of Khalis Autopilot, from the same revisions (engine/model-files.js; a unit test compares them).
           PACK=build-resources/voice-follow/speech-pack
           BASE=https://huggingface.co/khalisfoundation/sttm-zipformer-v1-ctc/resolve/6944c14213d7773c48f0b96a2ff61693a9f6d188
           mkdir -p "$PACK"

@@ -821,6 +821,8 @@ $vf2-yellow-bar: #f2c200;
   --vf-line: #{$vf2-line};
   --vf-control: #cfcfcf; // outlines and tracks of the switches, chips and slider
   --vf-accent: #{darken($vf2-orange, 12%)};
+  --vf-good: #3c7a4a;
+  --vf-care: #b5651d;
 }
 
 .vf-autopilot {
@@ -889,7 +891,7 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// Idle: one large mic to start, what Autopilot does, and the microphone it listens through.
+// Idle: one large mic to start, what Autopilot does, and the options in use.
 .vf-ap-start {
   display: flex;
   flex-direction: column;
@@ -951,6 +953,17 @@ $vf2-yellow-bar: #f2c200;
   line-height: 1.4;
   color: var(--vf-muted);
 }
+// "Start Autopilot" under the mic: starts it too.
+.vf2-switch.vf-ap-go {
+  align-self: center;
+  margin-bottom: 4px;
+  padding: 7px 21px;
+  border: 1px solid var(--vf-muted);
+  background: none;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
 // Microphone blocked by the system: a crossed-out mic in a dashed ring, and two actions.
 .vf-ap-mic-off {
   position: relative;
@@ -984,9 +997,8 @@ $vf2-yellow-bar: #f2c200;
     padding: 7px 16px;
   }
 }
-// First time on the Autopilot tab: who is asking (Gurdwara Sahib, sevadaar, how to reach them).
-// It always fits the pane without scrolling: a missing field is named on its label's own line, and a
-// short window drops the mark and the closing note.
+// First time on the Autopilot tab: who is asking (Gurdwara Sahib, email, phone number).
+// A missing field is named on its label's own line.
 .vf-ap-form {
   display: flex;
   flex-direction: column;
@@ -1002,8 +1014,20 @@ $vf2-yellow-bar: #f2c200;
     box-shadow: 0 4px 14px rgba(243, 156, 29, 0.3);
   }
 }
-// A solid card under the gate screens: several themes put a picture or a strong colour behind the pane,
-// and the form must read the same on all of them.
+.vf-ap-form-buttons {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+
+  .vf2-switch {
+    padding: 9px 16px;
+  }
+  .vf2-switch.is-primary {
+    flex: 1;
+    margin-top: 0;
+  }
+}
+// A solid card under the other gate screens (sign in, waitlist, awaiting approval).
 .vf-ap-card {
   box-sizing: content-box;
   padding: 22px 26px;
@@ -1396,10 +1420,6 @@ $vf2-yellow-bar: #f2c200;
     border-color: $vf2-red;
   }
 }
-.vf-ap-field-note {
-  font-weight: 400;
-  color: var(--vf-faint);
-}
 .vf-ap-field-label {
   display: flex;
   justify-content: space-between;
@@ -1413,8 +1433,7 @@ $vf2-yellow-bar: #f2c200;
   .vf-ap-card {
     padding: 14px 22px;
   }
-  .vf-ap-badge,
-  .vf-ap-form-note {
+  .vf-ap-badge {
     display: none;
   }
 }
@@ -1423,64 +1442,44 @@ $vf2-yellow-bar: #f2c200;
   text-align: center;
   color: var(--vf-faint);
 }
-// "Listening through [ mic name ▾ ]": a native select dressed as a soft pill.
-.vf-ap-source {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--vf-muted);
-}
+// The microphone picker, across the microphone card: a native select without its own frame.
 .vf-ap-source-pick {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  max-width: 100%;
-  border-radius: 8px;
-  background: rgba(127, 127, 127, 0.12);
+  display: block;
 
-  > i {
-    position: absolute;
-    left: 11px;
-    font-size: 13px;
-    pointer-events: none;
-  }
   &::after {
-    content: '▾';
+    content: '';
     position: absolute;
-    right: 10px;
-    font-size: 10px;
+    top: 50%;
+    right: 15px;
+    width: 8px;
+    height: 8px;
+    margin-top: -7px;
+    border: solid var(--vf-muted);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
     pointer-events: none;
   }
   select {
-    max-width: 260px;
-    padding: 6px 26px 6px 28px;
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 8px 36px 8px 12px;
     border: 0;
-    border-radius: 8px;
     background: transparent;
-    color: var(--vf-muted);
+    box-shadow: none;
+    color: var(--vf-ink);
     font: inherit;
     text-overflow: ellipsis;
     cursor: pointer;
     appearance: none;
     -webkit-appearance: none;
 
-    &:disabled {
-      padding-right: 12px;
-      opacity: 1;
-      cursor: default;
+    // The open list, where the system draws it with these colors (Windows).
+    option {
+      background: var(--vf-solid);
     }
-    &:focus-visible {
-      outline: 2px solid rgba(243, 156, 29, 0.5);
-      outline-offset: 2px;
-    }
-  }
-  &:has(select:disabled)::after {
-    display: none;
   }
 }
 
@@ -1599,6 +1598,81 @@ $vf2-yellow-bar: #f2c200;
 }
 .vf2-next-label {
   font-family: $body-font-family;
+}
+
+// The app's orange, darker, so white text on it can be read.
+$vf-presence-fill: #c05f00;
+// "Still following along?" (PresenceCheck.jsx), over the pangti it asks about. Unanswered, it fills with
+// orange; in single display, where the sangat sees this pane, only its border changes.
+.vf-presence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border: 1px solid $vf2-orange;
+  border-radius: 14px;
+  background: var(--vf-card);
+  color: var(--vf-ink);
+
+  &.is-unanswered {
+    border-width: 2px;
+  }
+}
+.navigator-row .vf-presence.is-unanswered {
+  border-color: $vf-presence-fill;
+  background: $vf-presence-fill;
+  color: #fff;
+
+  .vf2-switch {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+  }
+  .vf2-switch.is-primary {
+    background: #fff;
+    color: #8a4300;
+  }
+  // Still no answer: a small shake once a minute.
+  &.is-urgent {
+    animation: vf-presence-shake 60s linear infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+@keyframes vf-presence-shake {
+  0%,
+  0.25%,
+  0.5%,
+  0.75%,
+  1%,
+  100% {
+    transform: none;
+  }
+  0.125%,
+  0.625% {
+    transform: translateX(-4px);
+  }
+  0.375%,
+  0.875% {
+    transform: translateX(4px);
+  }
+}
+.vf-presence-text {
+  flex: 1 1 190px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  b {
+    display: block;
+    font-size: 14px;
+  }
+}
+.vf-presence-actions {
+  display: flex;
+  gap: 8px;
 }
 
 // Bottom bar while running (40px, like the tab bar above): a small live waveform, then
@@ -1781,6 +1855,11 @@ $vf2-yellow-bar: #f2c200;
   background: $vf2-green;
   animation: vf2-live 1.6s ease-out infinite;
 }
+// Autopilot asks whether somebody is watching: seen from the Search tab and in a minimized pane too.
+.search-pane-tab-live.is-asking {
+  background: $vf2-orange;
+  animation: none;
+}
 @keyframes vf2-live {
   0% {
     box-shadow: 0 0 0 0 rgba(67, 172, 106, 0.5);
@@ -1791,7 +1870,7 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// Voice Autopilot tab while Search is open: a soft Kesari light passes across the label (always), and
+// Khalis Autopilot tab while Search is open: a soft Kesari light passes across the label (always), and
 // until the tab is first opened a small NEW chip pings gently (vfTabSeen in SearchPane.jsx).
 .search-pane-tab.vf-tab-shimmer {
   .audio-capture-icon {
@@ -1806,7 +1885,7 @@ $vf2-yellow-bar: #f2c200;
     animation: vf-tab-shine 3.2s ease-in-out infinite;
   }
 }
-// Always on the tab while Voice Autopilot is in beta. Dark text on orange reads on every theme.
+// Always on the tab while Khalis Autopilot is in beta. Dark text on orange reads on every theme.
 .vf-tab-beta {
   padding: 1px 7px;
   border-radius: 9px;
@@ -1862,7 +1941,7 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// First-launch callout anchored under the Voice Autopilot tab (AutopilotIntro.jsx)
+// First-launch callout anchored under the Khalis Autopilot tab (AutopilotIntro.jsx)
 .search-pane-tab {
   .vf-intro {
     position: absolute;
@@ -1938,12 +2017,10 @@ $vf2-yellow-bar: #f2c200;
   color: #ddd;
 }
 
-// "Check this computer" (HwCheck.jsx): one quiet line under the mic picker, idle panel only.
+// "Computer check" (HwCheck.jsx) in the advanced settings.
 .vf-hw {
-  margin: 4px 0 0;
   font-size: 12px;
   color: var(--vf-muted);
-  text-align: center;
 }
 // The speech model's download at the first Start (ModelDownload.jsx).
 .vf-model {
@@ -1974,35 +2051,38 @@ $vf2-yellow-bar: #f2c200;
 }
 .vf-hw-verdict {
   font-weight: 600;
-  color: inherit;
-}
-.vf-hw.is-great .vf-hw-verdict,
-.vf-hw.is-ok .vf-hw-verdict {
-  color: #3c7a4a;
+  color: var(--vf-good);
 }
 .vf-hw.is-below .vf-hw-verdict {
-  color: #b5651d;
+  color: var(--vf-care);
 }
 .vf-hw-detail {
   margin-top: 2px;
   line-height: 1.4;
 }
-// "Autopilot guide · WhatsApp group" (HelpLinks.jsx): same quiet line, under "Check this computer".
-.vf-help {
+.vf-hw-links {
+  display: flex;
+  gap: 16px;
   margin-top: 4px;
+}
+// "Autopilot guide" and "WhatsApp group" (HelpLinks.jsx): the row at the foot of the panel.
+.vf-help {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 8px 40px;
+
   .vf-hw-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    // The color of the app's buttons (.vf2-switch), in every theme.
+    color: var(--vf-ink);
     font-size: 13px;
-    font-weight: 600;
     text-decoration: none;
     &:hover {
       text-decoration: underline;
     }
-  }
-  .vf-help-guide {
-    color: #b5651d;
-  }
-  .vf-help-wa {
-    color: #1a8a47;
   }
 }
 
@@ -2018,25 +2098,18 @@ $vf2-yellow-bar: #f2c200;
   text-overflow: ellipsis;
   white-space: inherit;
 }
-// English translation under a pangti (database text by verse ID), quieter than the transliteration.
-.vf2-english {
-  display: block;
-  font-family: $body-font-family;
-  font-size: 0.68em;
-  font-style: italic;
-  line-height: 1.3;
-  opacity: 0.65;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: inherit;
+.vf2-translit.is-hindi {
+  font-family:
+    'Noto Sans Devanagari', 'Kohinoor Devanagari', 'ITF Devanagari', 'Nirmala UI', 'Mangal',
+    'Devanagari Sangam MN', sans-serif;
+  line-height: 1.5; // room for the marks above and below the letters
 }
 .vf2-next-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
   > .gurmukhi,
-  > .vf2-translit,
-  > .vf2-english {
+  > .vf2-translit {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2046,7 +2119,7 @@ $vf2-yellow-bar: #f2c200;
   overflow: visible;
   overflow-wrap: anywhere;
 }
-// Voice Autopilot's own settings: a gear at the right of the Search / Voice Autopilot tabs.
+// Khalis Autopilot's own settings: a gear at the right of the Search / Khalis Autopilot tabs.
 .vf-menu {
   position: relative;
   margin-left: auto;
@@ -2093,7 +2166,7 @@ $vf2-yellow-bar: #f2c200;
   top: 36px;
   right: 6px;
   z-index: 50;
-  width: 240px;
+  width: 268px;
   padding: 10px 0 6px;
   background: var(--vf-solid);
   color: var(--vf-ink);
@@ -2108,15 +2181,26 @@ $vf2-yellow-bar: #f2c200;
   letter-spacing: normal;
   cursor: default;
 }
-.vf-menu-section {
-  padding: 0 14px 6px;
-  font-size: 11px;
-  color: var(--vf-faint);
-}
-.vf-chips {
-  display: flex;
-  gap: 6px;
-  padding: 0 14px;
+// A small dropdown at the end of a row.
+.vf-select {
+  flex: none;
+  border: 1px solid var(--vf-control);
+  border-radius: 8px;
+
+  &::after {
+    right: 11px;
+    width: 6px;
+    height: 6px;
+    margin-top: -5px;
+  }
+  select {
+    padding: 4px 28px 4px 10px;
+    border-radius: 7px;
+
+    &:focus-visible {
+      outline: 2px solid $vf2-orange;
+    }
+  }
 }
 .vf-chip {
   display: inline-flex;
@@ -2204,10 +2288,15 @@ $vf2-yellow-bar: #f2c200;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 10px;
+  gap: 5px;
+  white-space: nowrap;
   label {
     margin: 0;
     font-weight: 400;
+  }
+  // A note stays beside its label, the value at the right end.
+  .vf-ap-side-note {
+    margin-right: auto;
   }
 }
 .vf-pick-value {
@@ -2378,130 +2467,456 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// Microphone reminder (MicAdvice.jsx): a red strip across the top of the start screen while the
-// computer's own microphone is chosen, a quiet line under the picker once it is closed, and the
-// sound setup panel both open.
+// Not listening (VoiceFollow.jsx): the start screen over its foot row, and the settings beside them.
+.vf-autopilot.is-idle.is-split {
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0;
+  overflow: hidden;
+  container: vf-pane / inline-size;
+}
+.vf-ap-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  container: vf-main / inline-size;
+}
+.vf-ap-body {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 18px;
+  container: vf-start / size;
+
+  .vf-ap-start {
+    flex: none;
+    gap: 14px;
+    max-width: 380px;
+  }
+  .vf-ap-start-desc {
+    max-width: none;
+  }
+
+  // In a short pane the start screen gets smaller, so it fits without scrolling.
+  @container vf-start (max-height: 275px) {
+    .vf-ap-start-desc:not(.is-stay) {
+      display: none;
+    }
+    .vf-ap-start {
+      gap: 7px;
+    }
+    .vf-ap-mic {
+      width: 46px;
+      height: 46px;
+      font-size: 19px;
+    }
+    .vf-ap-go {
+      margin-bottom: 0;
+      padding: 3px 17px;
+    }
+  }
+  // Beside the settings in the smallest pane (500px): only what is needed to start.
+  @container vf-start (max-width: 300px) and (max-height: 275px) {
+    .vf-ap-start-desc,
+    .vf-mic-warn-why {
+      display: none;
+    }
+  }
+}
+// The microphone card (MicAdvice.jsx): the picker and, while the input picked is the computer's own
+// microphone (or another that is not the mixer), a red warning joined under it.
 $vf-caution: #c0392b;
-// the note under the picker plus the gap above it
-$vf-mic-note-space: 40px;
-.vf-mic-strip {
-  // Out to the panel's edges (its padding is 16px 20px), pinned to the top; the start screen
-  // stays centred in the space below.
+.vf-mic-card {
+  box-sizing: border-box;
   flex: none;
-  align-self: stretch;
-  margin-top: -16px;
-  margin-left: -20px;
-  margin-right: -20px;
+  width: 100%;
+  border: 1px solid var(--vf-line);
+  border-radius: 10px;
+  background: var(--vf-card);
+  overflow: hidden;
+  text-align: left;
+
+  &.is-warning {
+    border-color: $vf-caution;
+  }
+}
+.vf-mic-warn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: $vf-caution;
+  color: #fff;
+}
+.vf-mic-warn-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  b {
+    display: block;
+  }
+}
+.vf-mic-warn-how {
+  flex: none;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: $vf-caution;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+// The foot row: the computer check's tick on the left (HwCheck.jsx), the help links in the middle.
+.vf-ap-foot {
+  position: relative;
+  flex: none;
+  border-top: 1px solid var(--vf-line);
+}
+.vf-hw-tick {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  color: var(--vf-muted);
+  font-size: 17px;
+  line-height: 1;
+  transform: translateY(-50%);
+  cursor: pointer;
+
+  &.is-great,
+  &.is-ok {
+    color: var(--vf-good);
+  }
+  &.is-below {
+    color: var(--vf-care);
+  }
+  &:hover {
+    background: rgba(127, 127, 127, 0.16);
+  }
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+  }
+  &:hover .vf-hw-tip,
+  &:focus-visible .vf-hw-tip {
+    opacity: 1;
+  }
+}
+.vf-hw-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 2;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: var(--vf-ink);
+  color: var(--vf-on-ink);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  pointer-events: none;
+}
+
+// The settings beside the start screen (AutopilotSettingsPanel.jsx), with the gear menu's controls.
+.vf-ap-side {
+  display: flex;
+  flex: 0 0 40%;
+  flex-direction: column;
+  gap: 22px;
+  box-sizing: border-box;
+  min-width: 250px;
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-left: 1px solid var(--vf-line);
+  background: var(--vf-card);
+
+  > * {
+    flex: none;
+  }
+  // A short window: closer together, so all of it still fits.
+  @media (max-height: 880px) {
+    gap: 10px;
+    padding: 12px 18px;
+
+    .vf-menu-row {
+      gap: 4px;
+    }
+    .vf-menu-row label,
+    .vf-ap-who-text,
+    .vf-ap-side-note {
+      line-height: 1.25;
+    }
+    .vf-menu-row .vf-ap-side-note {
+      white-space: nowrap;
+    }
+    .vf-select select {
+      padding: 4px 22px 4px 8px;
+    }
+    .vf-select::after {
+      right: 9px;
+    }
+  }
+  @media (max-height: 740px) {
+    gap: 5px;
+    padding: 8px 18px;
+
+    .vf-ap-side-end {
+      gap: 4px;
+    }
+  }
+  // The details form has its own spacing, and is taller.
+  &:has(.vf-ap-form) {
+    gap: 10px;
+    padding: 9px 18px;
+  }
+  .vf-menu-row,
+  .vf-pick {
+    padding: 0;
+  }
+  .vf-speech-picks .vf-chip {
+    flex: none;
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+  .vf-ap-form-buttons .vf2-switch {
+    padding: 7px 16px;
+  }
+  @media (max-height: 740px) {
+    .vf-ap-form {
+      gap: 6px;
+    }
+    .vf-ap-field {
+      gap: 3px;
+    }
+    .vf-ap-field input {
+      height: 32px;
+    }
+  }
+}
+// Narrow settings: the Verse Switch label, its note and its value still fit on one line.
+@container vf-pane (max-width: 700px) {
+  .vf-ap-side .vf-pick-head {
+    .vf-ap-side-note,
+    .vf-pick-value {
+      font-size: 11px;
+    }
+  }
+}
+@container vf-pane (max-width: 640px) {
+  .vf-ap-side,
+  .vf-ap-side:has(.vf-ap-form) {
+    padding-right: 12px;
+    padding-left: 12px;
+  }
+}
+// Beside the settings in a small pane: the warning's button under its text, the links closer together.
+@container vf-main (max-width: 300px) {
+  .vf-mic-warn {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .vf-help {
+    gap: 10px;
+    padding: 8px 6px 8px 32px;
+
+    .vf-hw-link {
+      gap: 4px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+  }
+  .vf-hw-tick {
+    left: 3px;
+  }
+}
+.vf-ap-side-title {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--vf-ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+button.vf-ap-side-title {
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+    outline-offset: 3px;
+  }
+}
+.vf-ap-side-label {
+  margin-bottom: 8px;
+}
+.vf-ap-side-note {
+  display: block;
+  color: var(--vf-muted);
+  font-size: 12px;
+}
+.vf-ap-side-end {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+
+  // The computer check, at the foot of the advanced settings.
+  &.is-check {
+    gap: 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--vf-line);
+  }
+}
+.vf-ap-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--vf-muted);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--vf-ink);
+  }
+}
+// The Gurdwara Sahib details given before, and a pencil to edit them.
+.vf-ap-who {
   display: flex;
   align-items: center;
   gap: 10px;
-  box-sizing: border-box;
-  min-height: 38px;
-  padding: 5px 10px 5px 16px;
-  background: $vf-caution;
-  color: #fff;
-  font-size: 13px;
-  line-height: 1.35;
-  text-align: left;
-  // Stays in view if a short window makes the start screen scroll.
-  position: sticky;
-  top: -16px;
-  z-index: 1;
-  // the invisible copy that keeps the strip's place after it is closed
-  &.is-space {
-    position: static;
-    background: none;
-    visibility: hidden;
-  }
-  // The start screen is centred in the space under the strip (or its band). Auto margins never go
-  // below 0, so on a short window it starts just under the strip instead of spilling above it.
-  margin-bottom: 16px;
-  ~ .vf-ap-start {
-    margin-top: auto;
-    margin-bottom: auto;
-  }
-  .vf-mic-strip-text {
-    flex: 1;
-    min-width: 0;
-    b {
-      margin-right: 6px;
-    }
-  }
-  button {
-    border: 0;
-    cursor: pointer;
-    font: inherit;
-  }
-  .vf-mic-strip-how {
+
+  > .fa,
+  > .fa-map-marker,
+  > svg {
     flex: none;
-    padding: 4px 11px;
-    border-radius: 6px;
-    background: #fff;
-    color: $vf-caution;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  // "No mixer? Use a phone": plain underlined text, so the filled "How to connect" stays the first choice.
-  .vf-mic-strip-alt {
-    flex: none;
-    padding: 4px 2px;
-    background: none;
-    color: #fff;
-    font-weight: 600;
-    text-decoration: underline;
-    white-space: nowrap;
-    opacity: 0.92;
-    &:hover {
-      opacity: 1;
-    }
-  }
-  .vf-mic-strip-x {
-    flex: none;
-    padding: 3px 6px;
-    background: none;
-    color: #fff;
+    color: $vf2-orange;
     font-size: 15px;
-    opacity: 0.9;
-    &:hover {
-      opacity: 1;
+  }
+}
+.vf-ap-who-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vf-ap-who-edit {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  width: 28px;
+  height: 28px;
+  margin-right: -7px; // the pencil itself lines up with the controls above it
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  color: var(--vf-ink);
+  cursor: pointer;
+
+  svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  &:hover {
+    background: rgba(127, 127, 127, 0.16);
+  }
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+  }
+}
+// The form as the first screen (AutopilotGate.jsx): one field under the other, straight on the pane. It
+// gets smaller with the pane, so the button is always in view.
+.vf-autopilot.is-idle.is-details {
+  padding: 12px 18px;
+  container: vf-details / size;
+}
+.vf-ap-details {
+  gap: 12px;
+  max-width: 380px;
+
+  .vf-ap-start-desc {
+    max-width: none;
+  }
+  @container vf-details (min-height: 420px) {
+    gap: 18px;
+
+    .vf-ap-form {
+      gap: 14px;
+    }
+  }
+  @container vf-details (max-height: 325px) {
+    .vf-ap-form-note {
+      display: none;
+    }
+  }
+  @container vf-details (max-height: 290px) {
+    gap: 6px;
+
+    .vf-ap-start-desc {
+      display: none;
+    }
+    .vf-ap-form {
+      gap: 7px;
+    }
+    .vf-ap-field {
+      gap: 3px;
+    }
+    .vf-ap-field input {
+      height: 32px;
+    }
+    .vf-ap-form-buttons .vf2-switch {
+      padding: 7px 16px;
     }
   }
 }
-// For 20 s after Stop the thumbs row is added to the start screen. The two place-holders give their
-// room to it, so the screen does not grow past the panel and scroll.
-// While the strip shows, an invisible space under the start screen is as tall as the note that
-// replaces the strip (the note and the gap above it), so closing the strip moves nothing. It gives
-// way first when the window is short, so it never adds a scrollbar.
-.vf-autopilot.is-idle:has(> .vf-mic-strip:not(.is-space))::after {
-  content: '';
-  flex: 0 1 $vf-mic-note-space;
-  min-height: 0;
-}
-.vf-autopilot:has(.vf-rate) {
-  .vf-mic-strip.is-space {
-    display: none;
-  }
-  .vf-ap-start {
-    gap: 13px;
-  }
-}
-.vf-mic-note {
-  // Even space above (the picker) and below (the computer check): 22px each, the same as the
-  // space between the computer check and the help links.
-  margin: 4px 0 0;
-  color: $vf-caution;
-  font-size: 12.5px;
-  font-weight: 600;
-  button {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-  }
-}
+
 // The guide's fonts, shipped with the app (the guide itself loads them from Google Fonts).
 @font-face {
   font-family: 'VF Guide Serif';

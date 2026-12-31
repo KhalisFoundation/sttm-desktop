@@ -1,4 +1,4 @@
-// Anonymous usage events from Voice Autopilot, through STTM's own analytics (analytics.js in
+// Anonymous usage events from Khalis Autopilot, through STTM's own analytics (analytics.js in
 // the main process, sent to Aptabase). Nothing that is heard is
 // ever sent.
 //

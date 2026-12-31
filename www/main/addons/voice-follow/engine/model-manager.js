@@ -191,7 +191,7 @@ const problem = (e) => {
 };
 
 // The path of the model's large file, downloaded first if it is not here yet; otherwise a clear reason
-// (shown by Voice Autopilot).
+// (shown by Khalis Autopilot).
 async function ensureModel(model = speechModel.active()) {
   const file = pathOf(model);
   if (isReady(model)) return file;

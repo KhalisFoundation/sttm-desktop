@@ -17,7 +17,7 @@ const REPLAY_START = Date.UTC(2026, 0, 1);
 // What the component imports only to draw (these tests and a replay have no screen).
 const isDrawingOnly = (id) =>
   /\/(common\/sttm-ui|results-translit)$/.test(id) ||
-  /^(react-dom|\.\/(autopilotSlot|AudioCaptureIcon|HwCheck|HelpLinks|MicAdvice|ModelDownload|phoneLink|PhoneMic)(\.jsx)?)$/.test(
+  /^(react-dom|\.\/(autopilotSlot|AudioCaptureIcon|AutopilotSettingsPanel|HwCheck|HelpLinks|MicAdvice|ModelDownload|PresenceCheck|phoneLink|PhoneMic)(\.jsx)?)$/.test(
     id,
   );
 const drawnNothing = new Proxy(() => null, {
@@ -44,6 +44,11 @@ async function createDriver({
   // A whole recording through the real engine, the same on every run (test/ci): the component's clock
   // is the audio's, and each piece of audio waits until all the work it started is done.
   replay = false,
+  // The app part of the store, the Autopilot tab's node, and each effect as (run, deps): effects do not
+  // run here by themselves.
+  appState = {},
+  autopilotSlot = null,
+  onEffect = () => {},
 } = {}) {
   const { Infer, norm } = require('../../www/main/addons/voice-follow/engine/infer');
   const { Recognizer } = require('../../www/main/addons/voice-follow/engine/recognizer');
@@ -93,7 +98,10 @@ async function createDriver({
       },
       setMiscSlideText: () => {},
     },
-    app: { setOverlayScreen: () => {} },
+    app: {
+      setOverlayScreen: () => {},
+      setAutopilotStartAsked: (asked) => emit('start-asked', { asked }),
+    },
     userSettings: {},
   };
   if (replay) {
@@ -104,7 +112,11 @@ async function createDriver({
       actions[group] = new Proxy(actions[group], { get: (t, k) => t[k] || (() => {}) });
     });
   }
-  const state = { navigator: initialNavigator, userSettings: { baniLength: 'short' } };
+  const state = {
+    app: appState,
+    navigator: initialNavigator,
+    userSettings: { baniLength: 'short' },
+  };
   // Every state setter reports to onState(value, setterName): the name is the one the component
   // gives the setter (see the useState marker in load), so a test can say which state changed.
   const useState = (value) => [value, (next) => onState(next)];
@@ -113,7 +125,7 @@ async function createDriver({
     useState,
     useRef: (value) => ({ current: value }),
     useCallback: (fn) => fn,
-    useEffect: () => {},
+    useEffect: onEffect,
     createElement: () => null,
   };
   let recognizerGeneration = 0;
@@ -306,6 +318,7 @@ async function createDriver({
       }
       if (id.endsWith('/utils/load-bani')) return { loadBani: async () => [] };
       if (id.endsWith('/update-multipane')) return noPane;
+      if (id === './autopilotSlot') return { useAutopilotSlot: () => autopilotSlot };
       if (isDrawingOnly(id)) return drawnNothing;
       if (id.endsWith('/constants/slidedb')) return { slideStrings: { waheguru: '' } };
       if (id.endsWith('/common/i18n')) return { i18n: { t: (key) => key } };

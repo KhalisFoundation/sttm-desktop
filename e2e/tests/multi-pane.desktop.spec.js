@@ -1,5 +1,5 @@
 const { expect, test } = require('../support/launch-app');
-const { compact } = require('../support/search-window');
+const { hasLine } = require('../support/search-window');
 const { sheetCase } = require('../support/sheet');
 
 const pane = (main, id) => main.locator(`.multipane-grid .shabad${id}-container`);
@@ -57,7 +57,7 @@ test.describe('Multi-pane', () => {
       await expect(paneList(main, id)).toContainText(QUERIES[id].line.split(' ')[0]);
     }
     for (const id of [1, 2, 3]) {
-      expect(compact(await paneList(main, id).innerText())).toContain(compact(QUERIES[id].line));
+      expect(hasLine(await paneList(main, id).innerText(), QUERIES[id].line)).toBe(true);
     }
   });
 
@@ -97,7 +97,7 @@ test.describe('Multi-pane', () => {
     // The overlay closes with its button.
     await main.locator('.backdrop .close-screen').first().click();
     await expect(main.locator('#sundar-gutka-banis')).toBeHidden();
-    expect(compact(await paneList(main, 2).innerText())).toContain(compact('qIriQ nwvx'));
+    expect(hasLine(await paneList(main, 2).innerText(), 'qIriQ nwvx')).toBe(true);
     await lockButton(main, 2).click();
   });
 
@@ -109,11 +109,9 @@ test.describe('Multi-pane', () => {
         await openBaniInPane(main, search, banis[id], id);
         await expect(paneList(main, id)).toContainText(/\S/, { timeout: 20000 });
       }
-      expect(compact(await paneList(main, 1).innerText())).toContain(compact('<> siq nwmu'));
-      expect(compact(await paneList(main, 2).innerText())).toContain('jwpu');
-      expect(compact(await paneList(main, 3).innerText())).toContain(
-        compact('rwmklI mhlw 3 Anµdu'),
-      );
+      expect(hasLine(await paneList(main, 1).innerText(), '<> siq nwmu')).toBe(true);
+      expect(hasLine(await paneList(main, 2).innerText(), 'jwpu')).toBe(true);
+      expect(hasLine(await paneList(main, 3).innerText(), 'rwmklI mhlw 3 Anµdu')).toBe(true);
     },
   );
 
@@ -141,10 +139,10 @@ test.describe('Multi-pane', () => {
       await ceremony.locator('.ceremony-pane-themes .theme-instance').first().click();
       await main.locator('.multipane-dropdown.enabled .option-pane-3').click();
       await expect(paneList(main, 3)).toContainText(/\S/, { timeout: 20000 });
-      expect(compact(await paneList(main, 1).innerText())).toContain(compact('qIriQ nwvx'));
-      expect(compact(await paneList(main, 2).innerText())).toContain(compact('<> siq nwmu'));
+      expect(hasLine(await paneList(main, 1).innerText(), 'qIriQ nwvx')).toBe(true);
+      expect(hasLine(await paneList(main, 2).innerText(), '<> siq nwmu')).toBe(true);
       // The ceremony replaces the pane with the Anand Karaj deck.
-      expect(compact(await paneList(main, 3).innerText())).not.toContain(compact('qIriQ nwvx'));
+      expect(hasLine(await paneList(main, 3).innerText(), 'qIriQ nwvx')).toBe(false);
     },
   );
 
@@ -199,7 +197,7 @@ test.describe('Multi-pane', () => {
       await search.search('qnjqnh');
       await search.openResult(0);
       await expect(paneList(main, 1)).toContainText(/qIriQ/);
-      expect(compact(await paneList(main, 2).innerText())).not.toContain('qIriQ');
+      expect(hasLine(await paneList(main, 2).innerText(), 'qIriQ')).toBe(false);
     },
   );
 
@@ -214,7 +212,7 @@ test.describe('Multi-pane', () => {
       await search.search('Kmrh');
       await search.openResult(0);
       await expect(paneList(main, 3)).toContainText(/\^wlsw/);
-      expect(compact(await paneList(main, 1).innerText())).not.toContain('^wlsw');
+      expect(hasLine(await paneList(main, 1).innerText(), '^wlsw')).toBe(false);
     },
   );
 
