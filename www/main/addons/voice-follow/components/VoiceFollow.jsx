@@ -8668,7 +8668,7 @@ const VoiceFollow = () => {
   const chooseMic = (deviceId) => {
     setMicId(deviceId);
     saveMicPref(deviceId);
-    // An iPhone picked by hand is picked on purpose: no microphone reminder for it.
+    // An iPhone picked by hand is picked on purpose: no microphone warning for it.
     const picked = mics.list.find((d) => d.deviceId === deviceId);
     if (picked && isPhoneInput(picked.label)) micReminder.choose(picked.label, 'phone');
   };
@@ -9141,7 +9141,7 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
-  // What the connection guide (opened from the microphone reminder) needs: the same picker as the
+  // What the connection guide (opened from the microphone warning) needs: the same picker as the
   // start screen, and Start.
   const connectGuide = {
     mics: mics.list,
@@ -9152,9 +9152,6 @@ const VoiceFollow = () => {
   };
   const autopilotView = (
     <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
-      {!active && !micDenied && (
-        <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" guide={connectGuide} />
-      )}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">
@@ -9212,7 +9209,7 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
-          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" guide={connectGuide} />
+          <MicAdvice label={shownMic ? shownMic.label : ''} guide={connectGuide} />
           <HwCheck />
           <HelpLinks />
           {dlBar}

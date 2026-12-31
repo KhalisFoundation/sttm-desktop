@@ -1,4 +1,4 @@
-// The connection guide, opened from the microphone reminder and answered with real clicks, in real
+// The connection guide, opened from the microphone warning and answered with real clicks, in real
 // React in a hidden Electron window (connect-guide-window.js). The microphones are pretend ones.
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -66,5 +66,16 @@ describe('Voice Autopilot connection guide', () => {
 
   it('"Keep the laptop mic" gives the laptop microphone back, even after the last screen', () => {
     assert.deepEqual(seen.keptLaptop, { end: 'DONE_TITLE', after: 'laptop', open: false });
+  });
+
+  it('the warning goes only with the input, and the guide stays open when it does', () => {
+    assert.deepEqual(seen.warning, {
+      mixerPicked: false,
+      guideOpen: true,
+      laptopBack: true,
+      keptLaptop: true,
+      later: true,
+      buttons: 1, // "How to connect", and nothing to close it
+    });
   });
 });

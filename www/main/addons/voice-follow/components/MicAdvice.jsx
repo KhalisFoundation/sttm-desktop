@@ -1,9 +1,7 @@
-// The microphone reminder in the Voice Autopilot start screen (rules: micReminder.js).
-//   where="strip": the red strip across the top of the panel
-//   where="note" : one quiet line under the microphone picker, after the strip was closed
-// Both open the connection guide (ConnectGuide.jsx): one question at a time, from the livestream
-// computer to the mixer heard through the right input, with its answers that close the strip. The
-// strip's X closes it for this app run, the same as "I'll set it up later".
+// The microphone warning in the Khalis Autopilot start card (rules: micReminder.js): a red notice under
+// the microphone picker for as long as the input picked is not the mixer. It cannot be closed. Its
+// button opens the connection guide (ConnectGuide.jsx): one question at a time, from the livestream
+// computer to the mixer heard through the right input.
 import React, { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { i18n } from '../../../common/i18n';
@@ -11,7 +9,7 @@ import { micKind } from '../../../common/mic-check';
 import ConnectGuide from './ConnectGuide';
 
 const { shell } = require('electron');
-const { adviceFor, choose, chooseAtEnd, reminderKind, subscribe } = require('./micReminder');
+const { choose, reminderKind, shouldWarn, subscribe } = require('./micReminder');
 
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
 // The guide's fonts are loaded ahead of the first click, so the guide never opens in a stand-in font.
@@ -29,16 +27,13 @@ const TITLE = {
   bluetooth: 'MIC_ADVICE_BLUETOOTH',
 };
 
-const MicAdvice = ({ label, where, guide = {} }) => {
+const MicAdvice = ({ label, guide = {} }) => {
   const [, redraw] = useState(0);
-  // The input the panel was opened for (false when closed): the answer is saved for that input even if
-  // the list of microphones changes while the panel is open.
   const [open, setOpen] = useState(false);
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
   const kind = reminderKind(micKind(label), label);
-  const advice = shell ? adviceFor(kind, label) : 'none';
-  const shown = advice === where;
-  // Load the guide's fonts as soon as the reminder shows, so the guide opens complete.
+  const shown = !!shell && shouldWarn(kind, label);
+  // Load the guide's fonts as soon as the warning shows, so the guide opens complete.
   useEffect(() => {
     if (shown) loadGuideFonts();
   }, [shown]);
@@ -56,84 +51,36 @@ const MicAdvice = ({ label, where, guide = {} }) => {
       onClose={() => setOpen(false)}
       onChoose={(choice) => {
         setOpen(false);
-        // The end of the guide (Start) is about the input picked now, which may not be the one the
-        // guide was opened for.
-        if (choice === 'mixer' || choice === 'other') chooseAtEnd(kind, label, choice === 'mixer');
-        else choose(open, choice);
+        // About the input picked now, which may not be the one the guide was opened for. The other
+        // answers only close the guide: the warning stays.
+        if (choice === 'mixer') choose(label, 'mixer');
       }}
     />
   );
-  const show = () => setOpen(label);
 
-  // The guide is always the second child here, whatever shows beside it (strip, note, its empty
-  // space or nothing), so it stays open, on the same screen, when the input picked in it changes
-  // what shows: the mixer picked makes the strip go, a webcam picked brings it back.
-  const withPanel = (content) => (
+  // The guide is always the second child here, whether the warning shows or not, so it stays open, on
+  // the same screen, when the input picked in it changes that: the mixer picked makes the warning go,
+  // a webcam picked brings it back.
+  return (
     <>
-      {content}
+      {shown && (
+        <div className="vf-mic-warn" role="alert">
+          <i className="fa fa-exclamation-triangle" aria-hidden="true" />
+          <span className="vf-mic-warn-text">
+            <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}
+          </span>
+          <button type="button" className="vf-mic-warn-how" onClick={() => setOpen(true)}>
+            {t('MIC_ADVICE_HOW')}
+          </button>
+        </div>
+      )}
       {panel}
     </>
-  );
-  if (advice === 'none') return withPanel(null);
-  // While the strip shows there is no note (and no empty line for it).
-  // The strip's content. After the strip is closed, an invisible copy keeps its place (and wraps
-  // like it at any window width), so nothing on the screen moves.
-  const strip = (hidden) => (
-    <>
-      <i className="fa fa-exclamation-triangle" aria-hidden="true" />
-      <span className="vf-mic-strip-text">
-        <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}
-      </span>
-      <button
-        type="button"
-        className="vf-mic-strip-how"
-        onClick={show}
-        tabIndex={hidden ? -1 : undefined}
-      >
-        {t('MIC_ADVICE_HOW')}
-      </button>
-      <button
-        type="button"
-        className="vf-mic-strip-x"
-        onClick={() => choose(label, 'later')}
-        tabIndex={hidden ? -1 : undefined}
-        aria-label={t('MIC_ADVICE_HIDE')}
-        title={t('MIC_ADVICE_HIDE')}
-      >
-        <i className="fa fa-times" aria-hidden="true" />
-      </button>
-    </>
-  );
-  if (!shown) {
-    return withPanel(
-      where === 'note' ? null : (
-        <div className="vf-mic-strip is-space" aria-hidden="true">
-          {strip(true)}
-        </div>
-      ),
-    );
-  }
-  if (where === 'note') {
-    return withPanel(
-      <div className="vf-mic-note">
-        <i className="fa fa-exclamation-triangle" aria-hidden="true" /> {t(TITLE[kind])}
-        {' · '}
-        <button type="button" onClick={show}>
-          {t('MIC_ADVICE_HOW')}
-        </button>
-      </div>,
-    );
-  }
-  return withPanel(
-    <div className="vf-mic-strip" role="alert">
-      {strip(false)}
-    </div>,
   );
 };
 
 MicAdvice.propTypes = {
   label: PropTypes.string,
-  where: PropTypes.oneOf(['strip', 'note']).isRequired,
   // For the connection guide: the inputs, the one picked, and what its buttons do
   // ({ mics, shownMic, chosenMic, onPickMic, onStart, and onPhone where a phone can be the microphone }).
   guide: PropTypes.shape({
