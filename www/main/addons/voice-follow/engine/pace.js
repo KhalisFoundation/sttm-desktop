@@ -329,8 +329,19 @@ function onBeat(pcm) {
   return current().aligned && pcm === beat;
 }
 
-// Median time of one 4 s window (a streaming model: of one piece), warm-up passes left out.
+// Median time of one 4 s window (a streaming model: of one piece), warm-up passes left out. The model may
+// not be the one in use, so its passes do not stay among the live ones.
 async function timeModel(infer, passes, warm) {
+  const { recent } = state;
+  state.recent = [];
+  try {
+    return await timePasses(infer, passes, warm); // eslint-disable-line no-use-before-define
+  } finally {
+    state.recent = recent;
+  }
+}
+
+async function timePasses(infer, passes, warm) {
   const SR = 16000;
   let seed = 12345;
   const rnd = () => {

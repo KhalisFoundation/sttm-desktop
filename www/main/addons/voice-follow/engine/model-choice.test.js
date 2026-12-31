@@ -58,8 +58,10 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
 
     // eslint-disable-next-line class-methods-use-this
     async emissions() {
-      const until = performance.now() + passMs();
+      const ms = passMs();
+      const until = performance.now() + ms;
       while (performance.now() < until);
+      require('./pace').notePass(ms, 64000); // eslint-disable-line global-require
     }
 
     async release() {
@@ -283,7 +285,9 @@ describe('the choice in the Autopilot settings', () => {
     slow.choice.setPick('stream');
     await slow.engine.ready();
     slow.choice.setPick('auto');
+    for (let k = 0; k < 8; k += 1) slow.engine.pace.notePass(20, 64000); // Light, listening
     assert.equal(await slow.engine.applyPick({ listening }), false);
+    assert.equal(slow.engine.pace.describe().passMs, 20); // Full's timings are not Light's
     assert.deepEqual(slow.log, ['load light', 'load full', 'release full']);
     assert.equal(slow.choice.saved(), null); // one timing while listening is not kept
     assert.equal(await slow.engine.applyPick(), false); // stopped: timed with care, Light again
