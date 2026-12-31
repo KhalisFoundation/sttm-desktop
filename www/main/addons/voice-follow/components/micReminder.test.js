@@ -2,16 +2,7 @@
 const { describe, it, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const {
-  adviceFor,
-  choose,
-  chooseAtEnd,
-  resetRun,
-  reminderKind,
-  chosenAsPhone,
-  KEY,
-  REASK_MS,
-} = require('./micReminder');
+const { shouldWarn, choose, reminderKind, chosenAsPhone, KEY } = require('./micReminder');
 
 const fakeStorage = () => {
   const data = {};
@@ -23,58 +14,48 @@ const fakeStorage = () => {
   };
 };
 const LAPTOP = 'MacBook Pro Microphone (Built-in)';
-const DAY = 24 * 60 * 60 * 1000;
 
-describe('Khalis Autopilot microphone reminder', () => {
+describe('Khalis Autopilot microphone warning', () => {
   let storage;
   beforeEach(() => {
     storage = fakeStorage();
-    resetRun();
   });
 
-  it('shows the strip for the computer microphone, a webcam, a phone and Bluetooth', () => {
+  it('warns about the computer microphone, a webcam, a phone and Bluetooth', () => {
     ['laptop', 'webcam', 'phone', 'bluetooth'].forEach((kind) =>
-      assert.equal(adviceFor(kind, 'Some input', 0, storage), 'strip'),
+      assert.equal(shouldWarn(kind, 'Some input', storage), true),
     );
   });
 
   it('says nothing for a mixer, a virtual input or an input it does not know', () => {
     ['mixer', 'virtual', 'other'].forEach((kind) =>
-      assert.equal(adviceFor(kind, 'Some input', 0, storage), 'none'),
+      assert.equal(shouldWarn(kind, 'Some input', storage), false),
     );
-    assert.equal(adviceFor('laptop', '', 0, storage), 'none');
+    assert.equal(shouldWarn('laptop', '', storage), false);
   });
 
-  it('"later" leaves a note for this run and the strip again on the next run', () => {
-    choose(LAPTOP, 'later', 0, storage);
-    assert.equal(adviceFor('laptop', LAPTOP, 1, storage), 'note');
-    resetRun(); // the app was restarted
-    assert.equal(adviceFor('laptop', LAPTOP, 2, storage), 'strip');
+  it('still warns when an older version saved "later" or "cant"', () => {
+    ['later', 'cant'].forEach((choice) => {
+      storage.setItem(KEY, JSON.stringify({ [LAPTOP]: { choice, at: Date.now() } }));
+      assert.equal(shouldWarn('laptop', LAPTOP, storage), true, choice);
+    });
   });
 
-  it('"cant" keeps only the note, and asks again after 60 days', () => {
-    choose(LAPTOP, 'cant', 0, storage);
-    resetRun();
-    assert.equal(adviceFor('laptop', LAPTOP, 59 * DAY, storage), 'note');
-    assert.equal(adviceFor('laptop', LAPTOP, REASK_MS, storage), 'strip');
-  });
-
-  it('"mixer" stops the reminder for that input only', () => {
+  it('"mixer" stops the warning for that input only', () => {
     choose(LAPTOP, 'mixer', 0, storage);
-    resetRun();
-    assert.equal(adviceFor('laptop', LAPTOP, 400 * DAY, storage), 'none');
-    assert.equal(adviceFor('laptop', 'Microphone Array (Realtek)', 0, storage), 'strip');
+    assert.equal(shouldWarn('laptop', LAPTOP, storage), false);
+    assert.equal(shouldWarn('laptop', 'Microphone Array (Realtek)', storage), true);
   });
 
   it('ignores an unknown answer and survives a damaged saved value', () => {
     choose(LAPTOP, 'whatever', 0, storage);
-    assert.equal(adviceFor('laptop', LAPTOP, 0, storage), 'strip');
+    assert.equal(shouldWarn('laptop', LAPTOP, storage), true);
     storage.setItem(KEY, '{not json');
-    assert.equal(adviceFor('laptop', LAPTOP, 0, storage), 'strip');
+    assert.equal(shouldWarn('laptop', LAPTOP, storage), true);
   });
 
-  it('reminds only for inputs that surely are not the mixer', () => {
-    // [kind from micKind, input name, kind the reminder uses]
+  it('warns only for inputs that surely are not the mixer', () => {
+    // [kind from micKind, input name, kind the warning uses]
     const cases = [
       ['laptop', 'MacBook Pro Microphone (Built-in)', 'laptop'],
       ['laptop', 'Microphone Array (Realtek(R) Audio)', 'laptop'],
@@ -91,28 +72,12 @@ describe('Khalis Autopilot microphone reminder', () => {
     cases.forEach(([kind, label, want]) => assert.equal(reminderKind(kind, label), want, label));
   });
 
-  it('the end of the guide answers for the input picked in it, and keeps "cant"', () => {
-    choose(LAPTOP, 'cant', 0, storage);
-    chooseAtEnd('laptop', LAPTOP, false, 1, storage);
-    resetRun();
-    assert.equal(adviceFor('laptop', LAPTOP, 2, storage), 'note'); // still the 60-day answer
-    assert.equal(adviceFor('webcam', 'Webcam', 2, storage), 'strip');
-    chooseAtEnd('webcam', 'Webcam', false, 2, storage);
-    assert.equal(adviceFor('webcam', 'Webcam', 3, storage), 'note'); // this run
-    resetRun();
-    assert.equal(adviceFor('webcam', 'Webcam', 4, storage), 'strip'); // and again the next
-    chooseAtEnd('laptop', LAPTOP, true, 5, storage);
-    assert.equal(adviceFor('laptop', LAPTOP, 100 * DAY, storage), 'none');
-  });
-
-  it('a phone picked on purpose gets no reminder, on this run and the next', () => {
+  it('a phone picked on purpose gets no warning', () => {
     const phone = 'Sevadaar\u2019s iPhone Microphone';
-    assert.equal(adviceFor('phone', phone, 0, storage), 'strip');
+    assert.equal(shouldWarn('phone', phone, storage), true);
     assert.equal(chosenAsPhone(phone, storage), false);
     choose(phone, 'phone', 0, storage);
-    assert.equal(adviceFor('phone', phone, 1, storage), 'none');
-    resetRun();
-    assert.equal(adviceFor('phone', phone, 2, storage), 'none');
+    assert.equal(shouldWarn('phone', phone, storage), false);
     assert.equal(chosenAsPhone(phone, storage), true);
     assert.equal(chosenAsPhone('MacBook Pro Microphone (Built-in)', storage), false);
   });

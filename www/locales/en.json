@@ -200,7 +200,7 @@
       "OTHER_LAPTOP": "Keep the laptop mic",
       "OTHER_LAPTOP_SUB": "It works, but hears fans, echo and sangat.",
       "OTHER_LATER": "Set it up later",
-      "OTHER_LATER_SUB": "We'll remind you next time."
+      "OTHER_LATER_SUB": "The microphone warning stays until then."
     },
     "START_TITLE": "Start Khalis Autopilot",
     "TAB_LABEL": "Khalis Autopilot",
@@ -265,7 +265,6 @@
     "MIC_ADVICE_BLUETOOTH": "Bluetooth microphone in use",
     "MIC_ADVICE_WHY": "Autopilot is far more accurate with the mixer or a direct microphone.",
     "MIC_ADVICE_HOW": "How to connect",
-    "MIC_ADVICE_HIDE": "Close the reminder",
     "DEFAULT_MIC": "Default microphone",
     "CHOOSE_MIC": "Choose the microphone Khalis Autopilot listens through",
     "MIC_DENIED_TITLE": "Microphone access needed",

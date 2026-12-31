@@ -1,6 +1,6 @@
 // The connection guide: a pop-up over STTM that walks a sevadaar, one question at a time, from
 // "Is STTM on the same computer as your livestream?" to the mixer heard through the right input.
-// Opened by "How to connect" on the microphone reminder (MicAdvice.jsx). Design: the "Mixer setup
+// Opened by "How to connect" on the microphone warning (MicAdvice.jsx). Design: the "Mixer setup
 // guide mockups" canvas; drawings in connectGuideArt.js.
 //
 // Paths (each answer opens the next screen; Back returns the way the sevadaar came):
@@ -11,9 +11,9 @@
 //         │                         └ used → setupInterface    ├ far  → setupLong   └ no  → trouble
 //         ├ XLR only → setupInterface                          └ none → wireless
 //         └ not sure → photo (WhatsApp)
-// The reminder's answers (micReminder.js): "Keep the laptop mic" = cant, "Set it up later" = later,
-// Start Autopilot on the last screen = mixer when the input picked is named as one, or the sevadaar
-// says there that the mixer is wired into it; otherwise other (remind again next run).
+// The answers: "Keep the laptop mic" = cant, "Set it up later" = later, Start Autopilot on the last
+// screen = mixer when the input picked is named as one, or the sevadaar says there that the mixer is
+// wired into it; otherwise other. Only mixer is saved (micReminder.js): it stops the warning.
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -893,7 +893,7 @@ const ConnectGuide = ({
 
 ConnectGuide.propTypes = {
   onClose: PropTypes.func.isRequired,
-  // micReminder answer for the input the guide was opened for: 'later', 'cant' or 'mixer'
+  // The answer that closes the guide: 'later', 'cant', 'mixer' or 'other'
   onChoose: PropTypes.func.isRequired,
   mics: PropTypes.arrayOf(PropTypes.object),
   shownMic: PropTypes.object,

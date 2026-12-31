@@ -2360,128 +2360,63 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// Microphone reminder (MicAdvice.jsx): a red strip across the top of the start screen while the
-// computer's own microphone is chosen, a quiet line under the picker once it is closed, and the
-// sound setup panel both open.
+// Microphone warning (MicAdvice.jsx): a red notice in the start card, under the microphone picker,
+// while the input picked is the computer's own microphone (or another that is not the mixer).
 $vf-caution: #c0392b;
-// the note under the picker plus the gap above it
-$vf-mic-note-space: 40px;
-.vf-mic-strip {
-  // Out to the panel's edges (its padding is 16px 20px), pinned to the top; the start screen
-  // stays centred in the space below.
-  flex: none;
-  align-self: stretch;
-  margin-top: -16px;
-  margin-left: -20px;
-  margin-right: -20px;
+.vf-mic-warn {
   display: flex;
   align-items: center;
   gap: 10px;
   box-sizing: border-box;
-  min-height: 38px;
-  padding: 5px 10px 5px 16px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
   background: $vf-caution;
   color: #fff;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1.35;
   text-align: left;
-  // Stays in view if a short window makes the start screen scroll.
-  position: sticky;
-  top: -16px;
-  z-index: 1;
-  // the invisible copy that keeps the strip's place after it is closed
-  &.is-space {
-    position: static;
-    background: none;
-    visibility: hidden;
-  }
-  // The start screen is centred in the space under the strip (or its band). Auto margins never go
-  // below 0, so on a short window it starts just under the strip instead of spilling above it.
-  margin-bottom: 16px;
-  ~ .vf-ap-start {
-    margin-top: auto;
-    margin-bottom: auto;
-  }
-  .vf-mic-strip-text {
-    flex: 1;
-    min-width: 0;
-    b {
-      margin-right: 6px;
-    }
-  }
-  button {
-    border: 0;
-    cursor: pointer;
-    font: inherit;
-  }
-  .vf-mic-strip-how {
-    flex: none;
-    padding: 4px 11px;
-    border-radius: 6px;
-    background: #fff;
-    color: $vf-caution;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  // "No mixer? Use a phone": plain underlined text, so the filled "How to connect" stays the first choice.
-  .vf-mic-strip-alt {
-    flex: none;
-    padding: 4px 2px;
-    background: none;
-    color: #fff;
-    font-weight: 600;
-    text-decoration: underline;
-    white-space: nowrap;
-    opacity: 0.92;
-    &:hover {
-      opacity: 1;
-    }
-  }
-  .vf-mic-strip-x {
-    flex: none;
-    padding: 3px 6px;
-    background: none;
-    color: #fff;
-    font-size: 15px;
-    opacity: 0.9;
-    &:hover {
-      opacity: 1;
-    }
+}
+.vf-mic-warn-text {
+  flex: 1;
+  min-width: 0;
+  b {
+    display: block;
   }
 }
-// For 20 s after Stop the thumbs row is added to the start screen. The two place-holders give their
-// room to it, so the screen does not grow past the panel and scroll.
-// While the strip shows, an invisible space under the start screen is as tall as the note that
-// replaces the strip (the note and the gap above it), so closing the strip moves nothing. It gives
-// way first when the window is short, so it never adds a scrollbar.
-.vf-autopilot.is-idle:has(> .vf-mic-strip:not(.is-space))::after {
-  content: '';
-  flex: 0 1 $vf-mic-note-space;
-  min-height: 0;
-}
-.vf-autopilot:has(.vf-rate) {
-  .vf-mic-strip.is-space {
-    display: none;
-  }
-  .vf-ap-start {
-    gap: 13px;
-  }
-}
-.vf-mic-note {
-  // Even space above (the picker) and below (the computer check): 22px each, the same as the
-  // space between the computer check and the help links.
-  margin: 4px 0 0;
+.vf-mic-warn-how {
+  flex: none;
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 6px;
+  background: #fff;
   color: $vf-caution;
-  font-size: 12.5px;
-  font-weight: 600;
-  button {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+// For 20 s after Stop the thumbs row is added to the start card: a little less space between its rows
+// makes room for it.
+.vf-ap-start:has(.vf-rate) {
+  gap: 13px;
+}
+// A little wider with the warning, so the picker keeps to one row. In a short window the rows above
+// are smaller too, so the warning is in view without scrolling.
+.vf-ap-start:has(.vf-mic-warn) {
+  max-width: 420px;
+
+  @media (max-height: 860px) {
+    gap: 10px;
+
+    .vf-ap-mic {
+      width: 56px;
+      height: 56px;
+      font-size: 22px;
+    }
+    .vf-ap-start-desc {
+      max-width: none;
+    }
   }
 }
 // The guide's fonts, shipped with the app (the guide itself loads them from Google Fonts).
