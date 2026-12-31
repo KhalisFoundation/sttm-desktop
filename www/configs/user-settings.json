@@ -10,6 +10,7 @@
       "type": "switch",
       "settings": [
         "akhandpatt",
+        "akhand-scroll-position",
         "display-next-line",
         "left-align",
         "larivaar",
@@ -175,6 +176,18 @@
       "title": "AKHAND_PATH_VIEW",
       "notes": "CHROMECAST_UNAVAILABLE",
       "initialValue": false
+    },
+    "akhand-scroll-position": {
+      "title": "SCROLL_POSITION",
+      "type": "dropdown",
+      "dontApplyClass": true,
+      "options": {
+        "top": "SCROLL_POSITION_TOP",
+        "center": "SCROLL_POSITION_CENTER"
+      },
+      "condition": "akhandpatt",
+      "conditionValue": true,
+      "initialValue": "top"
     },
     "display-next-line": {
       "title": "NEXT_LINE",

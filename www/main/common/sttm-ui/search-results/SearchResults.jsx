@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import anvaad from 'anvaad-js';
 import { useStoreState } from 'easy-peasy';
 import { i18n } from '../../i18n';
+import resultsTranslit, { resultsTranslitChoice } from '../../utils/results-translit';
 
 const SearchResults = ({
   ang,
@@ -17,7 +18,12 @@ const SearchResults = ({
   writer,
   currentLanguage,
 }) => {
-  const { currentWorkspace, defaultPaneId } = useStoreState((state) => state.userSettings);
+  const { currentWorkspace, defaultPaneId, autopilotTransliteration } = useStoreState(
+    (state) => state.userSettings,
+  );
+  // An English search shows the English transliteration anyway.
+  const translitChoice = resultsTranslitChoice(autopilotTransliteration);
+  const showEnglish = currentLanguage === 'en' || translitChoice === 'english';
   const { pane1, pane2, pane3 } = useStoreState((state) => state.navigator);
 
   const getClassForAng = (baniSource) => {
@@ -150,7 +156,12 @@ const SearchResults = ({
             )} ${ang} `}</span>
           )}
           <span className="gurmukhi">{highlightKeywords(verse, searchQuery)}</span>
-          {currentLanguage === 'en' && <div className="eng-verse">{anvaad.translit(verse)}</div>}
+          {showEnglish && <div className="eng-verse">{resultsTranslit(verse, 'english')}</div>}
+          {translitChoice === 'hindi' && (
+            <div className="eng-verse is-hindi" lang="hi">
+              {resultsTranslit(verse, 'hindi')}
+            </div>
+          )}
           <div className="search-list-footer">
             {`${writer}${writer && raag ? ', ' : ' '}${raag !== null ? raag : ''}`}
           </div>

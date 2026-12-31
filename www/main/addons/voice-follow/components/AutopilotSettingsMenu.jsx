@@ -1,6 +1,8 @@
 // Khalis Autopilot's own options while it listens, behind a gear on the Autopilot tab. While it does not
-// listen the gear opens them beside the start screen instead (AutopilotSettingsPanel.jsx).
+// listen the gear opens them beside the start screen instead (AutopilotSettingsPanel.jsx). On the Search
+// tab the same gear holds only the options that also work without Autopilot (searchOnly).
 import React, { useEffect, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
 import { useStoreState, useStoreActions } from 'easy-peasy';
 import { i18n } from '../../../common/i18n';
 import { classNames } from '../../../common/utils';
@@ -13,7 +15,7 @@ import {
   useOptionsChanged,
 } from './autopilotOptions';
 
-const AutopilotSettingsMenu = () => {
+const AutopilotSettingsMenu = ({ searchOnly }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -36,16 +38,19 @@ const AutopilotSettingsMenu = () => {
     };
   }, [open]);
 
-  const changed = useOptionsChanged(options);
+  const anyChanged = useOptionsChanged(options);
+  const changed = searchOnly ? options.translit !== 'none' : anyChanged;
   const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
+  const title = t(searchOnly ? 'SEARCH_TITLE' : 'TITLE');
 
   return (
     <div className="vf-menu" ref={ref}>
       <button
         type="button"
-        id="vf-settings-gear"
+        id={searchOnly ? 'vf-search-settings-gear' : 'vf-settings-gear'}
         className={classNames('vf-gear', open && 'vf-gear-open', changed && 'vf-gear-dot')}
-        title={t('TITLE')}
+        title={title}
+        aria-label={title}
         aria-haspopup="true"
         aria-expanded={open}
         onClick={(e) => {
@@ -56,13 +61,13 @@ const AutopilotSettingsMenu = () => {
         <i className="fa fa-cog" aria-hidden="true" />
       </button>
       {open && (
-        <div className="vf-menu-pop" role="dialog" aria-label={t('TITLE')}>
+        <div className="vf-menu-pop" role="dialog" aria-label={title}>
           <TranslitPick options={options} />
           <div className="vf-menu-rule" />
           <ScrollModeRow options={options} />
-          <PaathEarlyPick options={options} />
+          {!searchOnly && <PaathEarlyPick options={options} />}
           {/* Advanced: folded away until opened (the gear's dot tells when something in it is changed). */}
-          {twoModels && (
+          {!searchOnly && twoModels && (
             <>
               <div className="vf-menu-rule" />
               <button
@@ -87,29 +92,35 @@ const AutopilotSettingsMenu = () => {
   );
 };
 
-// The gear while it does not listen: opens and closes the settings beside the start screen.
+AutopilotSettingsMenu.propTypes = { searchOnly: PropTypes.bool };
+
+// The gear while it does not listen, at the top right of the start screen: opens the settings beside it.
+// Hidden while they are open; closing them brings the focus back to it.
 export const AutopilotSettingsToggle = () => {
   const view = useStoreState((state) => state.app.autopilotSettingsView);
   const setView = useStoreActions((actions) => actions.app.setAutopilotSettingsView);
   const changed = useOptionsChanged(useAutopilotOptions());
-  const title = i18n.t(`VOICE_FOLLOW.MENU.${view ? 'CLOSE' : 'TITLE'}`);
+  const gear = useRef(null);
+  const lastView = useRef(view);
+  useEffect(() => {
+    if (lastView.current && !view && gear.current) gear.current.focus();
+    lastView.current = view;
+  }, [view]);
+  if (view) return null;
+  const title = i18n.t('VOICE_FOLLOW.MENU.TITLE');
   return (
-    <div className="vf-menu">
-      <button
-        type="button"
-        id="vf-settings-toggle"
-        className={classNames('vf-gear', view && 'vf-gear-open', !view && changed && 'vf-gear-dot')}
-        title={title}
-        aria-label={title}
-        aria-expanded={!!view}
-        onClick={() => setView(view ? '' : 'main')}
-      >
-        {/* Keyed: Font Awesome swaps the icon for an svg, which React cannot change in place. */}
-        <span key={view ? 'close' : 'open'}>
-          <i className={`fa ${view ? 'fa-times' : 'fa-cog'}`} aria-hidden="true" />
-        </span>
-      </button>
-    </div>
+    <button
+      type="button"
+      id="vf-settings-toggle"
+      ref={gear}
+      className={classNames('vf-gear', 'vf-ap-gear', changed && 'vf-gear-dot')}
+      title={title}
+      aria-label={title}
+      aria-expanded={false}
+      onClick={() => setView('main')}
+    >
+      <i className="fa fa-cog" aria-hidden="true" />
+    </button>
   );
 };
 

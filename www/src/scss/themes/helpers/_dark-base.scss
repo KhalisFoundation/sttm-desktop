@@ -124,7 +124,8 @@
   }
 
   .vf-autopilot,
-  .vf-menu {
+  .vf-menu,
+  .vf-cg-shade {
     --vf-card: #{rgba($white, 0.05)};
     --vf-solid: #{$bg-alt};
     --vf-surface: #{rgba($white, 0.03)};
@@ -137,6 +138,18 @@
     // The same colors, light enough for a dark ground.
     --vf-good: #43ac6a;
     --vf-care: #f39c1d;
+  }
+
+  // The connection guide's drawings.
+  .vf-cg-art {
+    --cg-accent-text: #f39c1d;
+    --cg-bad: #ef8a80;
+    --cg-soft: #6b6b6b;
+    --cg-tint: #555;
+    --cg-warm: #574833;
+    --cg-sand: #8a5414;
+    --cg-good-tint: #2b362f;
+    --cg-bad-tint: #3d2d2c;
   }
 
   .viewer-pane {
@@ -387,6 +400,11 @@
         color: $white;
       }
     }
+  }
+
+  // The transliteration under a search result: the light themes' rust is too dark here.
+  .verse-block li div a .eng-verse {
+    color: #e59a6a;
   }
 
   .panktee {

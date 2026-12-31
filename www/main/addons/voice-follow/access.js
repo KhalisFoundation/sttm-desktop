@@ -7,7 +7,6 @@
 //   "autopilot": {
 //     "disabled": false,                     <- true switches Autopilot off everywhere
 //     "approval": ["IN"],                    <- on request: say who you are, then wait until we approve
-//     "requestUrl": "https://...",           <- where the app sends those details (accessRequest.js)
 //     "details": ["GB"],                     <- the same as open: works once the details are given
 //     "signIn": ["AU"],                      <- works after signing in once
 //     "waitlist": ["IN-PB"],                 <- sign in, then join the waitlist
@@ -54,18 +53,15 @@ const accessFor = (level, signedIn, request) => {
 };
 
 // Only an https address is ever taken from the server's answer.
-const httpsUrl = (answer, name) => {
-  const url = answer && answer.autopilot && answer.autopilot[name];
+const waitlistUrlFor = (answer) => {
+  const url = answer && answer.autopilot && answer.autopilot.waitlistUrl;
   return typeof url === 'string' && /^https:\/\//i.test(url) ? url : '';
 };
-const waitlistUrlFor = (answer) => httpsUrl(answer, 'waitlistUrl');
-const requestUrlFor = (answer) => httpsUrl(answer, 'requestUrl');
 
 module.exports = {
   levelFor,
   accessFor,
   startsAfterDetails,
   waitlistUrlFor,
-  requestUrlFor,
   runsHere,
 };

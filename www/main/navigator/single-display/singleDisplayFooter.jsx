@@ -2,9 +2,15 @@ import React from 'react';
 import { useStoreState, useStoreActions } from 'easy-peasy';
 import { classNames } from '../../common/utils';
 import { track } from '../../common/analytics';
+import AudioCaptureIcon from '../../addons/voice-follow/components/AudioCaptureIcon';
+import useAutopilotAccess from '../../addons/voice-follow/components/useAutopilotAccess';
 
 export const singleDisplayFooter = () => {
   const { singleDisplayActiveTab } = useStoreState((state) => state.navigator);
+  const { autopilotEnabled } = useStoreState((state) => state.app);
+  const { showAutopilot } = useAutopilotAccess();
+  // The same rule as the search pane's tabs: which of the two is open behind the first button.
+  const isAutopilot = showAutopilot && autopilotEnabled;
   const { setSingleDisplayActiveTab } = useStoreActions((state) => state.navigator);
   const openSearchPane = () => {
     if (singleDisplayActiveTab !== 'search') {
@@ -44,7 +50,10 @@ export const singleDisplayFooter = () => {
         className={classNames('tab-switch', singleDisplayActiveTab === 'search' && 'active')}
         onClick={openSearchPane}
       >
-        <i className="fa fa-search" />
+        {/* Keyed: Font Awesome swaps the icon for an svg, which React cannot change in place. */}
+        <span className="tab-switch-icon" key={isAutopilot ? 'autopilot' : 'search'}>
+          {isAutopilot ? <AudioCaptureIcon size={20} /> : <i className="fa fa-search" />}
+        </span>
       </button>
       <button
         className={classNames('tab-switch', singleDisplayActiveTab === 'history' && 'active')}

@@ -128,6 +128,12 @@
           color: $rust;
           display:block;
           margin: 4px 0;
+
+          &.is-hindi {
+            font-family:
+              'Noto Sans Devanagari', 'Kohinoor Devanagari', 'ITF Devanagari', 'Nirmala UI', 'Mangal',
+              'Devanagari Sangam MN', sans-serif;
+          }
         }
         &:hover {
           background-color: transparent;

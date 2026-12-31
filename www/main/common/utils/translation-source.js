@@ -1,7 +1,8 @@
-// Which translator's text goes up for a pangti. The sevadaar's chosen source always comes first; when it
-// has nothing for this pangti (or its database is not on this computer), the next source that does is used.
-// The sangat screen and the Bani Overlay share these orders, so one never shows a translation while the
-// other stays empty.
+// Which translator's text goes up for a pangti.
+// English: the sevadaar's chosen source comes first; when it has nothing for this pangti (or its database is
+// not on this computer), the next source that does is used.
+// Teeka: only the chosen source. When it has none for this pangti, no teeka is shown. The Bani Overlay does
+// not follow the chosen source: it asks without one, and gets the first in the order that has text.
 const ENGLISH_SOURCES = ['bdb', 'ms', 'ssk'];
 const TEEKA_SOURCES = ['bdb', 'ss', 'ft', 'ms'];
 
@@ -15,6 +16,6 @@ const pickEnglish = (translations, chosen) =>
   pick(translations && translations.en, ENGLISH_SOURCES, chosen);
 
 const pickTeeka = (translations, chosen) =>
-  pick(translations && translations.pu, TEEKA_SOURCES, chosen);
+  pick(translations && translations.pu, chosen ? [] : TEEKA_SOURCES, chosen);
 
 module.exports = { pickEnglish, pickTeeka };

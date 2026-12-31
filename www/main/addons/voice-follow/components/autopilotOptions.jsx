@@ -15,7 +15,7 @@ const Row = ({ id, label, note, tip, on, onChange }) => (
   <div className="vf-menu-row" title={tip}>
     <label htmlFor={id}>
       {label}
-      <span className="vf-ap-side-note">{note}</span>
+      {note && <span className="vf-ap-side-note">{note}</span>}
     </label>
     <button
       type="button"
@@ -36,7 +36,7 @@ Row.propTypes = {
   onChange: PropTypes.func,
 };
 
-// How much sooner than Normal the next pangti goes up at each slider stop: the mean over the 55
+// How much sooner than Off the next pangti goes up at each slider stop: the mean over the 55
 // Paath recordings of the follower bench (stops: EARLY_STOPS in engine/follower2).
 const PAATH_EARLY_SECONDS = ['0', '0.2', '0.5', '0.6', '0.8', '1.0', '1.3', '1.4', '1.6'];
 // The stop the app starts with, until the sangat chooses.
@@ -89,14 +89,15 @@ export const SpeechModelPick = () => {
 
 // The options as they are now, and what changes them.
 export const useAutopilotOptions = () => {
-  const { autopilotTransliteration, akhandpatt, autopilotPaathEarly } = useStoreState(
-    (state) => state.userSettings,
-  );
+  const { autopilotTransliteration, akhandpatt, autopilotPaathEarly, currentWorkspace } =
+    useStoreState((state) => state.userSettings);
   const actions = useStoreActions((all) => all.userSettings);
   const paathEarly = PAATH_EARLY_SECONDS[Number(autopilotPaathEarly)]
     ? Number(autopilotPaathEarly)
     : PAATH_EARLY_DEFAULT;
   return {
+    // Single display has little room: the helper texts are tooltips there.
+    notesAsTips: currentWorkspace === i18n.t('WORKSPACES.SINGLE_DISPLAY'),
     translit: resultsTranslitChoice(autopilotTransliteration),
     scrollMode: !!akhandpatt,
     paathEarly,
@@ -123,28 +124,39 @@ export const useOptionsChanged = (options) => {
   );
 };
 
-// Under the current, next and possible new pangtis.
-export const TranslitPick = ({ options }) => (
-  <div className="vf-menu-row" title={i18n.t('VOICE_FOLLOW.MENU.TRANSLIT_TIP')}>
-    <label htmlFor="vf-opt-translit">
-      {i18n.t('VOICE_FOLLOW.MENU.TRANSLIT')}
-      <span className="vf-ap-side-note">{i18n.t('VOICE_FOLLOW.MENU.TRANSLIT_NOTE')}</span>
-    </label>
-    <span className="vf-ap-source-pick vf-select">
-      <select
-        id="vf-opt-translit"
-        value={options.translit}
-        onChange={(e) => options.setTranslit(e.target.value)}
-      >
-        {RESULTS_TRANSLIT.map((choice) => (
-          <option key={choice} value={choice}>
-            {i18n.t(`VOICE_FOLLOW.MENU.TRANSLIT_${choice.toUpperCase()}`)}
-          </option>
-        ))}
-      </select>
-    </span>
-  </div>
-);
+// The helper text under an option's label, or none where it is the row's tooltip; and that tooltip.
+const helper = (options, name) => {
+  const note = i18n.t(`VOICE_FOLLOW.MENU.${name}_NOTE`);
+  return options.notesAsTips
+    ? { note: '', tip: note }
+    : { note, tip: i18n.t(`VOICE_FOLLOW.MENU.${name}_TIP`) };
+};
+
+// Under the current, next and possible new pangtis, and under Search's results.
+export const TranslitPick = ({ options }) => {
+  const { note, tip } = helper(options, 'TRANSLIT');
+  return (
+    <div className="vf-menu-row" title={tip}>
+      <label htmlFor="vf-opt-translit">
+        {i18n.t('VOICE_FOLLOW.MENU.TRANSLIT')}
+        {note && <span className="vf-ap-side-note">{note}</span>}
+      </label>
+      <span className="vf-ap-source-pick vf-select">
+        <select
+          id="vf-opt-translit"
+          value={options.translit}
+          onChange={(e) => options.setTranslit(e.target.value)}
+        >
+          {RESULTS_TRANSLIT.map((choice) => (
+            <option key={choice} value={choice}>
+              {i18n.t(`VOICE_FOLLOW.MENU.TRANSLIT_${choice.toUpperCase()}`)}
+            </option>
+          ))}
+        </select>
+      </span>
+    </div>
+  );
+};
 
 // Scroll mode is STTM's Akhand Paath view (the same setting as in Settings): the whole Shabad or Bani on
 // the sangat screen, scrolling with the current pangti. Autopilot turns it on by itself during an Akhand
@@ -152,33 +164,49 @@ export const TranslitPick = ({ options }) => (
 export const ScrollModeRow = ({ options }) => (
   <Row
     id="vf-opt-scroll-mode"
-    label={i18n.t('VOICE_FOLLOW.MENU.SCROLL_MODE')}
-    note={i18n.t('VOICE_FOLLOW.MENU.SCROLL_MODE_NOTE')}
-    tip={i18n.t('VOICE_FOLLOW.MENU.SCROLL_MODE_TIP')}
+    label={i18n.t('SETTINGS.AKHAND_PATH_VIEW')}
+    {...helper(options, 'SCROLL_MODE')}
     on={options.scrollMode}
     onChange={options.setScrollMode}
   />
 );
 
 // When the next pangti goes up in read Paath: the sangat's own choice. It starts at the default in
-// configs/user-settings.json; Normal waits until the pangti is started.
+// configs/user-settings.json; Off waits until the pangti is started.
 export const PaathEarlyPick = ({ options }) => {
   const { paathEarly, paathEarlyText, setPaathEarly } = options;
-  const t = (k, vars) => i18n.t(`VOICE_FOLLOW.MENU.${k}`, vars);
+  const t = (k) => i18n.t(`VOICE_FOLLOW.MENU.${k}`);
+  const { note, tip } = helper(options, 'PAATH_EARLY');
   return (
-    <div className="vf-pick" title={t('PAATH_EARLY_TIP')}>
+    <div className="vf-pick" title={tip}>
       <div className="vf-pick-head">
-        <label htmlFor="vf-opt-paath-early">{t('PAATH_EARLY')}</label>
-        <span className="vf-ap-side-note" id="vf-opt-paath-early-note">
-          {t('PAATH_EARLY_NOTE')}
-        </span>
+        <label htmlFor="vf-opt-paath-early">
+          {t('PAATH_EARLY')}
+          {note && (
+            <span className="vf-ap-side-note" id="vf-opt-paath-early-note">
+              {note}
+            </span>
+          )}
+        </label>
         <span className={classNames('vf-pick-value', paathEarly > 0 && 'vf-pick-value-on')}>
           {paathEarlyText}
         </span>
       </div>
-      {/* The names sit above the track: Normal, Early in the middle, Earliest. */}
+      <input
+        type="range"
+        id="vf-opt-paath-early"
+        aria-describedby={note ? 'vf-opt-paath-early-note' : undefined}
+        className="vf-slider vf-slider-ticks"
+        min="0"
+        max="8"
+        step="1"
+        value={paathEarly}
+        aria-valuetext={paathEarlyText}
+        style={{ '--vf-fill': `${paathEarly * 12.5}%` }}
+        onChange={(e) => setPaathEarly(Number(e.target.value))}
+      />
       <div className="vf-slider-stops" aria-hidden="true">
-        {[0, 4, 8].map((n) => (
+        {[0, 8].map((n) => (
           <button
             key={n}
             type="button"
@@ -191,40 +219,13 @@ export const PaathEarlyPick = ({ options }) => {
           </button>
         ))}
       </div>
-      <input
-        type="range"
-        id="vf-opt-paath-early"
-        aria-describedby="vf-opt-paath-early-note"
-        className="vf-slider vf-slider-ticks"
-        min="0"
-        max="8"
-        step="1"
-        value={paathEarly}
-        aria-valuetext={paathEarlyText}
-        style={{ '--vf-fill': `${paathEarly * 12.5}%` }}
-        onChange={(e) => setPaathEarly(Number(e.target.value))}
-      />
-      {/* Under each tick (every second stop): how much sooner than Normal, on average. */}
-      <div className="vf-slider-times" aria-hidden="true">
-        {[0, 2, 4, 6, 8].map((n) => (
-          <button
-            key={n}
-            type="button"
-            tabIndex={-1}
-            className={classNames('vf-slider-stop', paathEarly === n && 'vf-slider-stop-on')}
-            style={{ '--vf-at': n / 8 }}
-            onClick={() => setPaathEarly(n)}
-          >
-            {t('PAATH_EARLY_TICK', { seconds: PAATH_EARLY_SECONDS[n] })}
-          </button>
-        ))}
-      </div>
     </div>
   );
 };
 
 const optionsShape = {
   options: PropTypes.shape({
+    notesAsTips: PropTypes.bool,
     translit: PropTypes.oneOf(RESULTS_TRANSLIT),
     scrollMode: PropTypes.bool,
     paathEarly: PropTypes.number,

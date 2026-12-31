@@ -1,6 +1,15 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { createVerseScroller, topOfScreen, isFar, glideMs, ease } = require('./verse-scroll');
+const {
+  createVerseScroller,
+  topOfScreen,
+  centerOfScreen,
+  isFar,
+  glideMs,
+  ease,
+} = require('./verse-scroll');
+const { categories, settings } = require('../../../configs/user-settings.json');
+const strings = require('../../../locales/en.json').SETTINGS;
 
 const box = { boxHeight: 800, scrollTop: 1000, maxTop: 5000, offset: 20 };
 
@@ -31,6 +40,24 @@ test('a pangti that does not fit under the space above it moves up, never past t
   assert.strictEqual(1000 + 300 - nearly, 50);
   const taller = topOfScreen({ ...box, offset: 100, rowTop: 300, rowHeight: 900 });
   assert.strictEqual(1000 + 300 - taller, 0);
+});
+
+test('center: the Gurbani line is in the middle; the ends of the list and a tall line hold', () => {
+  const line = { ...box, lineTop: 700, lineHeight: 100 };
+  assert.strictEqual(centerOfScreen(line), 1350); // its top is then 350 down: (800 - 100) / 2
+  assert.strictEqual(centerOfScreen({ ...line, scrollTop: 0, lineTop: 20 }), 0);
+  assert.strictEqual(centerOfScreen({ ...line, scrollTop: 4900 }), 5000);
+  assert.strictEqual(centerOfScreen({ ...line, lineTop: 300, lineHeight: 900 }), 1300);
+});
+
+test('Scroll Position: below Akhand Paatth View, only while that is on, top unless chosen', () => {
+  const shown = categories['display-options'].settings;
+  assert.strictEqual(shown.indexOf('akhand-scroll-position'), shown.indexOf('akhandpatt') + 1);
+  const setting = settings['akhand-scroll-position'];
+  assert.strictEqual(setting.initialValue, 'top');
+  assert.deepStrictEqual([setting.condition, setting.conditionValue], ['akhandpatt', true]);
+  assert.deepStrictEqual(Object.keys(setting.options), ['top', 'center']);
+  [setting.title, ...Object.values(setting.options)].forEach((key) => assert.ok(strings[key], key));
 });
 
 test('a move inside the Shabad glides, only a very far one does not', () => {
@@ -82,6 +109,10 @@ const withList = (run) => {
   const rows = Array.from({ length: 40 }, (_, i) => ({
     isConnected: true,
     parentElement: list,
+    // The Gurbani line: the first 80 px of the row, its translations below it.
+    querySelector: () => ({
+      getBoundingClientRect: () => ({ top: i * 240 - page.scrollTop, height: 80 }),
+    }),
     getBoundingClientRect: () => ({ top: i * 240 - page.scrollTop, height: 240 }),
   }));
   [list.firstElementChild] = rows;
@@ -163,5 +194,30 @@ test('a step during the move back to the asthai goes on gliding', () => {
     });
     assert.strictEqual(page.scrollTop, 2 * 240);
     assert.ok(biggest < 400, `moved ${biggest} px in one frame`);
+  });
+});
+
+test('center: a jump, a step and a change of the setting put the Gurbani line in the middle', () => {
+  withList(({ page, rows, pass, scroller }) => {
+    const middle = (i) => i * 240 - (800 - 80) / 2;
+    const { now } = Date;
+    let clock = 0;
+    Date.now = () => clock;
+    try {
+      scroller.jump(rows[5], true);
+      assert.strictEqual(page.scrollTop, middle(5));
+      clock = 5000; // the list has finished drawing
+      scroller.glide(rows[6], true);
+      pass(1500);
+      assert.strictEqual(page.scrollTop, middle(6));
+      scroller.glide(rows[6], false);
+      pass(1500);
+      assert.strictEqual(page.scrollTop, 6 * 240);
+      scroller.glide(rows[6], true);
+      pass(1500);
+      assert.strictEqual(page.scrollTop, middle(6));
+    } finally {
+      Date.now = now;
+    }
   });
 });

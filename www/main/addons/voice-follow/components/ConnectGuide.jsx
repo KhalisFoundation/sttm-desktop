@@ -823,7 +823,11 @@ const ConnectGuide = ({
   if (s.cta) {
     const run = s.cta.run || (() => go(s.cta.to));
     cta = (
-      <button type="button" className={`vf-cg-cta${s.cta.start ? ' is-start' : ''}`} onClick={run}>
+      <button
+        type="button"
+        className={`vf-cg-cta vf2-switch ${s.cta.start ? 'vf-ap-go' : 'is-primary'}`}
+        onClick={run}
+      >
         {s.cta.start && <Icon name="mic" size={18} width={2.2} />}
         {s.cta.label}
         {!s.cta.start && <> &rarr;</>}
