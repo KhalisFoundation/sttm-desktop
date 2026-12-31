@@ -46,11 +46,11 @@ const GlobalState = createStore({
     autopilotEnabled: false,
     // A Voice-Follow session is running (shown on the Autopilot tab).
     autopilotLive: false,
-    // Voice Autopilot's sound is being recorded (opt-in, voice-follow/engine/recorder.js).
+    // Khalis Autopilot's sound is being recorded (opt-in, voice-follow/engine/recorder.js).
     autopilotRecordingLive: false,
     // The sevadaar agreed to the recording notice after turning the setting on (RecordingConsent.jsx).
     autopilotRecordingAgreed: recordingAgreed(),
-    // Voice Autopilot's level in this place (voice-follow/access.js).
+    // Khalis Autopilot's level in this place (voice-follow/access.js).
     autopilotLevel: 'off',
     autopilotWaitlistUrl: '',
     // The details asked the first time (voice-follow/accessRequest.js): given, sent to us, approved by us.

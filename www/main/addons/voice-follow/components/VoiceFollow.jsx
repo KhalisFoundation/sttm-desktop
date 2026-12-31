@@ -976,7 +976,7 @@ const AKHAND_SECTION_BANIS = new Set([
 const PAATH_SEQ_BACKS = 2; // moves back of 2+ pangtis that end it (kirtan returns; a reader rarely does)
 // Akhand Paath following switches the projector to STTM's Akhand Paath view (see syncAkpViewRef).
 const AUTO_AKHAND_VIEW = true;
-// The view is a saved STTM setting: remembered here while Voice Autopilot has it on, so a view
+// The view is a saved STTM setting: remembered here while Khalis Autopilot has it on, so a view
 // left on when STTM closed (or crashed) mid Akhand Paath is put back at the next launch.
 const AKP_VIEW_KEY = 'vf-akhand-view-ours';
 const PAATH_SEQ_OFF = { on: false, streak: 0, backs: 0, cross: { sid: null, n: 0 }, back: null };
@@ -1353,7 +1353,7 @@ const toAkhar = shownText;
 // Gurbani in the app's Gurmukhi font.
 const Gurmukhi = ({ text }) => <span className="gurmukhi">{toAkhar(text)}</span>;
 Gurmukhi.propTypes = { text: PropTypes.string };
-// With Voice Autopilot's own "Transliteration" option on, a pangti from the database gets its
+// With Khalis Autopilot's own "Transliteration" option on, a pangti from the database gets its
 // transliteration under it. Never used for the heard words (those are the model's, not Bani).
 const LineTranslit = ({ text }) => {
   const on = useStoreState((state) => state.userSettings.autopilotTransliteration);
@@ -2153,7 +2153,7 @@ const VoiceFollow = () => {
   const saveAudio = useStoreState((state) => state.userSettings.improveVoiceFollow) !== false;
   const saveAudioRef = useRef(true);
   saveAudioRef.current = saveAudio;
-  // Settings > Other Options > "Record audio to improve Voice Autopilot" (off unless turned on):
+  // Settings > Other Options > "Record audio to improve Khalis Autopilot" (off unless turned on):
   // once the sevadaar has also agreed to the notice (RecordingConsent.jsx), what Autopilot hears
   // is saved while it runs, and the workspace bar shows the Recording sign.
   const recordAudio =
@@ -2181,14 +2181,14 @@ const VoiceFollow = () => {
   }, [paathEarly]);
   const ringRef = useRef(null); // rolling audio for corrections
   const sessionIdRef = useRef(null);
-  // Akhand Paath view (AUTO_AKHAND_VIEW): while Voice Autopilot drives the screen through an
+  // Akhand Paath view (AUTO_AKHAND_VIEW): while Khalis Autopilot drives the screen through an
   // Akhand Paath (after the reading first crossed into a next Shabad), the projector shows
   // STTM's own Akhand Paath view: the whole Shabad, the current pangti highlighted, so the
   // sangat reads on and a change a moment late does not matter. Put back when it ends. Never
   // while the sevadaar drives; a view the sevadaar turned on or off themselves is left alone.
   const akhandpatt = useStoreState((state) => state.userSettings.akhandpatt);
   const setAkhandpatt = useStoreActions((actions) => actions.userSettings.setAkhandpatt);
-  const akpViewRef = useRef({ on: false }); // true = Voice Autopilot turned the view on
+  const akpViewRef = useRef({ on: false }); // true = Khalis Autopilot turned the view on
   const akpStoreRef = useRef(null);
   akpStoreRef.current = { akhandpatt, setAkhandpatt };
   const syncAkpViewRef = useRef(null);
@@ -2217,7 +2217,7 @@ const VoiceFollow = () => {
       sessionLog.logEvent('akhand_view', { session: sessionIdRef.current, on: false });
     }
   };
-  // At launch: a view Voice Autopilot left on (STTM closed mid Akhand Paath) goes back off.
+  // At launch: a view Khalis Autopilot left on (STTM closed mid Akhand Paath) goes back off.
   useEffect(() => {
     try {
       if (window.localStorage.getItem(AKP_VIEW_KEY) !== '1') return;
@@ -2782,7 +2782,7 @@ const VoiceFollow = () => {
   // One step of the not-Gurbani slide. d: { hop, s, word } for a decode (s: how well it fits
   // the Shabad on screen; word: words, not letters), { follow } for the follower moving on, or
   // null for an audio chunk (pcm). Only
-  // while Voice Autopilot follows a Shabad it put on screen; never during a crossed Akhand
+  // while Khalis Autopilot follows a Shabad it put on screen; never during a crossed Akhand
   // Paath; never over a slide it did not put up; only ever takes down its own slide.
   // Every NG_SM_WINDOW_S of audio the loop processes goes to the speech-music classifier (one
   // at a time; nothing when the model is not loaded). Results: { t, plain } for NG_TALK_MS.
@@ -4108,7 +4108,7 @@ const VoiceFollow = () => {
     // Ceremonies (Anand Karaj, Antam Sanskar, …) are free-form and not supported.
     if (isCeremonyBani) {
       setStatus('error');
-      setDetail("Voice Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
+      setDetail("Khalis Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
       return;
     }
     const isBani = isSundarGutkaBani && !!sundarGutkaBaniId;
@@ -8057,7 +8057,7 @@ const VoiceFollow = () => {
             engine.pace.tierName() === 'sync' &&
             (ngs.ours || Date.now() - lastRead >= READ_TIER_IDLE_MS);
           engine.pace.setScoped(readOn && !readOver);
-          // Akhand Paath view on the projector while Voice Autopilot drives a crossed reading.
+          // Akhand Paath view on the projector while Khalis Autopilot drives a crossed reading.
           syncAkpViewRef.current(
             visibleRef.current &&
               phaseRef.current === 'following' &&
@@ -8504,7 +8504,7 @@ const VoiceFollow = () => {
       // Switched to an unsupported content type — stop cleanly.
       stop();
       setStatus('error');
-      setDetail("Voice Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
+      setDetail("Khalis Autopilot supports Shabads and Banis — ceremonies aren't supported yet.");
       return;
     }
     let key = null;
@@ -8698,11 +8698,11 @@ const VoiceFollow = () => {
   // Human-readable status line (avoids surfacing internal states like "idle").
   let statusText =
     status === 'idle'
-      ? 'Press Start for Voice Autopilot'
+      ? 'Press Start for Khalis Autopilot'
       : `${STATUS_LABEL[status] || status}${detail ? ` · ${detail}` : ''}`;
-  if (hiddenRun || (SHADOW_BUILD && !active)) statusText = 'Press Start for Voice Autopilot';
+  if (hiddenRun || (SHADOW_BUILD && !active)) statusText = 'Press Start for Khalis Autopilot';
   if (status === 'error' && modelProblem && !hiddenRun)
-    statusText = `Voice Autopilot cannot start: ${modelProblem}`;
+    statusText = `Khalis Autopilot cannot start: ${modelProblem}`;
 
   // Live stats (shown while listening). Word is 1-based like the line; confidence
   // reads as a friendly percentage.
@@ -9117,8 +9117,8 @@ const VoiceFollow = () => {
   );
 
   const ratingAsk = SHADOW_BUILD && !active && askRating && (
-    <div className="vf-rate" role="group" aria-label="How did Voice Autopilot do?">
-      <span>How did Voice Autopilot do?</span>
+    <div className="vf-rate" role="group" aria-label="How did Khalis Autopilot do?">
+      <span>How did Khalis Autopilot do?</span>
       <button type="button" onClick={() => rate('up')} title="Good" aria-label="Good">
         👍
       </button>

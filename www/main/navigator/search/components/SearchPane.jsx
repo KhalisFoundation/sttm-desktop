@@ -84,7 +84,7 @@ const SearchPane = ({ className, tabsEnd }) => {
             onClick={() => setAutopilotEnabled(true)}
           >
             <AudioCaptureIcon />
-            <span className="vf-tab-label">Voice Autopilot</span>
+            <span className="vf-tab-label">{i18n.t('VOICE_FOLLOW.TAB_LABEL')}</span>
             <span className="vf-tab-beta">{i18n.t('VOICE_FOLLOW.BETA')}</span>
             {isNew && <span className="vf-tab-chip">New</span>}
             {isOpen && autopilotLive && <span className="search-pane-tab-live" title="Listening" />}

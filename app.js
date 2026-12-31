@@ -775,14 +775,14 @@ ipcMain.on('viewer-runtime-error', (event, message) => {
   }
 });
 
-// Voice Autopilot failed while drawing and its panel went away (ErrorBoundary): tell us, so a crash at a
+// Khalis Autopilot failed while drawing and its panel went away (ErrorBoundary): tell us, so a crash at a
 // Gurdwara Sahib is not known only to the sevadaar. The stack names code, never what was heard.
 ipcMain.on('autopilot-crash', (event, message) => {
   if (event.sender !== mainWindow?.webContents) return;
   const text = String(message).slice(0, 2000);
   log.error(`[autopilot] Panel failed: ${text}`);
   trackApp('error', 'autopilot-crash', text.slice(0, 200));
-  if (sentryDsn) Sentry.captureMessage(`Voice Autopilot panel failed: ${text}`, 'error');
+  if (sentryDsn) Sentry.captureMessage(`Khalis Autopilot panel failed: ${text}`, 'error');
 });
 
 ipcMain.on('projection-render-state', (event, state) => {
@@ -1680,7 +1680,7 @@ ipcMain.on('set-user-setting', (event, settingChanger) => {
   mainWindow.webContents.send('set-user-setting', settingChanger);
 });
 
-// Voice Autopilot's start screen: the system microphone permission, read without asking.
+// Khalis Autopilot's start screen: the system microphone permission, read without asking.
 // 'denied'/'restricted' show the "Microphone access needed" screen; 'unknown' where the
 // system has no such setting (Linux).
 ipcMain.handle('voice-follow:mic-access', () => {

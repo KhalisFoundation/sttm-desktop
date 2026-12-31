@@ -68,8 +68,8 @@ jobs:
           npm install -g npm@9.8.1
           npm install --legacy-peer-deps
 
-      - name: Speech model pack and classifier (Voice Autopilot, bundled into the installer)
-        # The speech engine runs only on this one; the other build hides Voice Autopilot.
+      - name: Speech model pack and classifier (Khalis Autopilot, bundled into the installer)
+        # The speech engine runs only on this one; the other build hides Khalis Autopilot.
         if: matrix.arch == 'x64'
         shell: bash
         env:

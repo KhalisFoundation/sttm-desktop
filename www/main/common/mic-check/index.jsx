@@ -1,4 +1,4 @@
-// Microphone check shared by STTM Data recording (RecordingControls) and Voice Autopilot:
+// Microphone check shared by STTM Data recording (RecordingControls) and Khalis Autopilot:
 // what kind of input a device is (from its name), and a live level bar that says whether we
 // can hear it. Styles: www/src/scss/_mic-check.scss (.mic-level, .mic-tip).
 import React, { useEffect, useState } from 'react';

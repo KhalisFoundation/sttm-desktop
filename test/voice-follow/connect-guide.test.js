@@ -36,7 +36,7 @@ const walk = (work) =>
     });
   });
 
-describe('Voice Autopilot connection guide', () => {
+describe('Khalis Autopilot connection guide', () => {
   let seen;
   before(async () => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'sttm-connect-guide-'));

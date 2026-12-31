@@ -274,7 +274,7 @@ module.exports = {
                           downloadSeconds(),
                         );
                         module.exports.initDB();
-                        // Voice Autopilot rebuilds its retrieval index from the new database.
+                        // Khalis Autopilot rebuilds its retrieval index from the new database.
                         window.dispatchEvent(new CustomEvent('sttm-database-updated'));
                         // Delete old DBs
                         // TODO: Update to check if directory and use fs.rmdir

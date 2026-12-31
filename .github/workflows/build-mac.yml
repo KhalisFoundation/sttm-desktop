@@ -117,8 +117,8 @@ jobs:
           security import "${CERTIFICATE_P12}" -k "${KEY_CHAIN}" -P "${{ secrets.CSC_KEY_PASSWORD }}" -T /usr/bin/codesign > /dev/null 2>&1
           security set-key-partition-list -S apple-tool:,apple: -s -k "${{ secrets.CSC_KEY_PASSWORD }}" "${KEY_CHAIN}"
 
-      - name: Speech model pack and classifier (Voice Autopilot, bundled into the installer)
-        # The speech engine runs only on this one; the other build hides Voice Autopilot.
+      - name: Speech model pack and classifier (Khalis Autopilot, bundled into the installer)
+        # The speech engine runs only on this one; the other build hides Khalis Autopilot.
         if: matrix.arch == 'arm64'
         shell: bash
         env:

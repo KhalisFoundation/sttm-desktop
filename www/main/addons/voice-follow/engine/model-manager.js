@@ -77,7 +77,7 @@ function download(url, dest, onProgress, redirects = 0) {
   });
 }
 
-// The model's path when it can run; otherwise a clear reason (shown by Voice Autopilot).
+// The model's path when it can run; otherwise a clear reason (shown by Khalis Autopilot).
 async function ensureModel() {
   if (isReady()) return modelPath();
   const reason = SPEECH_MODEL.missing || `the speech model file is missing: ${SPEECH_MODEL.onnx}`;
