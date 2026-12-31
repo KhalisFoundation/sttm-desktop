@@ -25,7 +25,7 @@ module.exports = {
   // Speech or singing (speech-music.js).
   classifier: {
     file: 'yamnet.onnx',
-    url: `${HF}/audiomagic/yamnet-onnx/resolve/f25b741c2f0bdc6d7e6db24b5fddda23347dbafd/yamnet.onnx`,
+    url: `${HF}/khalisfoundation/yamnet-onnx/resolve/08c14dc40f265c95e7e087b5045b28a13a4b1a6e/yamnet.onnx`,
     bytes: 16093355,
     sha256: 'd3835ffbbd4a1bb3e777f0ca217b5007907f5171dd5d17c4236b95b2af8f908e',
   },
