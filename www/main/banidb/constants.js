@@ -38,12 +38,14 @@ const SOURCE_TYPES = {
   REHATNAMAS: 'R',
 };
 
+// Letters typed in the search box (font character codes), each with the code of its form with a nukta or
+// bindi: first-letter search looks for both. Only what was typed is looked up; no pangti is changed.
 const BINDI_CHARS = {
-  '103': '090', //  ਗ: 'ਗ਼'
-  '106': '122', //  ਜ: 'ਜ਼'
-  '115': '083', //  ਸ: 'ਸ਼'
-  '075': '094', //  ਖ: 'ਖ਼'
-  '080': '038', //  ਫ: 'ਫ਼'
+  103: '090', // ਗ typed
+  106: '122', // ਜ typed
+  115: '083', // ਸ typed
+  '075': '094', // ਖ typed
+  '080': '038', // ਫ typed
   '097': '069', //  ੳ : ਓ
 };
 

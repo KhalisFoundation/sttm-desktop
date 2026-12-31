@@ -14,8 +14,8 @@ const SIMRAN_NOW_W = 6000; // 'heard right now' (the lock gate): the last few se
 
 const ROW_GAP_MS = 3000; // no transcript for this long: the row of Waheguru is not one row any more
 
-const STRIP = /[\s।॥|0-9੦-੯.,;:!?-]+/g; // as the engine's norm (engine/infer.js); heard words only
-const norm = (s) => (s || '').replace(STRIP, '');
+// satkar-ok: heard side only (speech model output), never a pangti
+const heardLetters = (s) => (s || '').replace(/[\s।॥|0-9੦-੯.,;:!?-]+/g, '');
 // Dandas, numbers, spaces and punctuation are skipped while comparing, never removed from the text:
 // a word is read through the positions of its letters.
 const IGNORED = /[\s।॥|0-9੦-੯.,;:!?-]/;
@@ -75,7 +75,7 @@ function countSimran(words) {
 function fatehIn(text) {
   const w = String(text || '')
     .split(/\s+/)
-    .map(norm)
+    .map(heardLetters)
     .filter(Boolean);
   for (let i = 0; i + 3 < w.length; i += 1) {
     if (
