@@ -2,7 +2,7 @@ import axios from 'axios';
 
 import Noty from 'noty';
 
-import { API_ENDPOINT as SYNC_API_URL } from '../../../common/constants';
+import { API_ENDPOINT as SYNC_API_URL, loadSocketScript } from '../../../common/constants';
 import { i18n } from '../../../common/i18n';
 
 const remote = require('@electron/remote');
@@ -10,38 +10,148 @@ const remote = require('@electron/remote');
 const { store } = remote.require('./app');
 const analytics = remote.getGlobal('analytics');
 
-function onConnect(namespaceString) {
-  window.socket = window.io(`${SYNC_API_URL}/${namespaceString}`);
+// How long Sync waits for the socket.io client to load, and then for its
+// socket to connect, before it gives up and says it couldn't get a code.
+const SCRIPT_TIMEOUT_MS = 15000;
+const CONNECT_TIMEOUT_MS = 15000;
+
+// Told when the socket drops ('reconnecting'), comes back ('connected'), or
+// its session is gone ('gone'). Set by BaniController with onStatusChange.
+let statusListener = () => {};
+
+function withTimeout(promise, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
 }
 
-async function getNewCode(host, silent = false) {
-  let newCode = null;
+// Opens the socket for a sync code. Resolves with it once it has connected.
+// Websocket first: it is one connection, while long-polling needs every
+// request to reach the same copy of the API. tryAllTransports (Socket.IO 4.8
+// client, which the API serves) falls back to polling where websockets are
+// blocked. A Socket.IO 2 client ignores it and uses websocket only.
+async function connectSocket(io, namespaceString) {
+  const socket = io(`${SYNC_API_URL}/${namespaceString}`, {
+    transports: ['websocket', 'polling'],
+    tryAllTransports: true,
+  });
+  try {
+    await withTimeout(
+      new Promise((resolve) => {
+        socket.once('connect', resolve);
+      }),
+      CONNECT_TIMEOUT_MS,
+      'The sync socket did not connect',
+    );
+    return socket;
+  } catch (error) {
+    socket.disconnect();
+    throw error;
+  }
+}
+
+// The session behind the socket is gone: ended on the server, or refused when
+// the socket reconnected. Closes our side once and says so.
+function sessionGone(socket, reason) {
+  if (socket !== window.socket) {
+    return;
+  }
+  window.socket = null;
+  window.namespaceString = null;
+  socket.disconnect();
+  analytics.trackEvent({
+    category: 'sync',
+    action: 'sessionGone',
+    label: reason,
+  });
+  statusListener('gone');
+}
+
+// Follows a connected socket. socket.io reconnects it on its own after a
+// drop (its default, retrying every 1 to 5 s), but not after the server ends
+// the session or refuses its code. There is no time limit: the server keeps
+// the session while we're away, and viewers may still be in it.
+function watchSocket(socket) {
+  let dropped = false;
+  socket.on('disconnect', (reason) => {
+    if (socket !== window.socket || reason === 'io client disconnect') {
+      return;
+    }
+    if (reason === 'io server disconnect') {
+      sessionGone(socket, 'ended');
+      return;
+    }
+    dropped = true;
+    statusListener('reconnecting');
+  });
+  socket.on('connect', () => {
+    if (socket === window.socket && dropped) {
+      dropped = false;
+      statusListener('connected');
+    }
+  });
+  // The server ends a session (or lets an empty one time out) with 'close'.
+  socket.on('close', () => sessionGone(socket, 'ended'));
+  // The server refuses a code it no longer has ('Invalid namespace'). The
+  // socket.io 2 client gets that as 'error', the 4 client as a
+  // 'connect_error' that stops it reconnecting.
+  socket.on('error', () => sessionGone(socket, 'refused'));
+  socket.on('connect_error', (error) => {
+    if (socket.active === false || (error && error.message === 'Invalid namespace')) {
+      sessionGone(socket, 'refused');
+    }
+  });
+}
+
+// Gets a new sync code and connects its socket. Returns the code only once
+// the socket is connected, so a code that is shown can always be joined.
+// With `silent`, a failure shows no message, for when Sync connects by itself:
+// at launch, or after its session ended in the middle of a program.
+async function getNewCode(host, silent) {
+  let namespaceString = null;
 
   try {
-    const currentTimestamp = new Date().getTime();
+    const io = await withTimeout(
+      loadSocketScript(),
+      SCRIPT_TIMEOUT_MS,
+      'The socket.io client did not load',
+    );
 
+    const currentTimestamp = new Date().getTime();
     const beginUrl = `${SYNC_API_URL}/sync/begin/${host}?ts=${currentTimestamp}`;
     const response = await axios.request(beginUrl);
     const { data: result } = response;
-    const {
-      data: { namespaceString },
-    } = result;
+    ({ namespaceString } = result.data);
 
-    if (window.io !== undefined) {
-      window.namespaceString = namespaceString;
-      onConnect(namespaceString);
+    if (window.socket) {
+      window.socket.disconnect();
     }
+    window.socket = await connectSocket(io, namespaceString);
+    window.namespaceString = namespaceString;
+    watchSocket(window.socket);
 
-    newCode = namespaceString;
+    return namespaceString;
   } catch (error) {
+    if (namespaceString) {
+      // The server made a code we couldn't connect to. Release it.
+      axios.request(`${SYNC_API_URL}/sync/end/${namespaceString}`).catch(() => {});
+    }
     analytics.trackEvent({
       category: 'sync',
       action: 'error',
-      value: error,
+      // The message only: an axios error can't be sent to the main process.
+      value: error.message,
     });
-    // Only nag with the modal banner on a user-initiated sync. The automatic
-    // startup attempt passes silent=true (the staging sync API is often
-    // unreachable in dev — no reason to alarm the user on every launch).
     if (!silent) {
       new Noty({
         type: 'error',
@@ -50,25 +160,29 @@ async function getNewCode(host, silent = false) {
         modal: true,
       }).show();
     }
-    newCode = null;
+    return null;
   }
-  return newCode;
 }
 
 const shareSync = {
   async tryConnection(silent = false) {
     const host = store.get('userId');
-    let syncCode = null;
 
-    // if a succesful code already exists, use that or else get new code
-    try {
-      await axios.get(`${SYNC_API_URL}/sync/join/${window.namespaceString}`);
-      syncCode = window.namespaceString;
-    } catch (e) {
-      syncCode = await getNewCode(host, silent);
+    // Reuse the current code if the server still has it and its socket is
+    // open (socket.io reconnects it on its own); otherwise get a new code.
+    if (window.socket && window.namespaceString) {
+      try {
+        await axios.get(`${SYNC_API_URL}/sync/join/${window.namespaceString}`);
+        return window.namespaceString;
+      } catch (e) {
+        // The server no longer has this code.
+      }
     }
 
-    return syncCode;
+    return getNewCode(host, silent);
+  },
+  onStatusChange(listener) {
+    statusListener = listener;
   },
   addEvent(event, data) {
     if (window.socket) {
@@ -81,10 +195,20 @@ const shareSync = {
     }
   },
   async onEnd(namespaceString) {
-    await axios.request(`${SYNC_API_URL}/sync/end/${namespaceString}`);
-    window.socket.disconnect();
+    // Let go of the socket first: ending the session makes the server send
+    // it 'close', which mustn't be taken for a session that died.
+    const { socket } = window;
     window.socket = null;
     window.namespaceString = null;
+    try {
+      await axios.request(`${SYNC_API_URL}/sync/end/${namespaceString}`);
+    } catch (e) {
+      // Offline or already ended: close our side anyway.
+    } finally {
+      if (socket) {
+        socket.disconnect();
+      }
+    }
   },
 };
 
