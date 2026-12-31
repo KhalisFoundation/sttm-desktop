@@ -33,8 +33,8 @@ class SP {
 
   encode(text) {
     // add_dummy_prefix + escape spaces as ▁ (U+2581)
-    const norm = '▁' + (text || '').replace(/ /g, '▁');
-    let syms = [...norm];               // start from single codepoints
+    const spaced = '▁' + (text || '').replace(/ /g, '▁');
+    let syms = [...spaced];               // start from single codepoints
     if (syms.length === 0) return [];
     // BPE: repeatedly merge the adjacent pair whose concatenation is a known
     // piece with the highest score (earliest merge). Leftmost wins on ties.
