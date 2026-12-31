@@ -1,13 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  levelFor,
-  accessFor,
-  startsAfterDetails,
-  waitlistUrlFor,
-  requestUrlFor,
-  runsHere,
-} = require('./access');
+const { levelFor, accessFor, startsAfterDetails, waitlistUrlFor, runsHere } = require('./access');
 
 const autopilot = {
   open: ['US', 'CA'],
@@ -99,13 +92,4 @@ test('where approval is needed, the details alone do not open Autopilot', () => 
   assert.equal(accessFor('approval', true, { filled: true, approved: false }), 'pending');
   assert.equal(accessFor('approval', false, { filled: true, approved: true }), 'open');
   assert.equal(at('IN', '', { details: ['IN'], approval: ['IN'] }), 'approval');
-});
-
-test('details are sent only to an https address', () => {
-  assert.equal(
-    requestUrlFor({ autopilot: { requestUrl: 'https://example.org/r' } }),
-    'https://example.org/r',
-  );
-  assert.equal(requestUrlFor({ autopilot: { requestUrl: 'http://example.org/r' } }), '');
-  assert.equal(requestUrlFor({ autopilot: {} }), '');
 });

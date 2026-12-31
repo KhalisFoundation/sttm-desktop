@@ -2,7 +2,8 @@
 //
 // One place decides how the list moves, so each step looks the same:
 //   - the next pangti glides to the top of the screen, the same ease every time, so the
-//     pangtis that follow are on screen below it;
+//     pangtis that follow are on screen below it. With Scroll Position: Center in Settings
+//     (akhand-scroll-position) its Gurbani line goes to the middle, the pangti before it above;
 //   - a new Shabad (a new list) is shown at its place at once. Gliding there showed the
 //     new Shabad at the old Shabad's scroll position first, then travelled up to the top;
 //   - a move back to an earlier pangti (the asthai) or ahead glides too, a little longer the
@@ -40,6 +41,13 @@ const topOfScreen = ({ rowTop, rowHeight, offset, boxHeight, scrollTop, maxTop }
   return Math.max(0, Math.min(maxTop, Math.round(scrollTop + rowTop - at)));
 };
 
+// Scroll Position: Center. The Gurbani line in the middle of the box, the pangti before it above. A line
+// taller than the box starts at the top of it.
+const centerOfScreen = ({ lineTop, lineHeight, boxHeight, scrollTop, maxTop }) => {
+  const at = Math.max(0, (boxHeight - lineHeight) / 2);
+  return Math.max(0, Math.min(maxTop, Math.round(scrollTop + lineTop - at)));
+};
+
 const isFar = (from, to, boxHeight) => Math.abs(to - from) > boxHeight * FAR_SCREENS;
 
 const isBehind = (from, goal, boxHeight) => Math.abs(goal - from) > boxHeight * BEHIND_SCREENS;
@@ -71,17 +79,23 @@ const measure = (el, box) => {
   const isPage = box === page;
   const boxTop = isPage ? 0 : box.getBoundingClientRect().top;
   const boxHeight = isPage ? window.innerHeight : box.clientHeight;
+  const line = (el.querySelector('.slide-gurbani') || el).getBoundingClientRect();
   // The rows are siblings: the first one shows where the list starts.
   const firstTop = el.parentElement.firstElementChild.getBoundingClientRect().top;
   return {
     rowTop: rect.top - boxTop,
     rowHeight: rect.height,
+    lineTop: line.top - boxTop,
+    lineHeight: line.height,
     offset: firstTop - boxTop + box.scrollTop,
     boxHeight,
     scrollTop: box.scrollTop,
     maxTop: Math.max(0, box.scrollHeight - boxHeight),
   };
 };
+
+// Where the list goes for this pangti (el: its row, the Gurbani line with its translations).
+const targetTop = (m, center) => (center ? centerOfScreen(m) : topOfScreen(m));
 
 // 'instant' so the page's own CSS smooth scrolling never runs under the glide.
 const place = (box, top) => box.scrollTo({ top, behavior: 'instant' });
@@ -105,13 +119,13 @@ const createVerseScroller = () => {
   // Show the pangti at once. Its translations (and those of every row above it) are drawn a
   // moment after the pangti, which pushes it down the list, so for a short while it is put
   // back in place on every frame, before the screen is painted: the push is never seen.
-  const holdAt = (el) => {
+  const holdAt = (el, center) => {
     stop();
     const put = () => {
       if (!el.isConnected) return;
       const box = scrollBox(el);
       const m = measure(el, box);
-      const to = topOfScreen(m);
+      const to = targetTop(m, center);
       if (to !== m.scrollTop) place(box, to);
     };
     put();
@@ -128,17 +142,17 @@ const createVerseScroller = () => {
       Math.max(0, drawingUntil - Date.now()),
     );
   };
-  const jump = (el) => {
+  const jump = (el, center) => {
     drawingUntil = Date.now() + SETTLE_MS;
-    holdAt(el);
+    holdAt(el, center);
   };
 
-  const glide = (el) => {
+  const glide = (el, center) => {
     // A step that arrives while the list is still drawing (the pangti named a moment after
     // the list was shown): a glide would aim at a place that the drawing then moves. The
     // drawing time is not extended, so steps close together still glide once it is over.
     if (Date.now() < drawingUntil) {
-      holdAt(el);
+      holdAt(el, center);
       return;
     }
     const last = running;
@@ -147,7 +161,7 @@ const createVerseScroller = () => {
     const box = scrollBox(el);
     const m = measure(el, box);
     const from = m.scrollTop;
-    const to = topOfScreen(m);
+    const to = targetTop(m, center);
     if (to === from) return;
     // A window nobody can see draws no frames, so a glide there would never move.
     const unseen = document.visibilityState !== 'visible';
@@ -167,7 +181,7 @@ const createVerseScroller = () => {
       const t = Math.min(1, (now - start) / ms);
       // Aim at where the pangti is now, in case the list changed size under the glide.
       running = { to, t, interrupted };
-      const aim = el.isConnected ? topOfScreen(measure(el, box)) : to;
+      const aim = el.isConnected ? targetTop(measure(el, box), center) : to;
       place(box, from + (aim - from) * curve(t));
       if (t < 1) {
         frame = requestAnimationFrame(step);
@@ -179,7 +193,7 @@ const createVerseScroller = () => {
     // If the frames stop part-way (the window was covered or minimised), still arrive.
     settle = setTimeout(() => {
       stop();
-      place(box, el.isConnected ? topOfScreen(measure(el, box)) : to);
+      place(box, el.isConnected ? targetTop(measure(el, box), center) : to);
     }, ms + 250);
   };
 
@@ -189,6 +203,7 @@ const createVerseScroller = () => {
 module.exports = {
   createVerseScroller,
   topOfScreen,
+  centerOfScreen,
   isFar,
   isBehind,
   glideMs,

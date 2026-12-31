@@ -164,7 +164,7 @@ export const TranslitPick = ({ options }) => {
 export const ScrollModeRow = ({ options }) => (
   <Row
     id="vf-opt-scroll-mode"
-    label={i18n.t('VOICE_FOLLOW.MENU.SCROLL_MODE')}
+    label={i18n.t('SETTINGS.AKHAND_PATH_VIEW')}
     {...helper(options, 'SCROLL_MODE')}
     on={options.scrollMode}
     onChange={options.setScrollMode}

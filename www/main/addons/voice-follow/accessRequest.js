@@ -3,13 +3,14 @@
 // default), 'details' or 'approval'. Autopilot starts once they are given, with or without internet;
 // where it is 'approval' it opens once we approve the request (rules: access.js).
 //
-// The app holds no key. The details go by https to the address the server names (`requestUrl`), as
-//   POST { id, gurdwara, email, phone, contact, sevadaar, country, region, version }
-// (`contact` is the phone number, or else the email; `sevadaar` is the name an earlier version asked for)
-// and the server answers { "approved": true | false }. Until approved, the same request is sent again at
-// each check (same `id`), which is how an approval reaches the computer. Details edited later are sent
-// once more under the same `id`, and an approval already given stays.
-const MAX = { gurdwara: 120, email: 120, phone: 40 };
+// The app holds no key. The details go to the STTM API, which keeps one row for each computer (`id`), as
+//   PUT /autopilot-users/<id> { name, email, phone, approved, releaseVersion }
+// and the server answers { "data": { "approved": true | false } }. `approved` is false where the level is
+// 'approval'; the server takes it only from the first save. Until approved, the same request is sent again
+// at each check, which is how an approval reaches the computer. Edited details and a new version of the
+// app are sent once more under the same `id`, and an approval already given stays. What could not be sent
+// stays saved and goes at the next check.
+const MAX = { gurdwara: 120, email: 120, phone: 40 }; // the server takes no longer phone number
 
 const text = (value) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '');
 
@@ -51,24 +52,17 @@ const requestState = (saved) => ({
   approved: !!(saved && saved.approved),
 });
 
-// Send now? Once where the details alone open Autopilot; again at each check while approval is awaited.
-const needsSending = (saved, level) => {
+// Send now? Once for these details and this version of the app; again at each check while approval is
+// awaited. (Details an earlier version kept have no `sentVersion`, so they go once too.)
+const needsSending = (saved, level, version) => {
   if (!saved || !saved.filledAt) return false;
-  if (!saved.sentAt) return true;
+  if (!saved.sentAt || saved.sentVersion !== version) return true;
   return level === 'approval' && !saved.approved;
 };
 
-const bodyFor = (saved, place, version) => {
-  const details = detailsOf(saved);
-  return {
-    id: saved.id,
-    ...details,
-    contact: details.phone || details.email,
-    sevadaar: saved.sevadaar || '',
-    country: (place && place.country) || null,
-    region: (place && place.region) || null,
-    version: version || null,
-  };
+const bodyFor = (saved, level, version) => {
+  const { gurdwara, email, phone } = detailsOf(saved);
+  return { name: gurdwara, email, phone, approved: level !== 'approval', releaseVersion: version };
 };
 
 const sameDetails = (a, b) => {
@@ -84,11 +78,64 @@ const editRequest = (saved, details) => {
 };
 
 // The saved request after the server's reply to a send.
-const afterReply = (saved, reply, now) => ({
+const afterReply = (saved, reply, now, version) => ({
   ...saved,
   sentAt: saved.sentAt || now,
-  approved: saved.approved === true || !!(reply && reply.approved === true),
+  sentVersion: version,
+  approved: saved.approved === true || !!(reply && reply.data && reply.data.approved === true),
 });
+
+// Sends the saved request when it needs sending, one at a time. A call that comes while one is on its way
+// is answered by one more look after it, so an edit made meanwhile goes too, and a reply is never taken
+// for details it is not about.
+//   read(), write(saved)   the request kept on this computer
+//   level()                this place's level now (access.js)
+//   put(id, body)          sends; resolves to the server's answer, or rejects
+//   onChange()             the saved request changed
+const createSender = ({ read, write, level, version, put, newId, onChange }) => {
+  let running = null;
+  let again = false;
+
+  const sendOnce = async () => {
+    let saved = read();
+    if (!needsSending(saved, level(), version)) return;
+    if (!saved.id) {
+      saved = { ...saved, id: newId() };
+      write(saved);
+    }
+    let reply;
+    try {
+      reply = await put(saved.id, bodyFor(saved, level(), version));
+    } catch (_) {
+      return; // sent at the next check
+    }
+    const current = read();
+    if (!sameDetails(current, saved)) {
+      again = true;
+      return;
+    }
+    write(afterReply(current, reply, Date.now(), version));
+    onChange();
+  };
+
+  const run = async () => {
+    do {
+      again = false;
+      await sendOnce(); // eslint-disable-line no-await-in-loop
+    } while (again);
+  };
+
+  return () => {
+    if (running) {
+      again = true;
+    } else {
+      running = run().finally(() => {
+        running = null;
+      });
+    }
+    return running;
+  };
+};
 
 module.exports = {
   detailsOf,
@@ -99,4 +146,5 @@ module.exports = {
   sameDetails,
   editRequest,
   afterReply,
+  createSender,
 };

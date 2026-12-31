@@ -1,13 +1,11 @@
-import { fetchConfig } from './config';
-import { levelFor, waitlistUrlFor, requestUrlFor } from '../addons/voice-follow/access';
+import { fetchConfig, testCountryHeaders } from './config';
+import { AUTOPILOT_USERS_API } from '../common/constants/api-urls';
+import { levelFor, waitlistUrlFor } from '../addons/voice-follow/access';
 import {
   detailsOf,
   requestState,
-  needsSending,
-  bodyFor,
-  sameDetails,
   editRequest,
-  afterReply,
+  createSender,
 } from '../addons/voice-follow/accessRequest';
 import { bundledPack } from '../addons/voice-follow/engine/speech-model';
 
@@ -23,7 +21,8 @@ const REQUEST_TIMEOUT = 10000;
 const inTest = () => process.env.NODE_ENV === 'development';
 
 // In development, STTM_TEST_AUTOPILOT=open|signIn|waitlist|details|approval npm start shows that level
-// without the server; STTM_TEST_AUTOPILOT_APPROVED=1 shows a request as approved.
+// without the server, and sends nothing to it; STTM_TEST_AUTOPILOT_APPROVED=1 shows a request as
+// approved.
 const testAnswer = () =>
   inTest() && process.env.STTM_TEST_AUTOPILOT
     ? { autopilot: { [process.env.STTM_TEST_AUTOPILOT]: ['*'] } }
@@ -39,36 +38,37 @@ const showRequest = () => {
   state.getActions().app.setAutopilotRequest(shown);
 };
 
-// Send the details (accessRequest.js) to the address the server names; the reply says if it is approved.
-// No address yet, or no internet: they stay saved and go at a later check.
-const sendRequest = async () => {
-  const saved = store.get(REQUEST_KEY);
-  const url = requestUrlFor(last);
-  if (!url || !needsSending(saved, levelFor(last, process.platform, process.arch))) return;
+const put = async (id, body) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT);
   try {
-    const response = await fetch(url, {
-      method: 'POST',
+    const response = await fetch(`${AUTOPILOT_USERS_API}/${encodeURIComponent(id)}`, {
+      method: 'PUT',
       signal: controller.signal,
       cache: 'no-store',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(bodyFor(saved, last, remote.app.getVersion())),
+      headers: { 'content-type': 'application/json', ...testCountryHeaders() },
+      body: JSON.stringify(body),
     });
-    if (!response.ok) return;
-    const reply = await response.json().catch(() => null);
-    // Edited while this was on its way: the reply is about the old details, so the new ones go now.
-    if (!sameDetails(store.get(REQUEST_KEY), saved)) {
-      await sendRequest();
-      return;
-    }
-    store.set(REQUEST_KEY, afterReply(saved, reply, Date.now()));
-    showRequest();
-  } catch (_) {
-    // sent at the next check
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
   } finally {
     clearTimeout(timer);
   }
+};
+
+const send = createSender({
+  read: () => store.get(REQUEST_KEY),
+  write: (saved) => store.set(REQUEST_KEY, saved),
+  level: () => levelFor(last, process.platform, process.arch),
+  version: remote.app.getVersion(),
+  put,
+  newId: () => window.crypto.randomUUID(),
+  onChange: showRequest,
+});
+
+// Save the details in our database (accessRequest.js); the reply says if this computer is approved.
+const sendRequest = async () => {
+  if (!testAnswer()) await send();
 };
 
 /**
