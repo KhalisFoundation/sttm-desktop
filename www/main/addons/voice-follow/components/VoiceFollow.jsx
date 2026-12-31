@@ -157,7 +157,14 @@ const WARM_INDEX_DELAY_MS = 1500; // after the window's first paint
 // as the database gives it, with spaces, dandas and numbers skipped while comparing
 // (engine/compared.js).
 const { partialRatio } = engine;
-const { Compared, sameCompared, hashCompared, heardForComparing } = require('../engine/compared');
+const {
+  Compared,
+  sameCompared,
+  hashCompared,
+  heardForComparing,
+  isIgnored,
+  wordsOf,
+} = require('../engine/compared');
 
 // Pure, unit-tested switch/display policy (see switchPolicy.js + .test.js).
 const {
@@ -1574,16 +1581,13 @@ async function loadFollowRows(baniId, col) {
   });
 }
 
-// Split a Unicode Gurmukhi line into word tokens for the aligner (each word as written), breaking
-// only on whitespace and dandas/line numbers; no letter or lagan matra of a word is changed.
-// A pangti's pieces for the acoustic tokenizer: each piece exactly as written, split only at
-// spaces, dandas, the | separator, numbers and punctuation (never inside a word).
-const pangtiPieces = (line) => (line || '').split(/[\s।॥|0-9੦-੯.,;:!?-]+/).filter(Boolean);
-const tokenize = (uni) =>
-  (uni || '')
-    .replace(/[॥।]|\d+/g, ' ')
-    .split(/\s+/)
-    .filter(Boolean);
+// The words of a Unicode Gurmukhi line for the aligner, each exactly as written. The line is read in place
+// (compared.js): spaces, dandas and numbers stand between words; nothing of the line is changed.
+const isBetweenWords = (ch) => /[\s॥।\d]/.test(ch);
+const tokenize = (uni) => wordsOf(uni, isBetweenWords);
+// A pangti's pieces for the acoustic tokenizer, each exactly as written: the | separator and
+// punctuation also stand between pieces (never inside a word).
+const pangtiPieces = (line) => wordsOf(line, isIgnored);
 
 // The DB's FirstLetterStr is keyed on ASCII-FONT first-letter char codes (e.g.
 // s=115, k=107, A=65), NOT Unicode codepoints. The recognizer emits Unicode, so a
