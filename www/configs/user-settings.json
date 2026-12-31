@@ -90,7 +90,7 @@
     "other-options": {
       "title": "OTHER_OPTIONS",
       "type": "switch",
-      "settings": ["limit-change-log", "statistics", "voice-follow-enabled"]
+      "settings": ["limit-change-log", "statistics", "voice-follow-enabled", "autopilot-recording"]
     }
   },
   "settings": {
@@ -405,7 +405,15 @@
       "title": "VOICE_FOLLOW_ENABLED",
       "dontApplyClass": true,
       "initialValue": true,
-      "notes": "VOICE_FOLLOW_ENABLED_MSG"
+      "notes": "VOICE_FOLLOW_ENABLED_MSG",
+      "notesBelow": true
+    },
+    "autopilot-recording": {
+      "title": "AUTOPILOT_RECORDING",
+      "dontApplyClass": true,
+      "initialValue": false,
+      "notes": "AUTOPILOT_RECORDING_MSG",
+      "notesBelow": true
     },
     "autopilot-transliteration": {
       "title": "AUTOPILOT_TRANSLITERATION",

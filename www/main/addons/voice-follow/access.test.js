@@ -25,17 +25,20 @@ test('a region counts before its country, and the stricter level wins a tie', ()
   assert.equal(at('US', '', { open: ['US'], waitlist: ['US'] }), 'waitlist');
 });
 
-test('an unknown place gets only the "everywhere else" level', () => {
+test('an unknown place gets the "everywhere else" level, else it is open', () => {
   assert.equal(at(undefined), 'signIn');
-  assert.equal(at(undefined, undefined, { open: ['US'] }), 'off');
+  assert.equal(at(undefined, undefined, { approval: ['IN'] }), 'open');
 });
 
-test('off until the server lists Autopilot, and off again when it says so', () => {
-  assert.equal(levelFor(null, 'win32', 'x64'), 'off');
-  assert.equal(levelFor({ country: 'US' }, 'win32', 'x64'), 'off');
+test('open unless the server lists the place, and off when it says so', () => {
+  assert.equal(levelFor(null, 'win32', 'x64'), 'open');
+  assert.equal(levelFor({ country: 'US' }, 'win32', 'x64'), 'open');
+  assert.equal(levelFor({ country: 'US', autopilot: null }, 'win32', 'x64'), 'open');
+  assert.equal(at('US', '', { approval: ['IN'] }), 'open');
+  assert.equal(at('IN', '', { approval: ['IN'] }), 'approval');
   assert.equal(at('US', '', { ...autopilot, disabled: true }), 'off');
-  assert.equal(at('US', '', { open: 'US' }), 'off');
-  assert.equal(at('FR', '', { open: ['US'] }), 'off');
+  assert.equal(at('US', '', { disabled: true }), 'off');
+  assert.equal(at('US', '', { approval: 'US' }), 'open'); // not a list: ignored
 });
 
 test('off where the speech engine cannot run', () => {
@@ -44,6 +47,7 @@ test('off where the speech engine cannot run', () => {
   assert.equal(runsHere('win32', 'x64'), true);
   assert.equal(runsHere('win32', 'ia32'), false);
   assert.equal(levelFor({ country: 'US', autopilot }, 'darwin', 'x64'), 'off');
+  assert.equal(levelFor(null, 'win32', 'ia32'), 'off');
 });
 
 test('signing in opens the sign-in places, and leads to the waitlist in the others', () => {

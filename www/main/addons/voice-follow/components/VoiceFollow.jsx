@@ -29,6 +29,28 @@ const { SP: AcousticSP } = require('../engine/sentencepiece');
 const { createRendererRetrieval } = require('../engine/retrieval/renderer-client');
 const { createWarmIndex } = require('./warmIndex');
 const sessionLog = require('../engine/session-log');
+// Opt-in recording of what Autopilot hears (Settings > Other Options), on this computer only.
+// Made on first use: where there is no user-data folder (some tests) nothing is recorded.
+let audioRecorderMade = null;
+const audioRecorder = {
+  get() {
+    if (audioRecorderMade) return audioRecorderMade;
+    const dir = sessionLog.logDir();
+    if (!dir) return null;
+    // eslint-disable-next-line global-require
+    const { createRecorder } = require('../engine/recorder');
+    // eslint-disable-next-line global-require
+    audioRecorderMade = createRecorder({ root: require('path').join(dir, 'recordings') });
+    return audioRecorderMade;
+  },
+  push(pcm, sampleRate, meta) {
+    const recorder = this.get();
+    return recorder ? recorder.push(pcm, sampleRate, meta) : false;
+  },
+  stop() {
+    if (audioRecorderMade) audioRecorderMade.stop();
+  },
+};
 const { createBoard, mergeTranscript, switchProgress } = require('./liveBoard');
 const { createShelf } = require('./candidateShelf');
 const { installDemoAudio } = require('./devAudio');
@@ -231,6 +253,7 @@ const {
 } = require('./ardasHold');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
 const { elapse: fragElapse, step: fragStep } = require('./fragmentConfirm');
+const { readPangti, shownText, shownWords } = require('./shownPangti');
 
 // maxLineScore lives in ./switchPolicy (same implementation, unit-tested there)
 // so the benchmarked length-penalty math is shared, not duplicated.
@@ -1326,8 +1349,8 @@ const wordMatches = (k, l) => {
 // stay as they are, shown and never marked.
 const lineWordsOf = (line) => (line || '').split(/\s+/).filter(Boolean);
 // Gurbani is shown in the app's Gurmukhi font (the .gurmukhi class), which is ASCII-encoded.
-// The engine works in Unicode, so text is converted only for display.
-const toAkhar = (uni) => (uni ? anvaad.unicode(uni, true) : '');
+// The engine works in Unicode; a pangti is shown as the database's own text (shownPangti.js).
+const toAkhar = shownText;
 // Gurbani in the app's Gurmukhi font.
 const Gurmukhi = ({ text }) => <span className="gurmukhi">{toAkhar(text)}</span>;
 Gurmukhi.propTypes = { text: PropTypes.string };
@@ -1416,6 +1439,7 @@ NextPangti.propTypes = { text: PropTypes.string, verseId: PropTypes.number };
 // A line with the heard words in bold, so a candidate shows why it is there.
 const MarkedLine = ({ line, keys }) => {
   const words = lineWordsOf(line);
+  const shown = shownWords(line);
   if (!keys.length || !words.length) return <Gurmukhi text={line} />;
   return (
     <span className="gurmukhi">
@@ -1425,7 +1449,7 @@ const MarkedLine = ({ line, keys }) => {
           // eslint-disable-next-line react/no-array-index-key
           <span key={i} className={hit ? 'vf2-hl' : ''}>
             {i ? ' ' : ''}
-            {toAkhar(w)}
+            {shown[i]}
           </span>
         );
       })}
@@ -1437,7 +1461,7 @@ MarkedLine.defaultProps = { line: '', keys: [] };
 const HEARD_CLEAR_MS = 5000; // strip empties after this long without a confident word
 const BOARD_LOG_MS = 1000; // session log: the candidate list at most once a second, on change
 // The pangti a candidate card shows: the line it was heard on, else its first verse.
-const cardLine = (b) => (b.line || (b.verse ? anvaad.unicode(b.verse) : '')).trim();
+const cardLine = (b) => (b.line || (b.verse ? readPangti(b.verse) : '')).trim();
 const HEARD_TENTATIVE_WORDS = 2; // the tail of a decode is still being sung: not merged until it settles
 const HEARD_SHOW_WORDS = 10; // the strip shows this many settled words, newest always in view
 const RATING_ASK_MS = 20000; // after Stop, the one-tap rating stays for this long
@@ -2130,6 +2154,26 @@ const VoiceFollow = () => {
   const saveAudio = useStoreState((state) => state.userSettings.improveVoiceFollow) !== false;
   const saveAudioRef = useRef(true);
   saveAudioRef.current = saveAudio;
+  // Settings > Other Options > "Record audio to improve Voice Autopilot" (off unless turned on):
+  // once the sevadaar has also agreed to the notice (RecordingConsent.jsx), what Autopilot hears
+  // is saved while it runs, and the workspace bar shows the Recording sign.
+  const recordAudio =
+    useStoreState(
+      (state) =>
+        state.userSettings.autopilotRecording === true && state.app.autopilotRecordingAgreed,
+    ) === true;
+  const recordAudioRef = useRef(false);
+  recordAudioRef.current = recordAudio;
+  const setRecordingLive = useStoreActions((actions) => actions.app.setAutopilotRecordingLive);
+  const recordingLiveRef = useRef(false);
+  const noteRecording = useCallback(
+    (on) => {
+      if (recordingLiveRef.current === on) return;
+      recordingLiveRef.current = on;
+      setRecordingLive(on);
+    },
+    [setRecordingLive],
+  );
   // Gear menu > "Next pangti speed" (starts at the default in user-settings.json): the Paath
   // follower reads it on every window, so a change applies to the Paath being read.
   const paathEarly = useStoreState((state) => state.userSettings.autopilotPaathEarly);
@@ -3674,6 +3718,16 @@ const VoiceFollow = () => {
   const [micId, setMicId] = useState(readMicPref);
   const micIdRef = useRef(micId);
   micIdRef.current = micId;
+  // The microphone the open audio comes from ('' the system default, null: no audio is open).
+  const micOpenRef = useRef(null);
+  const micHereRef = useRef(null);
+  micHereRef.current = (id) => mics.list.some((d) => d.deviceId === id);
+  // Whether the open audio is what the chosen microphone gives now. While that one is unplugged, the
+  // system default stands in for it; once it is back, the default is no longer the right one.
+  const hearsChosenMic = () =>
+    micOpenRef.current === null ||
+    micOpenRef.current === micIdRef.current ||
+    (micOpenRef.current === '' && !micHereRef.current(micIdRef.current));
   // The system has blocked the microphone: the start screen asks for access instead.
   const [micDenied, setMicDenied] = useState(false);
   // The live microphone stream as state, so the hearing meter draws from the first second
@@ -3808,6 +3862,7 @@ const VoiceFollow = () => {
     }
     ctxRef.current = null;
     streamRef.current = null;
+    micOpenRef.current = null;
     setMicStream(null);
     nodeRef.current = null;
     srcRef.current = null;
@@ -3848,6 +3903,7 @@ const VoiceFollow = () => {
     // permission denials. The caller handles it only for its current session.
     const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false };
     const wanted = micIdRef.current;
+    micOpenRef.current = wanted;
     let stream;
     try {
       try {
@@ -3858,6 +3914,7 @@ const VoiceFollow = () => {
         // The chosen microphone was unplugged: listen through the system default instead.
         const gone = e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
         if (!wanted || !gone || session !== sessionRef.current) throw e;
+        micOpenRef.current = '';
         stream = await navigator.mediaDevices.getUserMedia({ audio });
       }
     } catch (e) {
@@ -4380,7 +4437,7 @@ const VoiceFollow = () => {
       words: tokenize(anvaad.unicode(r.Gurmukhi)),
       text: anvaad.unicode(r.Gurmukhi),
     }));
-    const displayLines = filtered.map((r) => anvaad.unicode(r.Gurmukhi));
+    const displayLines = filtered.map((r) => readPangti(r.Gurmukhi));
     // each pangti as BaniDB gives it, read in place when matching (nothing removed from it)
     const linesCompared = displayLines.map((t) => new Compared(t));
     const rawLines = filtered.map((r) => r.Gurmukhi);
@@ -4406,7 +4463,7 @@ const VoiceFollow = () => {
     }));
     // Preserve the exact BaniDB text for display, separately from tokenized
     // alignment words (which omit punctuation and verse numbers).
-    const displayLines = filtered.map((it) => anvaad.unicode(it.verse));
+    const displayLines = filtered.map((it) => readPangti(it.verse));
     // each pangti as BaniDB gives it, read in place when matching (nothing removed from it)
     const linesCompared = displayLines.map((t) => new Compared(t));
     const rawLines = filtered.map((it) => it.verse);
@@ -4837,7 +4894,7 @@ const VoiceFollow = () => {
         curWordsComparedRef.current = profile.verses.map((v) =>
           (v.words || []).map((w) => new Compared(w)).filter((w) => w.length),
         );
-        setCurrentView({ id: cand.shabadId, line: anvaad.unicode(cand.verse) });
+        setCurrentView({ id: cand.shabadId, line: readPangti(cand.verse) });
         lockedVerseRef.current = { verseId: cand.verseId, verse: cand.verse };
         curCursorRef.current = null; // new shabad — cursor unknown until the follower reports
         // Seed the panel's position at the verse we locked on. Without this the
@@ -6543,7 +6600,7 @@ const VoiceFollow = () => {
           shabadId: sid,
           verseId: row.verseId,
           verse: row.verse,
-          display: row.verse ? anvaad.unicode(row.verse) : '',
+          display: row.verse ? readPangti(row.verse) : '',
           share: v / best,
         };
       });
@@ -7425,7 +7482,7 @@ const VoiceFollow = () => {
             live.push({
               shabadId: sc.shabadId,
               verseId: sc.verseId,
-              line: anvaad.unicode(sc.verse || ''),
+              line: readPangti(sc.verse),
               score: sc.lastScore,
               wins: sc.wins,
               needed: SWITCH_CONFIRM,
@@ -7682,7 +7739,7 @@ const VoiceFollow = () => {
             }
           }
         }
-        const leadDisplay = leadSlot.display || anvaad.unicode(leadSlot.verse || '');
+        const leadDisplay = leadSlot.display || readPangti(leadSlot.verse);
         // Surface the live comparison so the presenter can see a new shabad being
         // considered (candidate line + how strongly it matches vs. the current one).
         setSwitchView({
@@ -7997,6 +8054,15 @@ const VoiceFollow = () => {
             ringRef.current = sessionLog.createRing(CORRECTION_SECONDS, sr);
           }
           ringRef.current.push(pcm);
+          // Recorded only here, where Autopilot itself is running, and only when opted in.
+          if (recordAudioRef.current) {
+            noteRecording(
+              audioRecorder.push(pcm, sr, {
+                session: sessionIdRef.current,
+                feature: VF_FEATURE_VERSION,
+              }),
+            );
+          }
         }
         // Detection runs on EVERY chunk, in both phases. This is what makes
         // autopilot un-stuck: the moment a different shabad clearly takes over,
@@ -8526,6 +8592,19 @@ const VoiceFollow = () => {
   useEffect(() => {
     setAutopilotLive(active);
   }, [active, setAutopilotLive]);
+  // Recording ends the moment Autopilot stops or the setting is turned off (also from the sign).
+  useEffect(() => {
+    if (active && recordAudio) return;
+    audioRecorder.stop();
+    noteRecording(false);
+  }, [active, recordAudio, noteRecording]);
+  useEffect(
+    () => () => {
+      audioRecorder.stop();
+      noteRecording(false);
+    },
+    [noteRecording],
+  );
   // A held card fades and goes on time even when no decode arrives (a pause in the singing).
   const shelfShown = shelf.length > 0;
   useEffect(() => {
@@ -8578,6 +8657,11 @@ const VoiceFollow = () => {
       if (changed && autopilotRef.current && !visibleRef.current) stop();
     });
   }, [active, speechPick, stop]);
+  // The same for a microphone chosen, or plugged back in, while a hidden run listens: it must not go
+  // on hearing the old one.
+  useEffect(() => {
+    if (SHADOW_BUILD && autopilotRef.current && !visibleRef.current && !hearsChosenMic()) stop();
+  }, [micId, mics.list, stop]);
   // The picker shows the saved microphone, else the system default, else the first one.
   const shownMic =
     mics.list.find((d) => d.deviceId === micId) ||
@@ -8725,8 +8809,13 @@ const VoiceFollow = () => {
     // finishes on the real screen now that the run is visible.
     // Read the refs, not the rendered `hiddenRun`: a hidden run that began since the last
     // render (the shadow check runs every 5 s) must be adopted too, not raced.
+    // Except one that hears another microphone than the one chosen now (the mixer was picked after
+    // it began): it is stopped below and a new run opens the chosen one.
     const live =
-      SHADOW_BUILD && !visibleRef.current && (autopilotRef.current || recognizerRef.current);
+      SHADOW_BUILD &&
+      !visibleRef.current &&
+      (autopilotRef.current || recognizerRef.current) &&
+      hearsChosenMic();
     if (live) {
       const following = phaseRef.current === 'following' && currentShabadIdRef.current != null;
       vfRunBegin('adopted');
@@ -9019,9 +9108,20 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
+  // What the connection guide (opened from the microphone reminder) needs: the same picker as the
+  // start screen, and Start.
+  const connectGuide = {
+    mics: mics.list,
+    shownMic,
+    chosenMic: micId,
+    onPickMic: chooseMic,
+    onStart: onMainClick,
+  };
   const autopilotView = (
     <div className={`vf-autopilot${active ? ' is-active' : ' is-idle'}`} data-vf-cards={cardStyle}>
-      {!active && !micDenied && <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" />}
+      {!active && !micDenied && (
+        <MicAdvice label={shownMic ? shownMic.label : ''} where="strip" guide={connectGuide} />
+      )}
       {!active && micDenied && (
         <div className="vf-ap-start is-denied">
           <div className="vf-ap-mic-off" aria-hidden="true">
@@ -9079,7 +9179,7 @@ const VoiceFollow = () => {
               </select>
             </span>
           </label>
-          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" />
+          <MicAdvice label={shownMic ? shownMic.label : ''} where="note" guide={connectGuide} />
           <ModelDownload />
           <HwCheck />
           <HelpLinks />

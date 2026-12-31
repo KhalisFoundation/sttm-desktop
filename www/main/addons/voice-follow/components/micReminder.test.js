@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   adviceFor,
   choose,
+  chooseAtEnd,
   resetRun,
   reminderKind,
   chosenAsPhone,
@@ -88,6 +89,20 @@ describe('Voice Autopilot microphone reminder', () => {
       ['mixer', 'USB Audio CODEC', 'mixer'],
     ];
     cases.forEach(([kind, label, want]) => assert.equal(reminderKind(kind, label), want, label));
+  });
+
+  it('the end of the guide answers for the input picked in it, and keeps "cant"', () => {
+    choose(LAPTOP, 'cant', 0, storage);
+    chooseAtEnd('laptop', LAPTOP, false, 1, storage);
+    resetRun();
+    assert.equal(adviceFor('laptop', LAPTOP, 2, storage), 'note'); // still the 60-day answer
+    assert.equal(adviceFor('webcam', 'Webcam', 2, storage), 'strip');
+    chooseAtEnd('webcam', 'Webcam', false, 2, storage);
+    assert.equal(adviceFor('webcam', 'Webcam', 3, storage), 'note'); // this run
+    resetRun();
+    assert.equal(adviceFor('webcam', 'Webcam', 4, storage), 'strip'); // and again the next
+    chooseAtEnd('laptop', LAPTOP, true, 5, storage);
+    assert.equal(adviceFor('laptop', LAPTOP, 100 * DAY, storage), 'none');
   });
 
   it('a phone picked on purpose gets no reminder, on this run and the next', () => {

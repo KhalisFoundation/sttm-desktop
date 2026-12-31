@@ -28,6 +28,15 @@ const sendSyncStateToViewer = (actionName, payload) => {
   }
 };
 
+// Kept by voice-follow/components/RecordingConsent.jsx.
+const recordingAgreed = () => {
+  try {
+    return window.localStorage.getItem('vfRecordingAgreed') === '1';
+  } catch (_) {
+    return false;
+  }
+};
+
 const GlobalState = createStore({
   app: {
     overlayScreen: DEFAULT_OVERLAY,
@@ -37,6 +46,10 @@ const GlobalState = createStore({
     autopilotEnabled: false,
     // A Voice-Follow session is running (shown on the Autopilot tab).
     autopilotLive: false,
+    // Voice Autopilot's sound is being recorded (opt-in, voice-follow/engine/recorder.js).
+    autopilotRecordingLive: false,
+    // The sevadaar agreed to the recording notice after turning the setting on (RecordingConsent.jsx).
+    autopilotRecordingAgreed: recordingAgreed(),
     // Voice Autopilot's level in this place (voice-follow/access.js).
     autopilotLevel: 'off',
     autopilotWaitlistUrl: '',
@@ -56,6 +69,12 @@ const GlobalState = createStore({
     }),
     setAutopilotLive: action((state, payload) => {
       state.autopilotLive = !!payload;
+    }),
+    setAutopilotRecordingLive: action((state, payload) => {
+      state.autopilotRecordingLive = !!payload;
+    }),
+    setAutopilotRecordingAgreed: action((state, payload) => {
+      state.autopilotRecordingAgreed = !!payload;
     }),
     setAutopilotAccess: action((state, { level, waitlistUrl }) => {
       state.autopilotLevel = level;
