@@ -23,9 +23,15 @@ const LIGHT = { ...FULL, name: 'light', onnx: 'light.onnx', stream: { chunkFrame
 // A fresh app start: new modules, stand-in models. passMs() = time of one 4 s window now.
 function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
   const log = [];
-  ['./model-choice', './pace', './index', './speech-model', './infer', './model-manager'].forEach(
-    (f) => delete require.cache[path(f)],
-  );
+  [
+    './model-choice',
+    './pace',
+    './live-model',
+    './index',
+    './speech-model',
+    './infer',
+    './model-manager',
+  ].forEach((f) => delete require.cache[path(f)]);
   os.totalmem = () => ramGb * GB;
   const put = (f, exports) => {
     require.cache[path(f)] = { id: path(f), filename: path(f), loaded: true, exports };
@@ -53,6 +59,12 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
     async release() {
       log.push(`release ${this.model.name}`);
     }
+
+    /* eslint-disable class-methods-use-this */
+    hear() {}
+
+    newAudio() {}
+    /* eslint-enable class-methods-use-this */
   }
   put('./infer', { Infer, heardForComparing: () => '', resampleTo16k: () => null });
   put('./sentencepiece', { SP: { load: () => ({}) } });
@@ -209,16 +221,67 @@ describe('the choice in the Autopilot settings', () => {
     choice.setPick('auto');
     assert.equal(await engine.applyPick(), true);
     assert.equal((await engine.ready()).model.name, 'full');
-    assert.deepEqual(log, ['load full', 'load light', 'load full']);
+    assert.deepEqual(log, [
+      'load full',
+      'load light',
+      'release full',
+      'load full',
+      'release light',
+    ]);
     assert.equal(await engine.applyPick(), false); // every later stop: nothing to do
   });
 
-  it('while listening nothing changes; once it stops, it does', async () => {
+  const listening = () => true;
+  it('changed while listening: at once, both ways, and whoever listens keeps the same object', async () => {
+    const { engine, choice, log } = start({ passMs: () => 10 });
+    const held = await engine.ready(); // what the recognizer and the followers hold
+    choice.setPick('stream');
+    assert.equal(await engine.applyPick({ listening }), true);
+    assert.equal(held.model.name, 'light');
+    assert.equal(await engine.ready(), held);
+    assert.equal(engine.pace.describe().model, 'light');
+    choice.setPick('full');
+    assert.equal(await engine.applyPick({ listening }), true);
+    assert.equal(held.model.name, 'full');
+    assert.deepEqual(log.slice(1), ['load light', 'release full', 'load full', 'release light']);
+  });
+
+  it('two quick clicks while listening: the last one counts', async () => {
     const { engine, choice } = start({ passMs: () => 10 });
     await engine.ready();
     choice.setPick('stream');
-    assert.equal(await engine.applyPick({ idle: () => false }), false);
+    const first = engine.applyPick({ listening });
+    choice.setPick('full');
+    await Promise.all([first, engine.applyPick({ listening })]);
     assert.equal((await engine.ready()).model.name, 'full');
+  });
+
+  it('Automatic while listening: Full on a computer that keeps up, else Light stays until it stops', async () => {
+    const fast = start({ passMs: () => 10 });
+    fast.choice.setPick('stream');
+    await fast.engine.ready();
+    fast.choice.setPick('auto');
+    assert.equal(await fast.engine.applyPick({ listening }), true);
+    assert.equal((await fast.engine.ready()).model.name, 'full');
+    store.clear();
+    const slow = start({ passMs: () => 340 });
+    slow.choice.setPick('stream');
+    await slow.engine.ready();
+    slow.choice.setPick('auto');
+    assert.equal(await slow.engine.applyPick({ listening }), false);
+    assert.deepEqual(slow.log, ['load light', 'load full', 'release full']);
+    assert.equal(slow.choice.saved(), null); // one timing while listening is not kept
+    assert.equal(await slow.engine.applyPick(), false); // stopped: timed with care, Light again
+    assert.equal(slow.choice.saved().why, 'slow');
+  });
+
+  it('Automatic while listening with Full: nothing is timed until it stops', async () => {
+    const { engine, choice, log } = start({ passMs: () => 340 });
+    choice.setPick('full');
+    await engine.ready();
+    choice.setPick('auto');
+    assert.equal(await engine.applyPick({ listening }), false);
+    assert.deepEqual(log, ['load full']);
     assert.equal(await engine.applyPick(), true);
     assert.equal((await engine.ready()).model.name, 'light');
   });
@@ -233,7 +296,13 @@ describe('the choice in the Autopilot settings', () => {
     const bad = start({ passMs: () => 10, lightFails: true });
     await bad.engine.ready();
     bad.choice.setPick('stream');
-    assert.equal(await bad.engine.applyPick(), false);
+    assert.equal(await bad.engine.applyPick({ listening }), false);
+    assert.equal(bad.choice.pickFailed(), true);
+    bad.choice.setPick('stream'); // the same again: still says so
+    assert.equal(bad.choice.pickFailed(), true);
+    bad.choice.setPick('full');
+    assert.equal(bad.choice.pickFailed(), false);
+    bad.choice.setPick('stream');
     assert.equal((await bad.engine.ready()).model.name, 'full');
   });
 });
