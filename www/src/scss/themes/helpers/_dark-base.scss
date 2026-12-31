@@ -118,7 +118,8 @@
     }
   }
 
-  .pane-content {
+  .pane-content,
+  .search-pane > .vf-autopilot {
     background-color: $bg-alt;
   }
 
