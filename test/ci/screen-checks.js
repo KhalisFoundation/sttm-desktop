@@ -585,8 +585,9 @@ async function checks(app, viewer, errors, key) {
         await until('the reminder', 5, () => app(count, '.vf-mic-strip-how'));
         await click('.vf-mic-strip-how');
         await click('.vf-cg-card', { nth: 1 }); // a separate laptop
-        await click('.vf-cg-card', { nth: 0 }); // the mixer can be reached
-        await click('.vf-cg-card', { nth: 2 }); // XLR only: the audio interface
+        await click('.vf-cg-card', { nth: 0 }); // there's a mixer
+        await click('.vf-cg-card', { nth: 2 }); // XLR only
+        await click('.vf-cg-card', { nth: 0 }); // right beside the laptop: the audio interface
         await click('.vf-cg-buy a');
         await sleep(300);
         const links = await app(() => window.ciOpened);
