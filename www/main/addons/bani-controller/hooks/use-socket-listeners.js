@@ -212,6 +212,8 @@ const useSocketListeners = (
     };
     // if its an event from web and not from desktop itself
     if (socketData.host !== 'sttm-desktop') {
+      // Somebody is at a controller: Khalis Autopilot need not ask (voice-follow/components/presence.js).
+      if (isPinCorrect) window.dispatchEvent(new CustomEvent('vf-presence'));
       const actionType = isPinCorrect ? socketData.type : 'request-control';
       const handler = listenerActions[actionType];
       // Guard the boundary: an unknown `type` would otherwise be `undefined(...)`

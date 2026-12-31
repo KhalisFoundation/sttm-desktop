@@ -1,7 +1,7 @@
-// The microphone warning in the Khalis Autopilot start card (rules: micReminder.js): a red notice under
-// the microphone picker for as long as the input picked is not the mixer. It cannot be closed. Its
-// button opens the connection guide (ConnectGuide.jsx): one question at a time, from the livestream
-// computer to the mixer heard through the right input.
+// The microphone card on the Khalis Autopilot start screen: the picker (children) and, for as long as the
+// input picked is not the mixer (rules: micReminder.js), a red warning joined under it. It cannot be
+// closed. Its button opens the connection guide (ConnectGuide.jsx): one question at a time, from the
+// livestream computer to the mixer heard through the right input.
 import React, { useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
 import { i18n } from '../../../common/i18n';
@@ -27,7 +27,7 @@ const TITLE = {
   bluetooth: 'MIC_ADVICE_BLUETOOTH',
 };
 
-const MicAdvice = ({ label, guide = {} }) => {
+const MicAdvice = ({ label, guide = {}, children }) => {
   const [, redraw] = useState(0);
   const [open, setOpen] = useState(false);
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
@@ -63,17 +63,19 @@ const MicAdvice = ({ label, guide = {} }) => {
   // a webcam picked brings it back.
   return (
     <>
-      {shown && (
-        <div className="vf-mic-warn" role="alert">
-          <i className="fa fa-exclamation-triangle" aria-hidden="true" />
-          <span className="vf-mic-warn-text">
-            <b>{t(TITLE[kind])}</b> {t('MIC_ADVICE_WHY')}
-          </span>
-          <button type="button" className="vf-mic-warn-how" onClick={() => setOpen(true)}>
-            {t('MIC_ADVICE_HOW')}
-          </button>
-        </div>
-      )}
+      <div className={`vf-mic-card${shown ? ' is-warning' : ''}`}>
+        {children}
+        {shown && (
+          <div className="vf-mic-warn">
+            <span className="vf-mic-warn-text" role="alert">
+              <b>{t(TITLE[kind])}</b> <span className="vf-mic-warn-why">{t('MIC_ADVICE_WHY')}</span>
+            </span>
+            <button type="button" className="vf-mic-warn-how" onClick={() => setOpen(true)}>
+              {t('MIC_ADVICE_HOW')}
+            </button>
+          </div>
+        )}
+      </div>
       {panel}
     </>
   );
@@ -81,6 +83,7 @@ const MicAdvice = ({ label, guide = {} }) => {
 
 MicAdvice.propTypes = {
   label: PropTypes.string,
+  children: PropTypes.node,
   // For the connection guide: the inputs, the one picked, and what its buttons do
   // ({ mics, shownMic, chosenMic, onPickMic, onStart, and onPhone where a phone can be the microphone }).
   guide: PropTypes.shape({

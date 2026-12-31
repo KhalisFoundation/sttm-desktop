@@ -66,9 +66,10 @@ const REAL = [
   'addons/voice-follow/components/',
   'addons/voice-follow/engine/compared',
   'addons/voice-follow/shadow/config',
+  'common/utils/results-translit',
 ].map((p) => path.join(MAIN, p));
 const NOT_REAL =
-  /(AutopilotIntro|AutopilotSettingsMenu|HwCheck|HelpLinks|MicAdvice|PhoneMic|phoneLink|devAudio|vfAnalytics)$/;
+  /(AutopilotIntro|AutopilotSettingsMenu|AutopilotSettingsPanel|HwCheck|HelpLinks|MicAdvice|PhoneMic|phoneLink|devAudio|vfAnalytics)$/;
 
 const loaded = new Map();
 function load(file) {

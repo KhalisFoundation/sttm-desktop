@@ -15,7 +15,9 @@ import AutopilotWelcome, {
   readWelcomed,
 } from '../../../addons/voice-follow/components/AutopilotWelcome';
 import AutopilotIntro from '../../../addons/voice-follow/components/AutopilotIntro';
-import AutopilotSettingsMenu from '../../../addons/voice-follow/components/AutopilotSettingsMenu';
+import AutopilotSettingsMenu, {
+  AutopilotSettingsToggle,
+} from '../../../addons/voice-follow/components/AutopilotSettingsMenu';
 
 // Autopilot tab: Voice-Follow renders its live view into this slot (see autopilotSlot.js).
 const AutopilotContent = () => <div className="vf-autopilot-slot" ref={setAutopilotSlot} />;
@@ -33,7 +35,10 @@ const readTabSeen = () => {
 
 // tabsEnd: shown at the right end of the tabs row (single display puts its minimize button there).
 const SearchPane = ({ className, tabsEnd }) => {
-  const { autopilotEnabled, autopilotLive, autopilotLevel } = useStoreState((state) => state.app);
+  const { autopilotEnabled, autopilotLive, autopilotLevel, autopilotPresence } = useStoreState(
+    (state) => state.app,
+  );
+  const isAsking = ['ask', 'unanswered', 'urgent'].includes(autopilotPresence);
   const { setAutopilotEnabled } = useStoreActions((actions) => actions.app);
   const { access, showAutopilot } = useAutopilotAccess();
   const isOpen = access === 'open';
@@ -87,12 +92,19 @@ const SearchPane = ({ className, tabsEnd }) => {
             <span className="vf-tab-label">{i18n.t('VOICE_FOLLOW.TAB_LABEL')}</span>
             <span className="vf-tab-beta">{i18n.t('VOICE_FOLLOW.BETA')}</span>
             {isNew && <span className="vf-tab-chip">New</span>}
-            {isOpen && autopilotLive && <span className="search-pane-tab-live" title="Listening" />}
+            {isOpen && autopilotLive && (
+              <span
+                className={classNames('search-pane-tab-live', isAsking && 'is-asking')}
+                title={i18n.t(`VOICE_FOLLOW.PRESENCE.${isAsking ? 'TITLE' : 'LISTENING'}`)}
+              />
+            )}
             {(isOpen || autopilotLevel === 'open') && !isAutopilot && (
               <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />
             )}
           </a>
-          {isAutopilot && isOpen && welcomed && <AutopilotSettingsMenu />}
+          {/* Listening: the options drop down over the live view. Not listening: they open beside it. */}
+          {isAutopilot && isOpen && welcomed && autopilotLive && <AutopilotSettingsMenu />}
+          {isAutopilot && isOpen && welcomed && !autopilotLive && <AutopilotSettingsToggle />}
           {tabsEnd}
         </div>
       )}

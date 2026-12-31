@@ -56,7 +56,6 @@ function ShabadDeck() {
   const {
     theme: currentTheme,
     akhandpatt,
-    scrollCenter,
     baniLength,
     displayNextLine,
     themeBg,
@@ -312,8 +311,8 @@ function ShabadDeck() {
   ]);
 
   // Akhand Paath view: keep the current pangti at the top of the screen, with the pangtis that
-  // follow below it (or in the center, if the sevadaar chose that under Advanced). A step to the next pangti glides; a new Shabad is shown at its place at
-  // once (see verse-scroll.js).
+  // follow below it. A step to the next pangti glides; a new Shabad is shown at its place at once
+  // (see verse-scroll.js).
   // Before paint, so the new Shabad is never seen at the old one's scroll position.
   useLayoutEffect(() => {
     // No list on screen (another view, or a slide such as the Waheguru slide is up): the
@@ -328,9 +327,9 @@ function ShabadDeck() {
     if (!verseDOM) return;
     const isNewList = scrolledListRef.current !== listKey;
     scrolledListRef.current = listKey;
-    if (isNewList) scrollerRef.current.jump(verseDOM, !!scrollCenter);
-    else scrollerRef.current.glide(verseDOM, !!scrollCenter);
-  }, [activeVerseId, showContinuousVerses, listKey, scrollCenter, showsOverview]);
+    if (isNewList) scrollerRef.current.jump(verseDOM);
+    else scrollerRef.current.glide(verseDOM);
+  }, [activeVerseId, showContinuousVerses, listKey, showsOverview]);
 
   useEffect(() => () => scrollerRef.current.stop(), []);
 

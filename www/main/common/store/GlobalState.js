@@ -59,6 +59,14 @@ const GlobalState = createStore({
     // The details were just given: Khalis Autopilot starts by itself, once, when its panel is on screen
     // (after the welcome). Kept for this app run only; VoiceFollow.jsx clears it as it starts.
     autopilotStartAsked: false,
+    // The settings beside the Autopilot start screen: '' (closed) | 'main' | 'advanced' | 'details'.
+    autopilotSettingsView: '',
+    // Khalis Autopilot asks whether somebody is watching (voice-follow/components/presence.js):
+    // '' | 'ask' | 'unanswered' | 'urgent' | 'fix'.
+    autopilotPresence: '',
+    setAutopilotPresence: action((state, payload) => {
+      state.autopilotPresence = payload || '';
+    }),
     setOverlayScreen: action((state, payload) => {
       state.overlayScreen = payload;
     }),
@@ -70,9 +78,14 @@ const GlobalState = createStore({
     }),
     setAutopilotEnabled: action((state, payload) => {
       state.autopilotEnabled = !!payload;
+      state.autopilotSettingsView = '';
     }),
     setAutopilotLive: action((state, payload) => {
       state.autopilotLive = !!payload;
+      if (payload) state.autopilotSettingsView = '';
+    }),
+    setAutopilotSettingsView: action((state, payload) => {
+      state.autopilotSettingsView = payload || '';
     }),
     setAutopilotRecordingLive: action((state, payload) => {
       state.autopilotRecordingLive = !!payload;

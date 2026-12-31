@@ -17,7 +17,7 @@ const REPLAY_START = Date.UTC(2026, 0, 1);
 // What the component imports only to draw (these tests and a replay have no screen).
 const isDrawingOnly = (id) =>
   /\/(common\/sttm-ui|results-translit)$/.test(id) ||
-  /^(react-dom|\.\/(autopilotSlot|AudioCaptureIcon|HwCheck|HelpLinks|MicAdvice|phoneLink|PhoneMic)(\.jsx)?)$/.test(
+  /^(react-dom|\.\/(autopilotSlot|AudioCaptureIcon|AutopilotSettingsPanel|HwCheck|HelpLinks|MicAdvice|PresenceCheck|phoneLink|PhoneMic)(\.jsx)?)$/.test(
     id,
   );
 const drawnNothing = new Proxy(() => null, {

@@ -134,6 +134,9 @@
     --vf-faint: #{$text-dim};
     --vf-line: #{rgba($white, 0.12)};
     --vf-control: #{$darker-grey};
+    // The same colors, light enough for a dark ground.
+    --vf-good: #43ac6a;
+    --vf-care: #f39c1d;
   }
 
   .viewer-pane {

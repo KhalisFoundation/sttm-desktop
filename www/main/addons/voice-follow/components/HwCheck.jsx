@@ -1,11 +1,14 @@
-// "Check this computer" — one quiet line under the mic picker in the Khalis Autopilot panel (shown only
-// while Khalis Autopilot is not listening). Runs engine/hwcheck.js (~5-10 s), shows a one-line verdict
+// "Computer check" in Khalis Autopilot's advanced settings (AutopilotSettingsPanel.jsx), and its tick at
+// the foot of the start screen.
+// Runs engine/hwcheck.js (~5-10 s), shows a one-line verdict
 // against the minimum bar for the experimental build, and lets a tester copy the details for Slack.
 // The last result is kept per computer (localStorage) and written to the diagnostics log, so a session
 // with problems can be checked against the computer's own result.
-import React, { useState } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
+import PropTypes from 'prop-types';
 import { i18n } from '../../../common/i18n';
 
+const { clipboard } = require('electron');
 const engine = require('../engine');
 const hwcheck = require('../engine/hwcheck');
 const shadowBus = require('../shadow/bus');
@@ -28,36 +31,89 @@ const save = (r) => {
   }
 };
 
-const ICON = { great: 'fa-check-circle', ok: 'fa-check', below: 'fa-exclamation-triangle' };
+// One result and one run for the whole panel: the tick at the foot of the start screen and the check in
+// the settings show the same.
+let now = { last: load(), running: false };
+const listeners = new Set();
+const setNow = (change) => {
+  now = { ...now, ...change };
+  listeners.forEach((l) => l());
+};
+const subscribe = (l) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+const check = async () => {
+  if (now.running) return;
+  setNow({ running: true });
+  const r = await hwcheck.run(engine);
+  save(r);
+  setNow({ last: r, running: false });
+  const line = hwcheck.summary(r, VF_FEATURE_VERSION);
+  try {
+    diag(`hw check: ${line}`);
+    if (SHADOW_BUILD && shadowBus.active()) shadowBus.note({ type: 'hw_check', ...r });
+  } catch (_) {
+    /* logging never blocks the panel */
+  }
+};
+
+const t = (key, vars) => i18n.t(`VOICE_FOLLOW.${key}`, vars);
+const ICON = { great: 'fa-check-circle', ok: 'fa-check-circle', below: 'fa-exclamation-triangle' };
+const verdictOf = (result) => (result.error ? 'below' : result.verdict);
+const speedOf = (result) => {
+  if (result.error) return t('HW_FAILED');
+  const { key, vars } = hwcheck.speed(result);
+  return t(key, vars);
+};
+
+const useHwCheck = () => {
+  const { last, running } = useSyncExternalStore(subscribe, () => now);
+  // A result counts only for the speech model it was measured on.
+  return { running, result: last && (last.error || hwcheck.sameModel(last)) ? last : null };
+};
+
+// The tick at the foot of the start screen: how fast this computer is on hover, the whole check on click.
+export const HwTick = ({ onOpen }) => {
+  const { result, running } = useHwCheck();
+  let look = { tone: 'none', icon: 'fa-tachometer', tip: t('HW_CHECK') };
+  if (running) look = { tone: 'none', icon: 'fa-circle-o-notch fa-spin', tip: t('HW_RUNNING') };
+  else if (result)
+    look = { tone: verdictOf(result), icon: ICON[verdictOf(result)], tip: speedOf(result) };
+  return (
+    <button
+      type="button"
+      className={`vf-hw-tick is-${look.tone}`}
+      aria-label={`${t('HW_TITLE')}: ${look.tip}`}
+      onClick={onOpen}
+    >
+      {/* Keyed: Font Awesome swaps the icon for an svg, which React cannot change in place. */}
+      <span key={look.icon}>
+        <i className={`fa ${look.icon}`} aria-hidden="true" />
+      </span>
+      <span className="vf-hw-tip" aria-hidden="true">
+        {look.tip}
+      </span>
+    </button>
+  );
+};
+HwTick.propTypes = {
+  onOpen: PropTypes.func.isRequired,
+};
 
 const HwCheck = () => {
-  const [last, setResult] = useState(load);
-  const [running, setRunning] = useState(false);
+  const { result, running } = useHwCheck();
   const [copied, setCopied] = useState(false);
 
-  // A result counts only for the speech model it was measured on.
-  const result = last && (last.error || hwcheck.sameModel(last)) ? last : null;
-
-  const check = async () => {
-    if (running) return;
-    setRunning(true);
+  const again = () => {
     setCopied(false);
-    const r = await hwcheck.run(engine);
-    setRunning(false);
-    setResult(r);
-    save(r);
-    const line = hwcheck.summary(r, VF_FEATURE_VERSION);
-    try {
-      diag(`hw check: ${line}`);
-      if (SHADOW_BUILD && shadowBus.active()) shadowBus.note({ type: 'hw_check', ...r });
-    } catch (_) {
-      /* logging never blocks the panel */
-    }
+    check();
   };
-
-  const copy = async () => {
+  // Electron's clipboard: the app refuses the permission that navigator.clipboard needs (app.js).
+  const copy = () => {
     try {
-      await navigator.clipboard.writeText(hwcheck.summary(result, VF_FEATURE_VERSION));
+      clipboard.writeText(hwcheck.summary(result, VF_FEATURE_VERSION));
       setCopied(true);
     } catch (_) {
       setCopied(false);
@@ -66,44 +122,43 @@ const HwCheck = () => {
 
   if (running) {
     return (
-      <div className="vf-hw">
-        <i className="fa fa-circle-o-notch fa-spin" aria-hidden="true" />{' '}
-        {i18n.t('VOICE_FOLLOW.HW_RUNNING')}
+      <div className="vf-hw" key="running">
+        <i className="fa fa-circle-o-notch fa-spin" aria-hidden="true" /> {t('HW_RUNNING')}
       </div>
     );
   }
   if (!result) {
     return (
-      <div className="vf-hw">
-        <button type="button" className="vf-hw-link" onClick={check}>
-          {i18n.t('VOICE_FOLLOW.HW_CHECK')}
+      <div className="vf-hw" key="none">
+        <button type="button" className="vf-hw-link" onClick={again}>
+          {t('HW_CHECK')}
         </button>
       </div>
     );
   }
-  const verdict = result.error ? 'below' : result.verdict;
+  const verdict = verdictOf(result);
   const s = result.specs || {};
-  const sp = hwcheck.speed(result);
   return (
-    <div className={`vf-hw is-${verdict}`}>
+    <div className={`vf-hw is-${verdict}`} key={verdict}>
       <div className="vf-hw-verdict">
         <i className={`fa ${ICON[verdict]}`} aria-hidden="true" />{' '}
-        {result.error
-          ? i18n.t('VOICE_FOLLOW.HW_FAILED')
-          : i18n.t(`VOICE_FOLLOW.HW_${verdict.toUpperCase()}`)}
+        {t(result.error ? 'HW_FAILED' : `HW_${verdict.toUpperCase()}`)}
       </div>
-      <div
-        className="vf-hw-detail"
-        title={`${s.cpu} · ${s.cores} cores · ${s.ramGb} GB · ${s.os} ${s.arch}`}
-      >
-        {!result.error && `${i18n.t(`VOICE_FOLLOW.${sp.key}`, sp.vars)} · `}
-        {result.streaming && `${i18n.t('VOICE_FOLLOW.HW_STREAM')} · `}
+      {!result.error && (
+        <div
+          className="vf-hw-detail"
+          title={`${s.cpu} · ${s.cores} cores · ${s.ramGb} GB · ${s.os} ${s.arch}`}
+        >
+          {speedOf(result)}
+          {result.streaming && ` · ${t('HW_STREAM')}`}
+        </div>
+      )}
+      <div className="vf-hw-links">
         <button type="button" className="vf-hw-link" onClick={copy}>
-          {copied ? i18n.t('VOICE_FOLLOW.HW_COPIED') : i18n.t('VOICE_FOLLOW.HW_COPY')}
+          {t(copied ? 'HW_COPIED' : 'HW_COPY')}
         </button>
-        {' · '}
-        <button type="button" className="vf-hw-link" onClick={check}>
-          {i18n.t('VOICE_FOLLOW.HW_AGAIN')}
+        <button type="button" className="vf-hw-link" onClick={again}>
+          {t('HW_AGAIN')}
         </button>
       </div>
     </div>

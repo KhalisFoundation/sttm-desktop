@@ -417,21 +417,13 @@
     },
     "autopilot-transliteration": {
       "title": "AUTOPILOT_TRANSLITERATION",
-      "initialValue": false
-    },
-    "autopilot-english": {
-      "title": "AUTOPILOT_ENGLISH",
-      "initialValue": false
+      "dontApplyClass": true,
+      "initialValue": "none"
     },
     "autopilot-paath-early": {
       "title": "AUTOPILOT_PAATH_EARLY",
       "dontApplyClass": true,
       "initialValue": 4
-    },
-    "scroll-center": {
-      "title": "SCROLL_CENTER",
-      "dontApplyClass": true,
-      "initialValue": false
     },
     "improve-voice-follow": {
       "title": "IMPROVE_VOICE_FOLLOW",

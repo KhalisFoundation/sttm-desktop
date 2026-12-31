@@ -29,12 +29,37 @@
       "text-options": {
         "title": "",
         "type": "dropdown",
-        "settings": ["text-font", "text-color", "text-size"]
+        "settings": ["show-translation", "text-font", "text-color", "text-size"]
       },
       "text-format-options": {
         "title": "",
         "type": "text-format-icon",
         "settings": ["text-format"]
+      },
+      "punjabi": {
+        "title": "PUNJABI_TRANSLATION",
+        "type": "title",
+        "subcategories": ["punjabi-options"]
+      },
+      "punjabi-options": {
+        "title": "",
+        "type": "dropdown",
+        "settings": ["show-punjabi", "punjabi-font", "punjabi-color", "punjabi-size"]
+      },
+      "transliteration": {
+        "title": "TRANSLITERATION",
+        "type": "title",
+        "subcategories": ["transliteration-options"]
+      },
+      "transliteration-options": {
+        "title": "",
+        "type": "dropdown",
+        "settings": [
+          "show-transliteration-line",
+          "transliteration-font",
+          "transliteration-color",
+          "transliteration-size"
+        ]
       },
       "background": {
         "title": "BACKGROUND",
@@ -148,6 +173,70 @@
         "min": 1,
         "step": 0.25,
         "disableOnChange": ["fit-text-switch"]
+      },
+      "show-translation": {
+        "type": "switch",
+        "title": "SHOW_TRANSLATION",
+        "initialValue": true
+      },
+      "show-punjabi": {
+        "type": "switch",
+        "title": "SHOW_PUNJABI_TRANSLATION",
+        "initialValue": null
+      },
+      "punjabi-font": {
+        "title": "FONT",
+        "options": {
+          "Anmol Lipi": "Anmol Lipi",
+          "Anmol Lipi Bold": "Anmol Lipi Bold",
+          "Noto Sans": "Noto Sans",
+          "Noto Sans Bold": "Noto Sans Bold",
+          "Gurbani Akhar": "Gurbani Akhar",
+          "Gurbani Akhar Heavy": "Gurbani Akhar Heavy",
+          "Gurbani Akhar Thick": "Gurbani Akhar Thick",
+          "Prabhki": "Prabhki"
+        },
+        "initialValue": "Noto Sans"
+      },
+      "punjabi-color": {
+        "type": "color-input",
+        "title": "COLOR",
+        "initialValue": null
+      },
+      "punjabi-size": {
+        "title": "SIZE",
+        "type": "size-icon",
+        "initialValue": null,
+        "max": 14,
+        "min": 1,
+        "step": 0.25
+      },
+      "show-transliteration-line": {
+        "type": "switch",
+        "title": "SHOW_TRANSLITERATION",
+        "initialValue": null
+      },
+      "transliteration-font": {
+        "title": "FONT",
+        "options": {
+          "Muli": "Muli",
+          "Caveat": "Caveat",
+          "PT Serif": "PT Serif"
+        },
+        "initialValue": null
+      },
+      "transliteration-color": {
+        "type": "color-input",
+        "title": "COLOR",
+        "initialValue": null
+      },
+      "transliteration-size": {
+        "title": "SIZE",
+        "type": "size-icon",
+        "initialValue": null,
+        "max": 14,
+        "min": 1,
+        "step": 0.25
       },
       "text-format": {
         "title": "TEXT_FORMAT",

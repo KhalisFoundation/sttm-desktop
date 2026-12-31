@@ -2,11 +2,14 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import { useStoreState, useStoreActions } from 'easy-peasy';
 import LayoutSelector from './LayoutSelector';
+import SizeInput from './SizeInput';
 import { ThemeSelector } from './ThemeSelector';
 import { convertToCamelCase } from '../../common/utils';
 import { Switch } from '../../common/sttm-ui';
 import { i18n } from '../../common/i18n';
 import { track, trackDebounced } from '../../common/analytics';
+
+const { overlayValue } = require('../../../obs/overlay-parts');
 
 // Avoid values like 0.30000000000000004 when stepping by 0.1.
 const roundToStep = (value) => Math.round(value * 1000) / 1000;
@@ -22,7 +25,8 @@ const OverlaySetting = ({ settingKey, settingObj, stateVar, stateFunction }) => 
   const { title, type } = settingObj;
   const baniOverlayState = useStoreState((state) => state.baniOverlay);
   const baniOverlayActions = useStoreActions((state) => state.baniOverlay);
-  const value = baniOverlayState[stateVar];
+  // What the overlay uses now, also for a setting nobody has changed yet.
+  const value = overlayValue(stateVar, baniOverlayState);
 
   // A setting can depend on another one being on, or only apply to some layouts.
   // It stays visible but disabled, with a hint saying why.
@@ -112,7 +116,13 @@ const OverlaySetting = ({ settingKey, settingObj, stateVar, stateFunction }) => 
           >
             <i className="fa fa-minus" />
           </button>
-          <output>{formatValue(value, settingObj)}</output>
+          <SizeInput
+            label={label}
+            value={value}
+            settingObj={settingObj}
+            format={formatValue}
+            onCommit={setNumber}
+          />
           <button
             type="button"
             aria-label={i18n.t('BANI_OVERLAY.INCREASE')}
