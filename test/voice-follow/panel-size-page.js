@@ -85,6 +85,9 @@ function load(file) {
     if (id === 'react' && file === COMPONENT)
       return { ...React, __esModule: true, default: React, useEffect: () => {} };
     if (!id.startsWith('.')) return real(id);
+    // The speech model is already here: no download to show.
+    if (id === '../engine' && /ModelDownload\.jsx$/.test(file))
+      return { downloading: () => null, downloadMb: () => 0, onDownload: () => () => {} };
     if (/\/(ViewerPane|ShabadPane|misc\/components)$/.test(id)) return otherPane;
     if (/\/common\/hooks$/.test(id)) return { useSlides: () => ({}) };
     if (/\/i18n$/.test(id)) return { i18n: { t: translate } };

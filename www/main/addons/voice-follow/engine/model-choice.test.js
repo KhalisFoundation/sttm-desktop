@@ -31,7 +31,11 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
     require.cache[path(f)] = { id: path(f), filename: path(f), loaded: true, exports };
   };
   put('./speech-model', { active: () => FULL, stream: () => light });
-  put('./model-manager', { ensureModel: async () => FULL.onnx, isReady: () => true });
+  put('./model-manager', {
+    ensureModel: async (m) => m.onnx,
+    isReady: () => true,
+    removeIfDamaged: async () => {},
+  });
   class Infer {
     constructor(model) {
       this.model = model;

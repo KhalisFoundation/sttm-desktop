@@ -4,13 +4,17 @@
 // guide mockups" canvas; drawings in connectGuideArt.js.
 //
 // Paths (each answer opens the next screen; Back returns the way the sevadaar came):
-//   start ─ same computer ─────────────────────────────────────────────┐
-//         └ separate laptop / not sure → access ─ no mixer → noMixer     │
-//                                              └ yes → ports             │
-//   ports ─ USB-B / USB-C → usbFree ─ empty → distance ─ near → setupUsb  ├→ check ─ yes → done
-//         │                         └ used → setupInterface    ├ far  → setupLong   └ no  → trouble
-//         ├ XLR only → setupInterface                          └ none → wireless
-//         └ not sure → photo (WhatsApp)
+//   start ─ same computer → same ───────────────────────────────────────────────┐
+//         └ separate laptop / not sure → access ─ no mixer → noMixer               │
+//                                              └ yes → ports                       │
+//   ports ─ USB-B / USB-C → usbFree ─ empty ─────────┐                             │
+//         │                         └ used ──────────┤                             │
+//         ├ XLR only ────────────────────────────────┴→ distance                  │
+//         └ not sure → photo (WhatsApp)                   ├ near → setupUsb (USB port free)
+//                                                         │        setupInterface (taken, XLR)
+//                                                         ├ far  → setupLong        ├→ check ─ yes → done
+//                                                         └ none → noMixer (no cable)  └ no  → trouble
+// Every mixer path asks the distance: an audio interface needs a cable to the laptop too.
 // The answers: "Keep the laptop mic" = cant, "Set it up later" = later, Start Autopilot on the last
 // screen = mixer when the input picked is named as one, or the sevadaar says there that the mixer is
 // wired into it; otherwise other. Only mixer is saved (micReminder.js): it stops the warning.
@@ -243,6 +247,8 @@ const ConnectGuide = ({
   onStart = () => {},
 }) => {
   const [trail, setTrail] = useState(['start']);
+  // Whether the mixer's USB port is free for STTM: set by the port answers, read by "near".
+  const [usbFree, setUsbFree] = useState(true);
   const at = trail[trail.length - 1];
   const go = (next) => setTrail((t) => [...t, next]);
   const back = () => setTrail((t) => (t.length > 1 ? t.slice(0, -1) : t));
@@ -430,6 +436,8 @@ const ConnectGuide = ({
   );
   const micName = (shownMic && shownMic.label) || g('DEFAULT_MIC');
 
+  // Other options after "A cable isn't possible": there is a mixer, just no cable to the laptop.
+  const noCable = trail[trail.length - 2] === 'distance';
   const SCREENS = {
     start: {
       step: 0,
@@ -530,7 +538,10 @@ const ConnectGuide = ({
             sub: g('PORTS_USB_C_SUB'),
           })}
           {card({
-            to: 'setupInterface',
+            to: () => {
+              setUsbFree(false);
+              go('distance');
+            },
             pic: 'XLR',
             title: g('PORTS_XLR'),
             sub: g('PORTS_XLR_SUB'),
@@ -580,13 +591,19 @@ const ConnectGuide = ({
         <>
           <div className="vf-cg-grid is-2">
             {card({
-              to: 'distance',
+              to: () => {
+                setUsbFree(true);
+                go('distance');
+              },
               pic: 'USB_FREE',
               title: g('USB_FREE_YES'),
               sub: g('USB_FREE_YES_SUB'),
             })}
             {card({
-              to: 'setupInterface',
+              to: () => {
+                setUsbFree(false);
+                go('distance');
+              },
               pic: 'USB_USED',
               title: g('USB_FREE_NO'),
               sub: g('USB_FREE_NO_SUB'),
@@ -601,11 +618,11 @@ const ConnectGuide = ({
       step: 2,
       eyebrow: g('DISTANCE_EYEBROW'),
       title: g('DISTANCE_TITLE'),
-      lead: g('DISTANCE_LEAD'),
+      lead: g(usbFree ? 'DISTANCE_LEAD' : 'DISTANCE_LEAD_CABLE'),
       body: (
         <div className="vf-cg-grid is-3">
           {card({
-            to: 'setupUsb',
+            to: usbFree ? 'setupUsb' : 'setupInterface',
             pic: 'NEAR',
             title: g('DISTANCE_NEAR'),
             sub: g('DISTANCE_NEAR_SUB'),
@@ -618,7 +635,7 @@ const ConnectGuide = ({
             sub: g('DISTANCE_FAR_SUB'),
           })}
           {card({
-            to: 'wireless',
+            to: 'noMixer',
             pic: 'WIRELESS',
             title: g('DISTANCE_NONE'),
             sub: g('DISTANCE_NONE_SUB'),
@@ -754,12 +771,13 @@ const ConnectGuide = ({
         },
       },
     },
+    // Reached from "No mixer here", the start screen, or "A cable isn't possible".
     noMixer: {
       step: null,
       head: g('HEAD_OTHER'),
-      eyebrow: g('OTHER_EYEBROW'),
+      eyebrow: g(noCable ? 'OTHER_EYEBROW_CABLE' : 'OTHER_EYEBROW'),
       title: g('OTHER_TITLE'),
-      lead: g('OTHER_LEAD'),
+      lead: g(noCable ? 'OTHER_LEAD_CABLE' : 'OTHER_LEAD'),
       body: (
         <div className={`vf-cg-grid ${onPhone ? 'is-4' : 'is-3'}`}>
           {onPhone &&

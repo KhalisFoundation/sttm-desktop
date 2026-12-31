@@ -16,6 +16,7 @@ import { AutopilotSettingsToggle } from './AutopilotSettingsMenu';
 import { HwTick } from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
+import ModelDownload, { useModelDownload } from './ModelDownload';
 import PresenceCheck from './PresenceCheck';
 
 const anvaad = require('anvaad-js');
@@ -108,7 +109,7 @@ const cpuSample = () =>
 // Warm model: load the speech model (ONNX session + the ~1-2 s performance self-test) in
 // the background once per window, after the index is up or when the Autopilot tab is first
 // shown, so Start never pays it. Idle priority, and not while the computer is busy (same
-// bar as the hidden run's CPU guard). The model ships inside the installer; nothing is downloaded.
+// bar as the hidden run's CPU guard). Only a model that is already here: this never downloads one.
 const WARM_MODEL_DELAY_MS = 2000;
 // A busy computer gets up to a minute of grace, then the model loads anyway (a Start would
 // load it in the foreground otherwise). os.cpus() can read as fully busy inside a sandboxed
@@ -255,6 +256,7 @@ const {
   kathaRead,
   kathaBack,
 } = require('./spoken');
+const { createPaathVoice } = require('./paathVoice');
 const {
   PROBATION_MS,
   ardasEnded,
@@ -2141,6 +2143,7 @@ const VoiceFollow = () => {
   useEffect(() => {
     engine.setPaathEarly(paathEarly);
   }, [paathEarly]);
+  const paathVoiceRef = useRef(createPaathVoice()); // is Paath read or sung as kirtan?
   const ringRef = useRef(null); // rolling audio for corrections
   const sessionIdRef = useRef(null);
   // Akhand Paath view (AUTO_AKHAND_VIEW): while Khalis Autopilot drives the screen through an
@@ -2262,7 +2265,7 @@ const VoiceFollow = () => {
   }, [status]);
   // Error kinds once per app run, hidden run or not (a computer where Autopilot cannot run).
   const vfError = (kind) => vfAnalytics.error(kind, shadowing() ? 'hidden' : 'visible');
-  // Why the speech model could not be started (missing from the install, damaged). Shown on the
+  // Why the speech model could not be started (not downloaded, damaged). Shown on the
   // panel when the sevadaar pressed Start; a hidden run never shows it.
   const [modelProblem, setModelProblem] = useState('');
   const noteModelProblem = (e) => {
@@ -2288,7 +2291,7 @@ const VoiceFollow = () => {
   const [mode] = useState('kirtan');
   const [detail, setDetail] = useState('');
   const [pos, setPos] = useState(null); // { lineIndex, wordIndex, confidence }
-  const [dlProgress, setDlProgress] = useState(null); // 0..1 during first-run model download, else null
+  const modelDownload = useModelDownload(); // the speech model is on its way (first Start)
   // The search pane's Autopilot tab hands us a node to render the live view into; the
   // session itself keeps running here whichever tab is showing.
   const autopilotSlot = useAutopilotSlot();
@@ -2782,7 +2785,10 @@ const VoiceFollow = () => {
             plain: ngPlainSpeech(r),
             sung: ngSung(r),
             voice: r.speech + r.singing >= 0.15,
+            tabla: r.tabla,
           });
+          // Paath sung as kirtan: the next pangti speed is for reading only.
+          engine.setPaathSung(paathVoiceRef.current.hear(ng.sm[ng.sm.length - 1]));
           // Logging only: the classifier window as the trace sees it (session log, and the bench
           // trace when the replay driver provides __recordSm).
           const smEv = {
@@ -4066,7 +4072,6 @@ const VoiceFollow = () => {
     cleanup();
     setStatus('stopped');
     setDetail('');
-    setDlProgress(null);
     setCands([]);
   }, [cleanup]);
 
@@ -4139,27 +4144,18 @@ const VoiceFollow = () => {
 
     // First run only: load the ONNX session.
     // Subsequent starts are instant (cached in userData + session kept warm).
-    if (!engine.isReady()) {
-      setDetail('Loading the voice model');
-      setDlProgress(0);
-    }
+    if (!engine.isReady()) setDetail('Loading the voice model');
     try {
-      await engine.ready((p) => {
-        if (session !== sessionRef.current) return;
-        setDlProgress(p);
-        setDetail(`downloading recognition model… ${Math.round(p * 100)}% (one time)`);
-      });
+      await engine.ready();
     } catch (e) {
       if (session !== sessionRef.current) return;
       setStatus('error');
       setDetail(`could not prepare the recognition model: ${e?.message || e}`);
-      vfError('model_load_failed');
+      vfError(e?.code === 'MODEL_DOWNLOAD' ? 'model_download_failed' : 'model_load_failed');
       noteModelProblem(e);
-      setDlProgress(null);
       return;
     }
     if (session !== sessionRef.current) return;
-    setDlProgress(null);
 
     // Wire the mic; each PCM chunk is pushed into the follower (serialized).
     let sampleRate;
@@ -4207,6 +4203,7 @@ const VoiceFollow = () => {
           })
         : await engine.createFollower(verses, { inputSr: sampleRate, newSession: true });
       if (session !== sessionRef.current) return;
+      if (isBani) paathVoiceRef.current.opened();
       followerRef.current = follower;
     } catch (e) {
       if (session !== sessionRef.current) return;
@@ -4840,6 +4837,7 @@ const VoiceFollow = () => {
         const prevBefore = prevShabadRef.current;
         phaseRef.current = 'following';
         lastVerseRef.current = null;
+        if (baniId != null) paathVoiceRef.current.opened();
         followerRef.current = follower;
         // The panel shows the new Shabad's standing at once (a lock is strong evidence);
         // the first following decode replaces this a moment later.
@@ -7845,28 +7843,19 @@ const VoiceFollow = () => {
     setDetail('Listening for the Shabad');
 
     // First run only: ensure the model is present + the ONNX session is loaded.
-    if (!engine.isReady()) {
-      setDetail('Loading the voice model');
-      setDlProgress(0);
-    }
+    if (!engine.isReady()) setDetail('Loading the voice model');
     try {
-      await engine.ready((p) => {
-        if (session !== sessionRef.current) return;
-        setDlProgress(p);
-        setDetail(`downloading recognition model… ${Math.round(p * 100)}% (one time)`);
-      });
+      await engine.ready();
     } catch (e) {
       if (session !== sessionRef.current) return;
       setStatus('error');
       setDetail(`could not prepare the recognition model: ${e?.message || e}`);
-      vfError('model_load_failed');
+      vfError(e?.code === 'MODEL_DOWNLOAD' ? 'model_download_failed' : 'model_load_failed');
       noteModelProblem(e);
-      setDlProgress(null);
       recognizingRef.current = false;
       return;
     }
     if (session !== sessionRef.current) return;
-    setDlProgress(null);
     if (!recognizingRef.current) return; // stopped during the download
 
     let sampleRate;
@@ -7969,29 +7958,20 @@ const VoiceFollow = () => {
       feature: VF_FEATURE_VERSION,
     });
 
-    if (!engine.isReady()) {
-      setDetail('Loading the voice model');
-      setDlProgress(0);
-    }
+    if (!engine.isReady()) setDetail('Loading the voice model');
     try {
-      await engine.ready((p) => {
-        if (session !== sessionRef.current) return;
-        setDlProgress(p);
-        setDetail(`downloading recognition model… ${Math.round(p * 100)}% (one time)`);
-      });
+      await engine.ready();
     } catch (e) {
       if (session !== sessionRef.current) return;
       setStatus('error');
       setDetail(`could not prepare the recognition model: ${e?.message || e}`);
-      vfError('model_load_failed');
+      vfError(e?.code === 'MODEL_DOWNLOAD' ? 'model_download_failed' : 'model_load_failed');
       noteModelProblem(e);
-      setDlProgress(null);
       autopilotRef.current = false;
       recognizingRef.current = false;
       return;
     }
     if (session !== sessionRef.current) return;
-    setDlProgress(null);
     if (!autopilotRef.current) return; // stopped during the download
     ensureFlIndex(); // prepare the corpus while capture starts; never block audio
 
@@ -9121,12 +9101,6 @@ const VoiceFollow = () => {
     );
   })();
 
-  const dlBar = dlProgress != null && (
-    <div className="vf-dl" title="Downloading the recognition model (one time)">
-      <span className="vf-dl-bar" style={{ width: `${Math.round(dlProgress * 100)}%` }} />
-    </div>
-  );
-
   const ratingAsk = SHADOW_BUILD && !active && askRating && (
     <div className="vf-rate" role="group" aria-label="How did Khalis Autopilot do?">
       <span>How did Khalis Autopilot do?</span>
@@ -9261,7 +9235,7 @@ const VoiceFollow = () => {
                       </select>
                     </span>
                   </MicAdvice>
-                  {dlBar}
+                  <ModelDownload />
                   {status === 'error' && <div className="vf-status">{statusText}</div>}
                   {ratingAsk}
                 </div>
@@ -9276,9 +9250,15 @@ const VoiceFollow = () => {
         </>
       )}
 
-      {active && (
+      {active && modelDownload && (
+        <div className="vf2-body">
+          <ModelDownload starting />
+          <div className="vf-model-stop">{stopButton}</div>
+        </div>
+      )}
+
+      {active && !modelDownload && (
         <div className={`vf2-body${shabadRows.length === 0 ? ' is-quiet' : ''}`}>
-          {dlBar}
           {presenceView && !ngHoldView && (
             <PresenceCheck
               state={presenceView}
@@ -9419,7 +9399,7 @@ const VoiceFollow = () => {
         </div>
       )}
 
-      {active && (
+      {active && !modelDownload && (
         <div className="vf-ap-bar">
           <div className="vf-ap-heard" title={i18n.t('VOICE_FOLLOW.HEARING_TIP')}>
             <VoiceWave

@@ -20,7 +20,6 @@ async function obsoleteModel(mode, action, source) {
   const updates = [];
   let calls = 0;
   let builds = 0;
-  let progress;
   const driver = await createDriver({
     userData,
     source,
@@ -28,9 +27,8 @@ async function obsoleteModel(mode, action, source) {
     onState: (value) => updates.push(value),
     engineOverride: {
       isReady: () => false,
-      ready: async (callback) => {
+      ready: async () => {
         if (calls++ === 0) {
-          progress = callback;
           entered.resolve();
           return ready.promise;
         }
@@ -52,8 +50,7 @@ async function obsoleteModel(mode, action, source) {
     if (action !== 'stop') await driver.begin(mode);
     const boundary = updates.length;
     const priorBuilds = builds;
-    // A stopped/superseded operation must ignore progress as well as completion.
-    progress(0.75);
+    // A stopped/superseded operation must ignore the model's arrival.
     if (action === 'failure') ready.reject(new Error('Controlled obsolete model failure'));
     else ready.resolve();
     await oldStart;

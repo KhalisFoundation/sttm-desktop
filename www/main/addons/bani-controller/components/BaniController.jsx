@@ -1,8 +1,9 @@
-import { useStoreState, useStoreActions } from 'easy-peasy';
+import { useStore, useStoreState, useStoreActions } from 'easy-peasy';
 import React, { useState, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
 
 import isOnline from 'is-online';
+import Noty from 'noty';
 import { ipcRenderer } from 'electron';
 
 import BaniControllerItem from './BaniControllerItem';
@@ -28,7 +29,11 @@ import { i18n } from '../../../common/i18n';
 const remote = require('@electron/remote');
 
 const analytics = remote.getGlobal('analytics');
-const { tryConnection, onEnd } = shareSync;
+const { tryConnection, onEnd, onStatusChange } = shareSync;
+
+// When Sync's session ended and getting a new code fails, how long it waits
+// before each further try.
+const NEW_CODE_RETRY_DELAYS_MS = [5000, 15000, 30000, 60000];
 
 const BaniController = ({ onScreenClose, className }) => {
   const title = 'Mobile device sync';
@@ -87,27 +92,55 @@ const BaniController = ({ onScreenClose, className }) => {
 
   const fontSizes = getControllerFontSizes(userSettings);
 
-  const showSyncError = (errorMessage) => {
-    setCodeLabel(errorMessage);
-    if (code !== null) {
+  // Setting a store value to what it already is breaks the store, so these
+  // check the store as it is now: this can run after Sync's session ended
+  // and the code was already cleared.
+  const globalStore = useStore();
+  const clearSync = () => {
+    const { app, baniController } = globalStore.getState();
+    if (app.isListeners) {
+      setListeners(false);
+    }
+    if (baniController.isConnected) {
+      setConnection(false);
+    }
+    if (baniController.code !== null) {
       setCode(null);
     }
-    if (adminPin !== null) {
+    if (baniController.adminPin !== null) {
       setAdminPin(null);
     }
   };
 
-  const remoteSyncInit = async (silent = false) => {
+  const showSyncError = (errorMessage) => {
+    setCodeLabel(errorMessage);
+    const { baniController } = globalStore.getState();
+    if (baniController.code !== null) {
+      setCode(null);
+    }
+    if (baniController.adminPin !== null) {
+      setAdminPin(null);
+    }
+  };
+
+  // Returns whether Sync got a code.
+  // `silent`: Sync is connecting by itself, so a failure shows no error.
+  // `sessionEnded`: it is replacing a code whose session is gone, so it says
+  // why the code changed.
+  const remoteSyncInit = async ({ silent = false, sessionEnded = false } = {}) => {
+    let newCode = null;
     setFetchingCode(true);
 
     // 1. check onlineValue
     const onlineValue = await isOnline();
     if (onlineValue) {
-      const newCode = await tryConnection(silent);
+      newCode = await tryConnection(silent);
 
       if (newCode) {
         const newAdminPin = Math.floor(1000 + Math.random() * 8999);
 
+        // Clear an error left by an earlier attempt.
+        setCodeLabel(sessionEnded ? i18n.t('TOOLBAR.SYNC_CONTROLLER.SESSION_ENDED') : '');
         setCode(newCode);
         setAdminPin(newAdminPin);
 
@@ -119,6 +152,13 @@ const BaniController = ({ onScreenClose, className }) => {
           category: 'sync',
           action: 'syncStarted',
         });
+        if (sessionEnded) {
+          new Noty({
+            type: 'warning',
+            text: i18n.t('TOOLBAR.SYNC_CONTROLLER.SESSION_ENDED_NEW_CODE', { code: newCode }),
+            timeout: 10000,
+          }).show();
+        }
       } else {
         // Don't nag with a modal on the automatic startup attempt (staging API
         // is often unreachable in dev); only surface errors for user-initiated sync.
@@ -136,10 +176,35 @@ const BaniController = ({ onScreenClose, className }) => {
     }
 
     setFetchingCode(false);
+    return newCode !== null;
   };
 
-  const syncToggle = async (forceConnect = false) => {
-    if (isConnected && !forceConnect) {
+  // Replaces a code whose session is gone. If that fails, it tries again a few
+  // times, waiting longer each time. Turning Sync on by hand cancels the wait.
+  const retryTimerRef = useRef(null);
+  const replaceCode = async (retries = 0) => {
+    if (await remoteSyncInit({ silent: true, sessionEnded: true })) {
+      return;
+    }
+    if (retries < NEW_CODE_RETRY_DELAYS_MS.length) {
+      setCodeLabel(i18n.t('TOOLBAR.SYNC_CONTROLLER.SESSION_ENDED_RETRYING'));
+      retryTimerRef.current = setTimeout(
+        () => replaceCode(retries + 1),
+        NEW_CODE_RETRY_DELAYS_MS[retries],
+      );
+    } else {
+      showSyncError(i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'));
+      new Noty({
+        type: 'error',
+        text: i18n.t('TOOLBAR.SYNC_CONTROLLER.CODE_ERR'),
+        timeout: 10000,
+      }).show();
+    }
+  };
+
+  const syncToggle = async () => {
+    clearTimeout(retryTimerRef.current);
+    if (isConnected) {
       // TODO: Needs to remove this DOM interaction
       document.body.classList.remove('controller-on');
       setListeners(false);
@@ -147,6 +212,8 @@ const BaniController = ({ onScreenClose, className }) => {
       onEnd(code);
       setCode(null);
       setAdminPin(null);
+      // A "reconnecting" or "session ended" message is about the old code.
+      setCodeLabel('');
       analytics.trackEvent({
         category: 'sync',
         action: 'syncStopped',
@@ -155,6 +222,28 @@ const BaniController = ({ onScreenClose, className }) => {
       await remoteSyncInit();
     }
   };
+
+  // The socket dropped, came back, or lost its session (see share-sync).
+  const onSyncStatus = (status) => {
+    if (status === 'reconnecting') {
+      setCodeLabel(i18n.t('TOOLBAR.SYNC_CONTROLLER.RECONNECTING'));
+    } else if (status === 'connected') {
+      setCodeLabel('');
+    } else if (status === 'gone') {
+      // Stop showing the dead code, and get a new one as turning Sync off
+      // and on does.
+      document.body.classList.remove('controller-on');
+      clearSync();
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+      }
+      replaceCode();
+    }
+  };
+  // share-sync keeps one listener; this ref hands it the latest render's.
+  const syncStatusRef = useRef(onSyncStatus);
+  syncStatusRef.current = onSyncStatus;
 
   const toggleLockScreen = () => {
     if (overlayScreen !== 'lock-screen') {
@@ -168,13 +257,15 @@ const BaniController = ({ onScreenClose, className }) => {
   };
 
   useEffect(() => {
+    onStatusChange((status) => syncStatusRef.current(status));
     // Automatic startup connect — stay silent if the sync server is unreachable.
-    remoteSyncInit(true);
+    remoteSyncInit({ silent: true });
+    return () => clearTimeout(retryTimerRef.current);
   }, []);
 
   useEffect(() => {
     if (isListeners && adminPin) {
-      if (window.socket !== undefined) {
+      if (window.socket) {
         window.socket.on('data', (data) => {
           setSocketData(data);
         });

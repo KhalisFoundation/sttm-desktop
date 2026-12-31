@@ -13,6 +13,7 @@ const { VF_FEATURE_VERSION } = require('../shadow/config');
 const CATEGORY = `vf-${VF_FEATURE_VERSION}`;
 const ERROR_KINDS = [
   'model_load_failed',
+  'model_download_failed',
   'mic_blocked',
   'mic_failed',
   'engine_init_failed',

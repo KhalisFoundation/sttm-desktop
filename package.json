@@ -179,15 +179,19 @@
       "data.db",
       {
         "from": "build-resources/voice-follow/speech-pack",
-        "to": "voice-follow/speech-pack"
+        "to": "voice-follow/speech-pack",
+        "filter": [
+          "model.json",
+          "chars.model"
+        ]
       },
       {
         "from": "build-resources/voice-follow/speech-pack-stream",
-        "to": "voice-follow/speech-pack-stream"
-      },
-      {
-        "from": "build-resources/voice-follow/yamnet.onnx",
-        "to": "voice-follow/yamnet.onnx"
+        "to": "voice-follow/speech-pack-stream",
+        "filter": [
+          "model.json",
+          "chars.model"
+        ]
       }
     ],
     "directories": {
