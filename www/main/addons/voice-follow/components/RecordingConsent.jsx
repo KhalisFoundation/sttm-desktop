@@ -1,5 +1,5 @@
 // Asked each time the sevadaar turns on Settings > Other Options > "Record audio to improve
-// Voice Autopilot": why, what is recorded, where it is kept and how to turn it off. Nothing is
+// Khalis Autopilot": why, what is recorded, where it is kept and how to turn it off. Nothing is
 // recorded until they agree (VoiceFollow.jsx records only with the setting on AND agreed);
 // "Not now" turns the setting back off. Turning the setting off forgets the agreement, so
 // turning it on again asks again.

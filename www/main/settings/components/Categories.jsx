@@ -18,13 +18,13 @@ const SettingsFactory = ({ subCategory }) => {
   Object.keys(subCategory.settingObjs).forEach((settingKey, settingIndex) => {
     const { addonObj, addon, condition, conditionValue } = subCategory.settingObjs[settingKey];
 
-    // Nothing to switch off where Voice Autopilot is not offered.
+    // Nothing to switch off where Khalis Autopilot is not offered.
     if (
       ['voice-follow-enabled', 'autopilot-recording'].includes(settingKey) &&
       autopilotLevel === 'off'
     )
       return;
-    // The recording switch belongs to Voice Autopilot: gone while that is switched off.
+    // The recording switch belongs to Khalis Autopilot: gone while that is switched off.
     if (settingKey === 'autopilot-recording' && userSettings.voiceFollowEnabled === false) return;
 
     if (condition) {

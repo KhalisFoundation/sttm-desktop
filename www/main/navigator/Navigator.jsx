@@ -16,7 +16,7 @@ const Navigator = () => {
   const { minimizedBySingleDisplay, singleDisplayActiveTab } = useStoreState(
     (state) => state.navigator,
   );
-  // The Search | Voice Autopilot tabs are the search pane's header, so the title row would be a second one.
+  // The Search | Khalis Autopilot tabs are the search pane's header, so the title row would be a second one.
   const { showAutopilot } = useAutopilotAccess();
   const tabsAreHeader = showAutopilot && singleDisplayActiveTab === 'search';
 

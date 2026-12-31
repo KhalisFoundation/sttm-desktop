@@ -1,5 +1,5 @@
 const { expect, test } = require('../support/launch-app');
-const { compact, firstLetters } = require('../support/search-window');
+const { hasLine, firstLetters } = require('../support/search-window');
 const { sheetCase } = require('../support/sheet');
 
 test.describe('Search @fast', () => {
@@ -28,7 +28,7 @@ test.describe('Search @fast', () => {
       await search.search('jh');
       const results = await search.searchResults();
       expect(results.length).toBeGreaterThan(3);
-      expect(compact(results[0].gurmukhi)).toContain('jlyhYN');
+      expect(hasLine(results[0].gurmukhi, 'jlyhYN')).toBe(true);
       // Shorter lines first: the first result is no longer than the fifth.
       expect(results[0].gurmukhi.length).toBeLessThanOrEqual(results[4].gurmukhi.length);
     },

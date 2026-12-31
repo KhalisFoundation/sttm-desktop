@@ -1,4 +1,4 @@
-// Anonymous usage events from Voice Autopilot, through STTM's own analytics (analytics.js in
+// Anonymous usage events from Khalis Autopilot, through STTM's own analytics (analytics.js in
 // the main process, sent to Aptabase). Nothing that is heard is
 // ever sent.
 //
@@ -13,6 +13,7 @@ const { VF_FEATURE_VERSION } = require('../shadow/config');
 const CATEGORY = `vf-${VF_FEATURE_VERSION}`;
 const ERROR_KINDS = [
   'model_load_failed',
+  'model_download_failed',
   'mic_blocked',
   'mic_failed',
   'engine_init_failed',

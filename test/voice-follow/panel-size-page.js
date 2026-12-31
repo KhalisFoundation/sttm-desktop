@@ -40,7 +40,12 @@ window.localStorage.setItem('vfWelcomed', '1');
 
 const state = {
   navigator: { activeShabadId: 1 },
-  app: { autopilotEnabled: true, autopilotLive: true, autopilotLevel: 'open' },
+  app: {
+    autopilotEnabled: true,
+    autopilotLive: true,
+    autopilotLevel: 'open',
+    autopilotRequest: { filled: true },
+  },
   userSettings: { voiceFollowEnabled: true, currentWorkspace: 'presenter', baniLength: 'short' },
 };
 const otherPane = { __esModule: true };
@@ -61,9 +66,10 @@ const REAL = [
   'addons/voice-follow/components/',
   'addons/voice-follow/engine/compared',
   'addons/voice-follow/shadow/config',
+  'common/utils/results-translit',
 ].map((p) => path.join(MAIN, p));
 const NOT_REAL =
-  /(AutopilotIntro|AutopilotSettingsMenu|HwCheck|HelpLinks|MicAdvice|PhoneMic|phoneLink|devAudio|vfAnalytics)$/;
+  /(AutopilotIntro|AutopilotSettingsMenu|AutopilotSettingsPanel|HwCheck|HelpLinks|MicAdvice|PhoneMic|phoneLink|devAudio|vfAnalytics)$/;
 
 const loaded = new Map();
 function load(file) {
@@ -79,6 +85,9 @@ function load(file) {
     if (id === 'react' && file === COMPONENT)
       return { ...React, __esModule: true, default: React, useEffect: () => {} };
     if (!id.startsWith('.')) return real(id);
+    // The speech model is already here: no download to show.
+    if (id === '../engine' && /ModelDownload\.jsx$/.test(file))
+      return { downloading: () => null, downloadMb: () => 0, onDownload: () => () => {} };
     if (/\/(ViewerPane|ShabadPane|misc\/components)$/.test(id)) return otherPane;
     if (/\/common\/hooks$/.test(id)) return { useSlides: () => ({}) };
     if (/\/i18n$/.test(id)) return { i18n: { t: translate } };

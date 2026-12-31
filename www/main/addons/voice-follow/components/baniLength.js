@@ -1,4 +1,4 @@
-// Banis Voice Autopilot follows at a longer Sundar Gutka length than the user's (pure;
+// Banis Khalis Autopilot follows at a longer Sundar Gutka length than the user's (pure;
 // unit-tested in baniLength.test.js). While Autopilot has one of these Banis on screen the
 // user's Bani length is raised to it (never lowered) and put back once the screen moves on
 // (see pendingLengthAction in VoiceFollow.jsx); nothing else ever changes the setting.

@@ -1,11 +1,11 @@
 // Public entry point for the in-process voice-follow engine.
 //
 // Everything runs natively in the Electron renderer via onnxruntime-node — no
-// Python sidecar, no websocket. The speech model pack ships inside the installer
-// (see speech-model and model-manager), so it is fully offline.
+// Python sidecar, no websocket. The speech model is downloaded once, at the first
+// Start (see model-files and model-manager); after that everything is offline.
 //
 //   const engine = require('./engine');
-//   await engine.ready(onProgress);              // ensures model, warms session
+//   await engine.ready();                        // ensures model, warms session
 //   const rec = await engine.createRecognizer(); // blind auto-detect
 //   const fol = await engine.createFollower(lines, opts); // track a shabad
 //   const out = await fol.push(float32PcmChunk); // per audio chunk
@@ -26,10 +26,18 @@ let inferPromise = null; // shared session (load the model once)
 let sp = null; // tokenizer is cheap + stateless, share it too
 let loadedInfer = null; // the shared session once it is up (for perfStats)
 
-const loadStream = () => {
-  const m = speechModel.stream();
-  return Infer.create(m.onnx, m.vocab, m);
-};
+// Download the model's file if it is not here yet (model-manager.js), and load it.
+async function load(model) {
+  const file = await modelManager.ensureModel(model);
+  try {
+    return await Infer.create(file, model.vocab, model);
+  } catch (e) {
+    await modelManager.removeIfDamaged(model);
+    throw e;
+  }
+}
+const loadFull = () => load(speechModel.active());
+const loadStream = () => load(speechModel.stream());
 
 // The full model is too slow for this computer. Other programs only ever make a computer look slower, so
 // the best of three timings, a little apart, is what counts (the app still opening, a virus scan).
@@ -55,7 +63,7 @@ async function tooSlow(infer) {
 let applied = null;
 
 // Load the model this computer can run (model-choice.js).
-async function loadModel(onProgress) {
+async function loadModel() {
   applied = choice.pinned();
   let why = choice.known();
   if (why) {
@@ -67,7 +75,7 @@ async function loadModel(onProgress) {
       why = 'failed';
     }
   }
-  const full = await Infer.create(await modelManager.ensureModel(onProgress));
+  const full = await loadFull();
   if (why || !speechModel.stream() || choice.pinned() === 'full') return full;
   try {
     const passMs = await tooSlow(full);
@@ -111,7 +119,7 @@ async function recheckModel() {
   const work = (async () => {
     let other = null;
     try {
-      const full = wasStream ? await Infer.create(await modelManager.ensureModel()) : now;
+      const full = wasStream ? await loadFull() : now;
       const passMs = await tooSlow(full);
       if (passMs == null) {
         choice.forget();
@@ -146,9 +154,7 @@ async function applyPick({ idle = () => true } = {}) {
   if (stream === !!before.model.stream) return false;
   const work = (async () => {
     try {
-      const other = stream
-        ? await loadStream()
-        : await Infer.create(await modelManager.ensureModel());
+      const other = stream ? await loadStream() : await loadFull();
       return await useModel(other, true);
     } catch (e) {
       // eslint-disable-next-line no-console
@@ -160,12 +166,21 @@ async function applyPick({ idle = () => true } = {}) {
   return (await work) !== before;
 }
 
-// Ensure the model is present and the ONNX session is loaded. onProgress(0..1)
-// is called during download only. Safe to call repeatedly — work happens once.
-async function ready(onProgress) {
+// The model this computer will start with.
+const nextModel = () => (choice.known() ? speechModel.stream() : speechModel.active());
+
+// Its file is on this computer: loading it needs no download.
+function isReady() {
+  return modelManager.isReady(nextModel());
+}
+
+// Ensure the model is present (downloaded at the first Start; the panel follows that with
+// onDownload) and the ONNX session is loaded. Safe to call repeatedly — work happens once.
+async function ready() {
   if (!inferPromise) {
     inferPromise = (async () => {
-      const infer = await loadModel(onProgress);
+      if (!isReady()) speechMusic.fetchFile().catch(() => {}); // optional; tried again while listening
+      const infer = await loadModel();
       return useModel(infer, false);
     })();
     // If loading fails, clear the cache so a later call can retry.
@@ -177,9 +192,8 @@ async function ready(onProgress) {
   return inferPromise;
 }
 
-function isReady() {
-  return modelManager.isReady();
-}
+// What the next Start downloads, in MB (0 = nothing).
+const downloadMb = () => (loadedInfer ? 0 : modelManager.downloadMb(nextModel()));
 
 // The ONNX session is up (ready() has completed once): a Start pays no model load.
 function isLoaded() {
@@ -197,12 +211,12 @@ function newAudio() {
 }
 
 async function createRecognizer(opts = {}) {
-  const infer = await ready(opts.onProgress);
+  const infer = await ready();
   return new Recognizer(infer, opts);
 }
 
 async function createFollower(lines, opts = {}) {
-  const infer = await ready(opts.onProgress);
+  const infer = await ready();
   if (!sp) sp = SP.load();
   return new Follower(infer, sp, lines, opts);
 }
@@ -213,7 +227,7 @@ async function createFollower(lines, opts = {}) {
 // opts.baniId: the Bani being followed, left out of the "other Gurbani" it is checked
 // against. Shabads (kirtan, Hukamnama) keep createFollower.
 async function createPaathFollower(lines, opts = {}) {
-  const infer = await ready(opts.onProgress);
+  const infer = await ready();
   const background = Object.entries(NITNEM)
     .filter(([id]) => Number(id) !== Number(opts.baniId))
     .flatMap(([, l]) => l);
@@ -224,6 +238,9 @@ module.exports = {
   ready,
   isReady,
   isLoaded,
+  downloadMb,
+  downloading: modelManager.downloading,
+  onDownload: modelManager.onDownload,
   recheckModel,
   applyPick,
   perfStats,
@@ -246,6 +263,5 @@ module.exports = {
   // shabad scored here is comparable to the follower's own line confidences.
   heardForComparing,
   partialRatio,
-  modelPath: modelManager.modelPath,
   modelDir: modelManager.modelDir,
 };

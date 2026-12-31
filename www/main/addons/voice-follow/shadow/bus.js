@@ -17,7 +17,7 @@ const SETTLE_MS = 1000;
 
 const blankLabel = () => ({ key: null, verseId: null });
 let S = null; // current session
-// Whether Voice Autopilot is on screen, kept across sessions: Start often fires before the
+// Whether Khalis Autopilot is on screen, kept across sessions: Start often fires before the
 // session it starts exists (and a new session can begin while Autopilot is already on screen),
 // so a session must start from this, not from a setVisible call it never saw.
 let visibleNow = false;

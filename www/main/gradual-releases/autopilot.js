@@ -1,9 +1,12 @@
 import { fetchConfig } from './config';
 import { levelFor, waitlistUrlFor, requestUrlFor } from '../addons/voice-follow/access';
 import {
+  detailsOf,
   requestState,
   needsSending,
   bodyFor,
+  sameDetails,
+  editRequest,
   afterReply,
 } from '../addons/voice-follow/accessRequest';
 import { bundledPack } from '../addons/voice-follow/engine/speech-model';
@@ -54,6 +57,11 @@ const sendRequest = async () => {
     });
     if (!response.ok) return;
     const reply = await response.json().catch(() => null);
+    // Edited while this was on its way: the reply is about the old details, so the new ones go now.
+    if (!sameDetails(store.get(REQUEST_KEY), saved)) {
+      await sendRequest();
+      return;
+    }
     store.set(REQUEST_KEY, afterReply(saved, reply, Date.now()));
     showRequest();
   } catch (_) {
@@ -64,24 +72,33 @@ const sendRequest = async () => {
 };
 
 /**
- * Keep the details the sevadaar gave (already checked by accessRequest.js) and send them.
+ * Keep the details the sevadaar gave or edited (already checked by accessRequest.js) and send them.
  *
- * @param {{gurdwara: string, sevadaar: string, contact: string}} details
+ * @param {{gurdwara: string, email: string, phone: string}} details
  */
 export const saveAutopilotRequest = (details) => {
-  store.set(REQUEST_KEY, { ...details, id: window.crypto.randomUUID(), filledAt: Date.now() });
+  const saved = store.get(REQUEST_KEY);
+  store.set(
+    REQUEST_KEY,
+    requestState(saved).filled
+      ? editRequest(saved, details)
+      : { ...details, id: window.crypto.randomUUID(), filledAt: Date.now() },
+  );
   showRequest();
   return sendRequest();
 };
+
+/** The details as saved on this computer, for the edit form: { gurdwara, email, phone }. */
+export const savedAutopilotDetails = () => detailsOf(store.get(REQUEST_KEY));
 
 /** Ask now whether the request was approved ("Check again" on the Autopilot tab). */
 export const checkAutopilotRequest = () => sendRequest();
 
 /**
- * Set who can use Voice Autopilot on this computer (voice-follow/access.js). The last answer is kept,
+ * Set who can use Khalis Autopilot on this computer (voice-follow/access.js). The last answer is kept,
  * so a Gurdwara Sahib without internet that day keeps what it had. With no answer yet, the first launch
  * waits for one (up to the request's timeout), so Autopilot does not open and then close again where it
- * is on request. No answer at all: it opens.
+ * is on request. No answer at all: it opens, once the details are given.
  *
  * @param {object} globalState The easy-peasy store of the main window
  */

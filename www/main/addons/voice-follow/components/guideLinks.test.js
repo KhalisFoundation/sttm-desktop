@@ -7,7 +7,7 @@ const path = require('path');
 
 const { guidePath, openGuide, GUIDE_FILE, GUIDE_URL, WHATSAPP_URL } = require('./guideLinks');
 
-describe('Voice Autopilot help links', () => {
+describe('Khalis Autopilot help links', () => {
   it('finds the guide from the compiled panel folder', () => {
     const from = path.join('/x', 'www', 'js', 'addons', 'voice-follow', 'components');
     assert.equal(guidePath(from), path.join('/x', 'www', 'assets', 'docs', GUIDE_FILE));
