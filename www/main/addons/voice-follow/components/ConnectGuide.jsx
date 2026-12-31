@@ -16,7 +16,8 @@
 //                                                         └ none → noMixer (no cable)  └ no  → trouble
 // Every mixer path asks the distance: an audio interface needs a cable to the laptop too.
 // The reminder's answers (micReminder.js): "Keep the laptop mic" = cant, "Set it up later" = later,
-// Start Autopilot on the last screen = mixer when the input picked still looks like a laptop mic.
+// Start Autopilot on the last screen = mixer when the input picked is named as one, or the sevadaar
+// says there that the mixer is wired into it; otherwise other (remind again next run).
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import PropTypes from 'prop-types';
@@ -26,6 +27,7 @@ import { micKind, useInputLevel } from '../../../common/mic-check';
 const { shell } = require('electron');
 const art = require('./connectGuideArt');
 const { WHATSAPP_URL } = require('./guideLinks');
+const { WARN_KINDS, reminderKind } = require('./micReminder');
 
 const BUY = {
   usbB: 'https://www.amazon.com/s?k=USB+B+printer+cable',
@@ -239,6 +241,7 @@ const ConnectGuide = ({
   onChoose,
   mics = [],
   shownMic = null,
+  chosenMic = '',
   onPickMic = () => {},
   onPhone = () => {},
   onStart = () => {},
@@ -256,20 +259,43 @@ const ConnectGuide = ({
   // (RecordingControls): the first input named as a mixer is picked. With none, the input stays as
   // it is. Once the sevadaar picks an input by hand, it is theirs.
   const byHandRef = useRef(false);
+  // The microphone before the guide picked one, put back when the guide closes before the sound was
+  // confirmed. null: nothing to put back.
+  const beforeRef = useRef(null);
+  const onPickRef = useRef(onPickMic);
+  onPickRef.current = onPickMic;
+  useEffect(
+    () => () => {
+      if (beforeRef.current !== null) onPickRef.current(beforeRef.current);
+    },
+    [],
+  );
   const [autoPicked, setAutoPicked] = useState('');
   const checking = at === 'check' || at === 'same';
   const currentId = shownMic ? shownMic.deviceId : '';
   const onMixer = !!shownMic && micKind(shownMic.label) === 'mixer';
+  // The bar moves with the sound of the room too, so the guide calls an input the mixer only when its
+  // name says so, or the sevadaar does: a mixer can be wired into the laptop's own input.
+  const micLabel = shownMic ? shownMic.label : '';
+  const [saidMixer, setSaidMixer] = useState(null);
+  const notMixer = !onMixer && saidMixer !== micLabel;
+  // Surely another kind of microphone (the laptop's own, a webcam, a phone, earphones), or only a name
+  // that does not tell.
+  const other = WARN_KINDS.includes(reminderKind(micKind(micLabel), micLabel))
+    ? 'DONE_OTHER'
+    : 'DONE_UNSURE';
   const micIds = mics.map((d) => d.deviceId).join('|');
   useEffect(() => {
     if (!checking || byHandRef.current || onMixer) return;
     const mixer = mics.find((d) => micKind(d.label) === 'mixer');
     if (!mixer || mixer.deviceId === currentId) return;
+    if (beforeRef.current === null) beforeRef.current = chosenMic;
     setAutoPicked(mixer.deviceId);
     onPickMic(mixer.deviceId);
   }, [checking, micIds, currentId]);
   const pickByHand = (deviceId) => {
     byHandRef.current = true;
+    beforeRef.current = null;
     onPickMic(deviceId);
   };
   let found = null;
@@ -281,21 +307,37 @@ const ConnectGuide = ({
     found = { ok: false, text: g('MIXER_NOT_FOUND') };
   }
 
+  // Closing gives the keyboard back to the button that opened the guide. (Before the effect below,
+  // which moves it to the pop-up.)
+  useEffect(() => {
+    const opener = document.activeElement;
+    return () => {
+      if (opener && opener.isConnected && opener.focus) opener.focus();
+    };
+  }, []);
+
   // Each screen starts at the top, with the keyboard on the pop-up.
   useEffect(() => {
+    if (at === 'done') beforeRef.current = null; // the sound was confirmed
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
     if (cardRef.current) cardRef.current.focus();
   }, [at]);
 
-  // Links open in the browser; the click goes no further (menu.js would open it a second time).
-  const onLink = (e) => {
-    const link = e.target.closest && e.target.closest('a[href]');
-    if (!link) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const href = link.getAttribute('href');
-    if (/^https:/i.test(href)) shell.openExternal(href);
-  };
+  // Links open in the browser. A plain listener on the pop-up: the click must stop before the page's
+  // body, where menu.js would open the link a second time (React's own handlers run there too).
+  useEffect(() => {
+    const el = cardRef.current;
+    const onLink = (e) => {
+      const link = e.target.closest && e.target.closest('a[href]');
+      if (!link) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const href = link.getAttribute('href');
+      if (/^https:/i.test(href)) shell.openExternal(href);
+    };
+    el.addEventListener('click', onLink);
+    return () => el.removeEventListener('click', onLink);
+  }, []);
 
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -320,12 +362,8 @@ const ConnectGuide = ({
       }
       if (e.key === 'Escape') closeRef.current();
     };
-    const opener = document.activeElement;
     document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('keydown', onKey, true);
-      if (opener && opener.isConnected && opener.focus) opener.focus();
-    };
+    return () => document.removeEventListener('keydown', onKey, true);
   }, []);
 
   const follow = (to) => (typeof to === 'function' ? to() : go(to));
@@ -688,10 +726,12 @@ const ConnectGuide = ({
     },
     done: {
       step: 4,
-      eyebrow: g('DONE_EYEBROW'),
-      title: g('DONE_TITLE'),
-      lead: g('DONE_LEAD'),
-      body: (
+      eyebrow: g(notMixer ? 'CHECK_EYEBROW' : 'DONE_EYEBROW'),
+      title: g(notMixer ? `${other}_TITLE` : 'DONE_TITLE'),
+      lead: g(notMixer ? `${other}_LEAD` : 'DONE_LEAD'),
+      body: notMixer ? (
+        input
+      ) : (
         <div className="vf-cg-split is-done">
           <div className="vf-cg-scene is-rec is-done">
             <span className="vf-cg-connected">
@@ -710,11 +750,19 @@ const ConnectGuide = ({
           </div>
         </div>
       ),
+      left: notMixer && (
+        <span className="vf-cg-foot-text">
+          {g('WIRED_Q')}{' '}
+          <button type="button" className="vf-cg-ul" onClick={() => setSaidMixer(micLabel)}>
+            {g('WIRED_YES')}
+          </button>
+        </span>
+      ),
       cta: {
         label: g('CTA_START'),
         start: true,
         run: () => {
-          onChoose('mixer');
+          onChoose(notMixer ? 'other' : 'mixer');
           onStart();
         },
       },
@@ -729,7 +777,10 @@ const ConnectGuide = ({
       body: (
         <div className="vf-cg-grid is-4">
           {card({
-            to: onPhone,
+            to: () => {
+              beforeRef.current = null; // the phone is the choice now
+              onPhone();
+            },
             pic: 'PHONE',
             title: g('OTHER_PHONE'),
             sub: g('OTHER_PHONE_SUB'),
@@ -781,10 +832,7 @@ const ConnectGuide = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="vf-cg-title"
-        onClick={(e) => {
-          e.stopPropagation();
-          onLink(e);
-        }}
+        onClick={(e) => e.stopPropagation()}
       >
         <div className="vf-cg-head">
           <div className="vf-cg-brand">
@@ -859,6 +907,7 @@ ConnectGuide.propTypes = {
   onChoose: PropTypes.func.isRequired,
   mics: PropTypes.arrayOf(PropTypes.object),
   shownMic: PropTypes.object,
+  chosenMic: PropTypes.string,
   onPickMic: PropTypes.func,
   onPhone: PropTypes.func,
   onStart: PropTypes.func,

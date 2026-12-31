@@ -8,6 +8,7 @@ const {
   SOHILA_BANI,
   baniLengthFor,
   readRuleMayOpen,
+  isBhogAfterSalokM9,
 } = require('./baniLength');
 
 describe('baniLengthFor', () => {
@@ -67,6 +68,24 @@ describe('readRuleMayOpen', () => {
     });
     assert.equal(readRuleMayOpen(SOHILA_BANI, 49, userShabads, true), true);
     assert.equal(readRuleMayOpen(REHRAS_BANI, 1661, userShabads, true), false);
+  });
+  it('takes only Mundavani right after Salok Mahalla 9 as a Bani for the Bhog', () => {
+    assert.equal(isBhogAfterSalokM9(30, 5538), true);
+    for (let bani = 0; bani <= 2000; bani += 1) {
+      if (bani !== 30) assert.equal(isBhogAfterSalokM9(bani, 5538), false);
+    }
+    assert.equal(isBhogAfterSalokM9(null, 5538), false);
+    for (let sid = 1; sid <= 13000; sid += 1) {
+      if (sid !== 5538) assert.equal(isBhogAfterSalokM9(30, sid), false);
+    }
+    assert.equal(isBhogAfterSalokM9(30, 'bani:21'), false);
+  });
+  it('opens Rehras from Mundavani or the salok after it, but not in Ang-order following', () => {
+    const own = { [REHRAS_BANI]: new Set([5538, 5539]) }; // in Rehras at every length
+    [5538, 5539].forEach((sid) => {
+      assert.equal(readRuleMayOpen(REHRAS_BANI, sid, own), true);
+      assert.equal(readRuleMayOpen(REHRAS_BANI, sid, own, true), false);
+    });
   });
   it('leaves a Bani the user already reads at full length, and other Banis, alone', () => {
     assert.equal(readRuleMayOpen(SOHILA_BANI, 2490, {}), true);

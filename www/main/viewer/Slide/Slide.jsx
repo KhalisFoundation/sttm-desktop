@@ -8,6 +8,7 @@ import SlideGurbani from './SlideGurbani';
 import SlideTranslation from './SlideTranslation';
 import SlideTransliteration from './SlideTransliteration';
 import SlideAnnouncement from './SlideAnnouncement';
+import FitSlide from './FitSlide';
 import { useAiTranslationsVersion } from '../../common/hooks/useAiTranslationsVersion';
 
 const aiTranslationDB = require('../../banidb/pss-db');
@@ -38,6 +39,7 @@ const Slide = React.memo((props) => {
     content3Visibility,
     akhandpatt,
     slideChange,
+    autoFit: autoFitSetting,
     translationEnglishSource,
   } = useStoreState((state) => state.userSettings);
 
@@ -47,6 +49,8 @@ const Slide = React.memo((props) => {
   // Next Line stays the sevadaar's own setting; Akhand Paath view already shows the lines that follow,
   // so it is simply not drawn there instead of being switched off.
   const showNextLine = displayNextLine && !showContinuousVerses;
+  // The Akhand Paath view scrolls, so a pangti there always has room.
+  const autoFit = !!autoFitSetting && !showContinuousVerses;
 
   const activeVerseRef = useRef(null);
 
@@ -63,7 +67,9 @@ const Slide = React.memo((props) => {
   const getVishraamType = () =>
     vishraamType === 'colored-words' ? 'vishraam-colored' : 'vishraam-gradient';
 
-  const getFontSize = (verseType) => ({ fontSize: `${verseType}vh` });
+  const getFontSize = (verseType) => ({
+    fontSize: autoFit ? `calc(${verseType}vh * var(--auto-fit, 1))` : `${verseType}vh`,
+  });
 
   // Chromecast gets the slide that is up now (it waits for a running fade by itself).
   useEffect(() => {
@@ -148,6 +154,7 @@ const Slide = React.memo((props) => {
       // the AI sources are injected per source, so the markup has to be rebuilt
       // when the selection changes and not only when the verse does
       translationEnglishSource,
+      autoFit,
       // and when a download replaces the BaniDB fallback with the AI translation
       aiTranslationsVersion,
     ],
@@ -162,7 +169,8 @@ const Slide = React.memo((props) => {
   };
 
   const slide = verseObj && (
-    <div
+    <FitSlide
+      autoFit={autoFit}
       className={`verse-slide ${leftAlign ? ' slide-left-align' : ''} ${
         isOnlyGurbaniVisible() ? ' only-gurbani' : ''
       }`}
@@ -209,7 +217,7 @@ const Slide = React.memo((props) => {
           />
         </div>
       )}
-    </div>
+    </FitSlide>
   );
 
   // How the next pangti comes up (Settings, Slide Transitions). Instant: it replaces the one

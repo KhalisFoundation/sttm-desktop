@@ -198,7 +198,7 @@ $vf2-yellow-bar: #f2c200;
   }
 }
 
-// Candidate pangti (change card and the Possible new Shabads rows).
+// Candidate pangti (the Possible new Shabads rows).
 .vf2-cand-line {
   flex: 1;
   min-width: 0;
@@ -215,8 +215,7 @@ $vf2-yellow-bar: #f2c200;
   font-weight: 600;
   color: $vf2-muted;
   font-variant-numeric: tabular-nums;
-  .is-checking &,
-  .is-confirming & {
+  .is-checking & {
     color: $vf2-orange;
   }
 }
@@ -443,33 +442,6 @@ $vf2-yellow-bar: #f2c200;
   color: $vf2-faint;
 }
 
-// One card, only while a change is being confirmed.
-.vf2-change {
-  padding: 10px 12px 10px;
-  border-radius: 12px;
-  background: #fff;
-  border: 1px solid $vf2-line;
-  animation: vf2-fade 0.28s ease-out;
-  .vf2-cand-line {
-    display: block;
-    margin-top: 5px;
-    font-size: 16px;
-  }
-  &.is-confirming {
-    background: #fff;
-    border-color: $vf2-line;
-  }
-}
-
-// --- Sevadaar assist: Auto / Ask me, and tappable candidates ---------------
-.vf2-change.is-tappable {
-  background: #eefbf0;
-  border-color: #2e9e5b;
-  animation: vf2-ready 1.4s ease-in-out infinite;
-  .vf2-dot.is-on {
-    background: #2e9e5b;
-  }
-}
 @keyframes vf2-sheen {
   from {
     transform: translateX(-100%);
@@ -478,10 +450,9 @@ $vf2-yellow-bar: #f2c200;
     transform: translateX(100%);
   }
 }
-// Card styles. Every scored card (current line, change, candidate) carries --pc (its colour)
+// Card styles. The current card carries --pc (its colour)
 // and --pct (its percentage). The box itself stays white; the colour is in what moves.
-.vf-autopilot .vf2-now,
-.vf-autopilot .vf2-change {
+.vf-autopilot .vf2-now {
   position: relative;
   overflow: hidden;
   background: #fff;
@@ -494,8 +465,7 @@ $vf2-yellow-bar: #f2c200;
 }
 // wash: a faint tinted fill spreads across the card from the left as the % climbs.
 .vf-autopilot[data-vf-cards='wash'] {
-  .vf2-now::before,
-  .vf2-change.is-tappable::before {
+  .vf2-now::before {
     content: '';
     position: absolute;
     left: 0;
@@ -515,12 +485,10 @@ $vf2-yellow-bar: #f2c200;
   .vf2-cand-track {
     display: none;
   }
-  .vf2-now,
-  .vf2-change.is-tappable {
+  .vf2-now {
     padding-left: 18px;
   }
-  .vf2-now::before,
-  .vf2-change.is-tappable::before {
+  .vf2-now::before {
     content: '';
     position: absolute;
     left: 0;
@@ -548,9 +516,6 @@ $vf2-yellow-bar: #f2c200;
   100% {
     transform: scale(1);
   }
-}
-.vf2-change .vf2-cand-pct {
-  margin-left: auto;
 }
 .shadow-consent {
   position: fixed;
@@ -851,6 +816,7 @@ $vf2-yellow-bar: #f2c200;
       flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
+      scrollbar-gutter: stable; // nothing shifts sideways when the scrollbar comes or goes
       padding: 16px 20px;
 
       // Cards keep their full height and the body scrolls: a card with overflow:hidden
@@ -861,8 +827,7 @@ $vf2-yellow-bar: #f2c200;
     }
   }
 
-  .vf2-now,
-  .vf2-change {
+  .vf2-now {
     background: var(--vf-card);
     border-color: var(--vf-line);
   }
@@ -1045,6 +1010,10 @@ $vf2-yellow-bar: #f2c200;
   border-radius: 12px;
   background: var(--vf-card);
   overflow: hidden;
+  // Fills the rest of the panel, so the card keeps its size as Shabads come and go.
+  &:not(.is-folded) {
+    flex-grow: 1;
+  }
 
   .vf2-empty {
     padding: 0 16px 12px;
@@ -1071,6 +1040,15 @@ $vf2-yellow-bar: #f2c200;
   color: var(--vf-faint);
   font-variant-numeric: tabular-nums;
 }
+// "Changing to", at the right of the head, over the tinted first row.
+.vf2-change-tag {
+  display: inline-flex;
+  align-self: center; // on the baseline its dot made the head taller
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--vf-muted);
+}
 .vf2-shabad-row {
   display: flex;
   align-items: center;
@@ -1087,6 +1065,10 @@ $vf2-yellow-bar: #f2c200;
 
   .vf2-cand-line {
     font-size: 16px;
+  }
+  // The Shabad being checked as a change: same row, tinted, no bar so its pangti has the room.
+  &.is-change {
+    background: rgba(46, 158, 91, 0.1);
   }
   // One calm colour for every candidate: the number says how strong it is.
   .vf-autopilot & .vf2-cand-track {

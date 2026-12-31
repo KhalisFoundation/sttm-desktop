@@ -73,6 +73,16 @@ async function createDriver({
     );
     return p;
   };
+  // A Shabad ID that does not exist (the one after Raagmala) is never answered; the component stops
+  // waiting for it after 4 s, and so does the driver.
+  const trackRead = (p) => {
+    let timer;
+    const limit = new Promise((resolve) => {
+      timer = setTimeout(resolve, 4500);
+    });
+    track(Promise.race([p, limit]).finally(() => clearTimeout(timer)));
+    return p;
+  };
   const actions = {
     navigator: {
       setActiveVerseId: (verseId) => emit('verse', { verseId }),
@@ -160,7 +170,7 @@ async function createDriver({
         },
       }
     : nativeEngine;
-  const engine = replay ? appEngine() : testEngine;
+  const engine = replay && !engineOverride ? appEngine() : testEngine;
   class AudioContext {
     constructor() {
       this.sampleRate = sampleRate;
@@ -200,7 +210,7 @@ async function createDriver({
     setItem: (k, v) => memory.set(k, String(v)),
     removeItem: (k) => memory.delete(k),
   };
-  const events = { addEventListener() {}, removeEventListener() {} };
+  const events = { addEventListener() {}, removeEventListener() {}, dispatchEvent() {} };
   const replayGlobals = {
     Date: AudioDate,
     window: { AudioContext, localStorage, matchMedia: () => ({ matches: false }), ...events },
@@ -209,6 +219,7 @@ async function createDriver({
     process,
     setInterval: () => 0,
     clearInterval() {},
+    CustomEvent: class {},
     requestAnimationFrame: () => 0,
     cancelAnimationFrame() {},
   };
@@ -350,7 +361,7 @@ async function createDriver({
         const wrapped = { ...db };
         for (const key of ['query', 'loadShabad', 'loadFirstLetterIndex', 'getVerse']) {
           wrapped[key] = (...args) =>
-            track(
+            trackRead(
               db[key](...args).then((result) => {
                 const finish = () => {
                   if (key === 'query')
@@ -398,9 +409,10 @@ ${comparisonMarker}`,
       code = code.replace(
         marker,
         `
-        __capture({ visibleRef, start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
+        __capture({ visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
+          ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
-            locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
+            hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
             backstop: backstopRef.current && { id: backstopRef.current.shabadId, wins: backstopRef.current.wins, score: backstopRef.current.lastScore },
             cacheSize: lineCacheRef.current.size, indexSize: warmIndex.get()?.size || 0,
@@ -481,12 +493,35 @@ ${comparisonMarker}`,
       await settle();
       return bridge.snapshot();
     },
-    lock: async (candidate) => {
-      await bridge.autopilotLock(candidate);
+    lock: async (candidate, opts) => {
+      await bridge.autopilotLock(candidate, opts);
       await settle();
     },
+    // The Ardas is recognised.
+    ardas: () => bridge.ngRaise('ardas', 'ardas'),
+    // What the sevadaar does on the screen (React effects do not run here, so what they call is called).
+    dismissSlide: () => {
+      bridge.isMiscSlideRef.current = false;
+      if (bridge.snapshot().hold) bridge.ngTakeDown('sevadaar');
+    },
+    ownSlide: () => {
+      bridge.isMiscSlideRef.current = true;
+      bridge.ngTheirSlide();
+    },
+    chooseLine: (verseId) => bridge.sevadaarLineRef.current(verseId, bridge.snapshot().current),
     stopSession: async () => {
       bridge.stop();
+      await settle();
+    },
+    // A microphone picked on the start screen or in the connection guide, and then Start.
+    chooseMic: (deviceId) => {
+      bridge.micIdRef.current = deviceId;
+    },
+    pluggedIn: (ids) => {
+      bridge.micHereRef.current = (id) => ids.includes(id);
+    },
+    takeOver: async () => {
+      await bridge.takeOver();
       await settle();
     },
     cancelSession: () => bridge.stop(),

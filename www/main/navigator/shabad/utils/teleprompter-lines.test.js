@@ -5,7 +5,7 @@ const { teleprompterLines, currentRow } = require('./teleprompter-lines');
 // Stand-ins, not Gurbani: only where each row goes is tested.
 const rows = [
   { verseId: 10, verse: '', english: '<h1>Heading</h1>' },
-  { verseId: 11, verse: 'row a' },
+  { verseId: 11, verse: 'row a', visraam: 'marks' },
   { verseId: 12, verse: 'flower' },
   { verseId: 11, verse: 'row a' },
   {},
@@ -15,8 +15,8 @@ test('only rows with a pangti go to the teleprompter, unchanged and with their o
   assert.deepStrictEqual(
     teleprompterLines(rows, (id) => id === 12),
     [
-      { index: 1, text: 'row a' },
-      { index: 3, text: 'row a' },
+      { index: 1, text: 'row a', visraam: 'marks' },
+      { index: 3, text: 'row a', visraam: undefined },
     ],
   );
 });

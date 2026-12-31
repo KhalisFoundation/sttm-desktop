@@ -383,6 +383,7 @@ export const ShabadText = ({
           if (v && v.Gurmukhi) {
             akhandLines.push({
               Gurmukhi: v.Gurmukhi,
+              Visraam: v.Visraam,
               English: v.English || '',
               Spanish: v.Spanish || '',
               Hindi: v.Hindi || '',

@@ -8,6 +8,7 @@ import createNavigatorSettingsState from './navigator-settings/create-navigator-
 
 import { savedSettings, userConfigPath } from './user-settings/get-saved-user-settings';
 import { savedOverlaySettings } from './user-settings/get-saved-overlay-settings';
+import { getSavedPadding, savePadding } from './user-settings/saved-padding';
 
 import createOverlaySettingsState from './user-settings/create-overlay-settings-state';
 
@@ -76,12 +77,7 @@ const GlobalState = createStore({
   },
   navigator: createNavigatorSettingsState(navigatorSettings),
   viewerSettings: {
-    containerPadding: {
-      left: 48,
-      top: 20,
-      right: 0,
-      bottom: 0,
-    },
+    containerPadding: getSavedPadding(),
     quickTools: false,
     paddingTools: false,
     setPadding: action((state, payload) => {
@@ -107,6 +103,8 @@ const GlobalState = createStore({
       } else if (global.webview) {
         global.webview.send('update-viewer-setting', message);
       }
+
+      savePadding(state.containerPadding);
     }),
   },
   userSettings: createUserSettingsState(settings, savedSettings, userConfigPath),

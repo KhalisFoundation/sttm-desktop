@@ -76,6 +76,13 @@ const SURELY = {
 const reminderKind = (kind, label) =>
   SURELY[kind] && !SURELY[kind].test(label || '') ? 'other' : kind;
 
+// The end of the connection guide (Start): the mixer is never warned about again. Any other input is
+// warned about again next run, unless it already has an answer (keep the laptop mic, for 60 days).
+const chooseAtEnd = (kind, label, isMixer, now = Date.now(), storage = store()) => {
+  if (isMixer) choose(label, 'mixer', now, storage);
+  else if (adviceFor(kind, label, now, storage) === 'strip') choose(label, 'later', now, storage);
+};
+
 module.exports = {
   KEY,
   WARN_KINDS,
@@ -83,6 +90,7 @@ module.exports = {
   REASK_MS,
   adviceFor,
   choose,
+  chooseAtEnd,
   subscribe,
   resetRun,
   reminderKind,
