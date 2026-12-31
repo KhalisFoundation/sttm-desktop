@@ -132,6 +132,7 @@ test('the Fateh is recognised as heard, with ਖ਼ and ਫ਼ in either spellin
   // every word heard imperfectly: a letter or a vowel sign lost, ਜ heard as ਚ
   assert.ok(
     fatehIn(
+      // satkar-ok: heard side (what the speech model may write), never a pangti
       [lost(W, 'ਾ', 'ੂ'), 'ਜੀ'.replace('ਜ', 'ਚ'), lost('ਕਾ', 'ਾ'), lost('ਖਾਲਸਾ', 'ਲ')].join(' '),
     ),
   );

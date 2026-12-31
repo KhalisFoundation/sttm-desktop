@@ -17,7 +17,16 @@
 const { resampleTo16k, SR } = require('./infer');
 const pace = require('./pace');
 const { spokenPair, EK_OANKAR, EK_OANKAR_SAID } = require('./spoken');
-const { compared, isIgnored, hashCompared, sameCompared } = require('./compared');
+const {
+  compared,
+  isIgnored,
+  hashCompared,
+  sameCompared,
+  wordsOf,
+  isNuktaLetter,
+  heardSpelling,
+  nuktaLetterHeard,
+} = require('./compared');
 
 // Tuned on research/follower-bench at a 0.125 s listening step; ships at 0.25 s, the same
 // model cost as the line follower (a gurdwara PC that already decodes slower than real
@@ -149,29 +158,18 @@ const GAP = -1;
 // speech model's output) is read leniently: its marks never cost anything.
 const MARK_BITS = { 0x0a70: 1, 0x0a02: 2, 0x0a71: 4, 0x0a3c: 8, 0x0a4d: 16 }; // ੰ ਂ ੱ ਼ ੍
 const markBit = (cp) => MARK_BITS[cp] || 0;
-// BaniDB writes ਲ਼ ਸ਼ ਖ਼ ਗ਼ ਜ਼ ਫ਼ as one character; the speech model as letter + nukta. Compared
-// per code point by its canonical decomposition: the letter, and the nukta as its mark.
+// A letter BaniDB writes with its nukta as one character has that mark written on it. The pangti's
+// letter itself is compared as written; the heard letter is what is looked up (compared.js).
 const GURMUKHI = 0x0a00;
-const LETTER_OF = new Int32Array(0x80);
-const OWN_MARKS = new Uint8Array(0x80);
-for (let k = 0; k < 0x80; k += 1) {
-  const parts = Array.from(String.fromCodePoint(GURMUKHI + k).normalize('NFD'), (c) =>
-    c.codePointAt(0),
-  );
-  [LETTER_OF[k]] = parts;
-  parts.slice(1).forEach((cp) => {
-    OWN_MARKS[k] |= markBit(cp); // eslint-disable-line no-bitwise
-  });
-}
+const NUKTA_BIT = MARK_BITS[0x0a3c];
 const inBlock = (cp) => cp >= GURMUKHI && cp < GURMUKHI + 0x80;
-const letterOf = (cp) => (inBlock(cp) ? LETTER_OF[cp - GURMUKHI] : cp);
-const ownMarks = (cp) => (inBlock(cp) ? OWN_MARKS[cp - GURMUKHI] : 0);
+const ownMarks = (cp) => (isNuktaLetter(cp) ? NUKTA_BIT : 0);
 
 // Heard text (the speech model's output only) as units: { l: letters, m: mark bits }.
 function heardUnits(s) {
   const l = [];
   const m = [];
-  Array.from((s || '').normalize('NFD')).forEach((ch) => {
+  Array.from(heardSpelling(s)).forEach((ch) => {
     if (isIgnored(ch)) return;
     const cp = ch.codePointAt(0);
     const b = markBit(cp);
@@ -306,6 +304,8 @@ const saysSomething = (words) =>
     }
     return false;
   });
+// Between two words of a pangti: a space or a danda.
+const isGap = (ch) => /[\s॥।]/.test(ch);
 // Does a word have anything compared (a letter, vowel sign or mark)?
 const hasCompared = (w) => compared(w).length > 0;
 
@@ -338,11 +338,12 @@ function markCosts(c) {
 /* eslint-disable no-param-reassign */ // fills the caller's row in place (hot loop)
 function fillRow(S, a, m, hl, hm, prev, cur, MC) {
   const { code, mk, join, pA, pB, leave } = S;
+  const hn = nuktaLetterHeard(hl); // the letter with a nukta that hl may stand for
   cur[0] = 0;
   for (let j = 1; j <= m; j++) {
     const g = a + j - 1;
     const pc = code[g];
-    const s = hl === letterOf(pc) ? MATCH - MC[mk[g] * 32 + hm] : MISMATCH;
+    const s = pc === hl || pc === hn ? MATCH - MC[mk[g] * 32 + hm] : MISMATCH;
     let d;
     let l;
     if (join[g] === 0) {
@@ -395,7 +396,7 @@ class FollowerV2 {
       st.startLine(i);
       // Each written word is read in place; a word said together with the numeral after it
       // (ਮਹਲਾ ੧ ...) gets its spoken reading as a second path, and its units belong to it.
-      let written = (l.text || (l.words || []).join(' ')).split(/[\s॥।]+/).filter(Boolean);
+      let written = wordsOf(l.text || (l.words || []).join(' '), isGap);
       // A row with no Gurmukhi letter at all (Asa di Vaar's 24 "❁" dividers) is never said:
       // as a one-letter line it was the "next line" after every pauri, so the screen left
       // the pauri's last line for the divider while that line was still being sung.
@@ -452,7 +453,7 @@ class FollowerV2 {
       let any = false;
       [].concat(opts.background).forEach((t) => {
         const v = compared(t);
-        const words = (t || '').split(/[\s॥।]+/).filter(Boolean);
+        const words = wordsOf(t, isGap);
         if (!v.length || isOwn(v) || !words.some(hasCompared)) return;
         if (any) bg.separator();
         any = true;
