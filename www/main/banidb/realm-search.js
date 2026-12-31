@@ -346,11 +346,21 @@ const prepareSearch = () => {
   if (!initialized) {
     init();
   }
-  Realm.open(realmConfig)
-    .then(indexShabadOrder)
-    .catch(() => {
-      // No database yet; the first search starts the index instead.
-    });
+  // A first launch: the database is not downloaded yet, so there is no schema file and no
+  // database file. Opening it then throws at once (it does not reject), which took the whole
+  // window down when this ran from the search pane. The first search starts the index instead.
+  if (!initialized) {
+    return;
+  }
+  try {
+    Realm.open(realmConfig)
+      .then(indexShabadOrder)
+      .catch(() => {
+        // No database yet; the first search starts the index instead.
+      });
+  } catch (e) {
+    // The same, where opening throws instead of rejecting.
+  }
 };
 
 const byShabad = (a, b) => a.shabadId - b.shabadId || a.id - b.id;
