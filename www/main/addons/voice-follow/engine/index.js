@@ -66,6 +66,7 @@ async function loadModel(onProgress) {
       // eslint-disable-next-line no-console
       console.error(`[voice-follow] streaming speech model did not load: ${e.message}`);
       why = 'failed';
+      if (applied) choice.fail(applied); // the menu says that this choice did not work
     }
   }
   const full = await Infer.create(await modelManager.ensureModel(onProgress));
@@ -95,14 +96,17 @@ async function loadModel(onProgress) {
 }
 
 // The model the engines hear through from now on: the first one, or another in its place.
-// check(infer): asked before it takes over; false = the model in use stays. Returns whether it took over.
-async function useModel(infer, check = async () => true) {
+// ifKeepsUp: it is timed first, and the model in use stays if this computer is too slow for it. Returns
+// whether it took over.
+async function useModel(infer, { ifKeepsUp = false } = {}) {
   const again = !!live;
   const take = async () => {
-    if (!(await check(infer))) return false;
+    const passMs = ifKeepsUp ? await pace.timeModel(infer, 5, 2) : null;
+    if (ifKeepsUp && !pace.keepsUp(passMs)) return false;
     choice.use(infer.model);
     // ~1-2 s: pick the performance tier this computer can keep up with (see pace).
-    await pace.selfTest(infer, { again });
+    // Timed just now: not again, the sangat is waiting.
+    await pace.selfTest(infer, { again, passMs });
     return true;
   };
   if (again) return live.change(infer, take);
@@ -174,8 +178,7 @@ async function pickNow(listening) {
   if (stream === wasStream) return false;
   try {
     const other = stream ? await loadStream() : await loadFull();
-    const keepsUp = async (infer) => pace.keepsUp(await pace.timeModel(infer, 5, 2));
-    const changed = await useModel(other, unknown ? keepsUp : undefined);
+    const changed = await useModel(other, { ifKeepsUp: unknown });
     if (changed) applied = pick;
     return changed;
   } catch (e) {

@@ -257,11 +257,20 @@ describe('the choice in the Autopilot settings', () => {
   });
 
   it('Automatic while listening: Full on a computer that keeps up, else Light stays until it stops', async () => {
-    const fast = start({ passMs: () => 10 });
+    let passes = 0;
+    const fast = start({
+      passMs: () => {
+        passes += 1;
+        return 10;
+      },
+    });
     fast.choice.setPick('stream');
     await fast.engine.ready();
     fast.choice.setPick('auto');
+    passes = 0;
     assert.equal(await fast.engine.applyPick({ listening }), true);
+    assert.equal(passes, 7, 'timed more than once: the slide waits for it');
+    assert.ok(fast.engine.pace.describe().selfTestMs >= 10);
     assert.equal((await fast.engine.ready()).model.name, 'full');
     store.clear();
     const slow = start({ passMs: () => 340 });
@@ -293,6 +302,12 @@ describe('the choice in the Autopilot settings', () => {
     choice.setPick('auto');
     assert.equal(await engine.applyPick(), true);
     assert.equal((await engine.ready()).model.name, 'light');
+    store.clear();
+    const saved = start({ passMs: () => 10, lightFails: true }); // Light chosen before this start
+    saved.choice.setPick('stream');
+    assert.equal((await saved.engine.ready()).model.name, 'full');
+    assert.equal(saved.choice.pickFailed(), true);
+    store.clear();
     const bad = start({ passMs: () => 10, lightFails: true });
     await bad.engine.ready();
     bad.choice.setPick('stream');

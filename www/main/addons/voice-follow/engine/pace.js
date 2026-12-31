@@ -363,8 +363,8 @@ const FULL_MAX_MS = 250;
 const FAR_TOO_SLOW_MS = 270;
 const keepsUp = (passMs) => passMs <= FULL_MAX_MS;
 
-async function measure(infer, passes, warm) {
-  state.passMs = await timeModel(infer, passes, warm);
+async function measure(infer, passes, warm, passMs) {
+  state.passMs = passMs == null ? await timeModel(infer, passes, warm) : passMs;
   state.recent = [];
   let pick = TIERS.length - 1;
   for (let i = 0; i < TIERS.length; i += 1) {
@@ -382,11 +382,11 @@ async function measure(infer, passes, warm) {
 // ~1-2 s when the model loads: median pass time on 4 s windows of noise (the model's cost
 // does not depend on the audio), the first passes discarded as warm-up. Picks the fastest
 // tier that fits. Goes through infer.emissions so a benchmark's slowed engine is seen too.
-// again: the model was changed, so the old timing says nothing.
-async function selfTest(infer, { passes = 5, warm = 2, again = false } = {}) {
+// again: the model was changed, so the old timing says nothing. passMs: what timeModel just gave for it.
+async function selfTest(infer, { passes = 5, warm = 2, again = false, passMs = null } = {}) {
   if (state.selfTest && !again) return state.selfTest;
   try {
-    return await measure(infer, passes, warm);
+    return await measure(infer, passes, warm, passMs);
   } catch (e) {
     // The self-test must never keep the engine from becoming ready: stay on the current tier.
     state.selfTest = { error: String((e && e.message) || e), tier: current().name };
