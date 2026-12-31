@@ -1,13 +1,14 @@
 // Who can use Khalis Autopilot, by place. It is open everywhere, unless the server says otherwise (the
 // "autopilot" part of /config/desktop), so a place can be made on-request, or everything switched off,
-// without an app update:
+// without an app update. Open still asks once, before the first use on a computer, who is using it (the
+// details form, accessRequest.js); once given, never again:
 //
 //   "country": "US", "region": "US-CA",      <- where this computer is (region is optional)
 //   "autopilot": {
 //     "disabled": false,                     <- true switches Autopilot off everywhere
 //     "approval": ["IN"],                    <- on request: say who you are, then wait until we approve
 //     "requestUrl": "https://...",           <- where the app sends those details (accessRequest.js)
-//     "details": ["GB"],                     <- works after the sevadaar fills in the same details, once
+//     "details": ["GB"],                     <- the same as open: works once the details are given
 //     "signIn": ["AU"],                      <- works after signing in once
 //     "waitlist": ["IN-PB"],                 <- sign in, then join the waitlist
 //     "waitlistUrl": "https://...",
@@ -35,14 +36,18 @@ const levelFor = (answer, platform, arch) => {
   return place ? LEVELS.find((level) => lists(level).includes(place)) : 'open';
 };
 
+// Where giving the details is all it takes: Autopilot starts listening by itself after the form.
+const startsAfterDetails = (level) => level === 'open' || level === 'details';
+
 // What to show now: 'off' | 'open' | 'signIn' (ask to sign in) | 'waitlist' (signed in, not open here yet)
 // | 'details' (ask who they are) | 'pending' (details given, waiting for our approval).
+// Khalis Autopilot runs only on 'open', so nothing listens or loads before the details are given.
 // `request` is what this computer has given so far: { filled, approved }.
 const accessFor = (level, signedIn, request) => {
-  if (level === 'open' || level === 'off') return level;
-  if (level === 'details' || level === 'approval') {
+  if (level === 'off') return 'off';
+  if (startsAfterDetails(level) || level === 'approval') {
     if (!request || !request.filled) return 'details';
-    return level === 'details' || request.approved ? 'open' : 'pending';
+    return level !== 'approval' || request.approved ? 'open' : 'pending';
   }
   if (!signedIn) return 'signIn';
   return level === 'signIn' ? 'open' : 'waitlist';
@@ -56,4 +61,11 @@ const httpsUrl = (answer, name) => {
 const waitlistUrlFor = (answer) => httpsUrl(answer, 'waitlistUrl');
 const requestUrlFor = (answer) => httpsUrl(answer, 'requestUrl');
 
-module.exports = { levelFor, accessFor, waitlistUrlFor, requestUrlFor, runsHere };
+module.exports = {
+  levelFor,
+  accessFor,
+  startsAfterDetails,
+  waitlistUrlFor,
+  requestUrlFor,
+  runsHere,
+};

@@ -81,7 +81,7 @@ export const checkAutopilotRequest = () => sendRequest();
  * Set who can use Khalis Autopilot on this computer (voice-follow/access.js). The last answer is kept,
  * so a Gurdwara Sahib without internet that day keeps what it had. With no answer yet, the first launch
  * waits for one (up to the request's timeout), so Autopilot does not open and then close again where it
- * is on request. No answer at all: it opens.
+ * is on request. No answer at all: it opens, once the details are given.
  *
  * @param {object} globalState The easy-peasy store of the main window
  */

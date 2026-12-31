@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import { i18n } from '../../../common/i18n';
+import { startsAfterDetails } from '../access';
 import { checkDetails } from '../accessRequest';
 import AudioCaptureIcon from './AudioCaptureIcon';
 import { saveAutopilotRequest, checkAutopilotRequest } from '../../../gradual-releases/autopilot';
@@ -30,14 +31,16 @@ const FIELDS = [
 ];
 
 // The first time: Gurdwara Sahib, sevadaar, and a phone number or email.
-const DetailsForm = ({ approval }) => {
+const DetailsForm = ({ approval, onSaved }) => {
   const [given, setGiven] = useState({ gurdwara: '', sevadaar: '', contact: '' });
   const [wrong, setWrong] = useState([]);
   const onSubmit = (event) => {
     event.preventDefault();
     const checked = checkDetails(given);
     setWrong(checked.wrong);
-    if (!checked.wrong.length) saveAutopilotRequest(checked.details);
+    if (checked.wrong.length) return;
+    saveAutopilotRequest(checked.details);
+    onSaved();
   };
 
   return (
@@ -79,13 +82,14 @@ const DetailsForm = ({ approval }) => {
 
 DetailsForm.propTypes = {
   approval: PropTypes.bool.isRequired,
+  onSaved: PropTypes.func.isRequired,
 };
 
 const AutopilotGate = ({ access }) => {
   const { autopilotWaitlistUrl, autopilotLevel, autopilotRequest } = useStoreState(
     (state) => state.app,
   );
-  const { setOverlayScreen } = useStoreActions((actions) => actions.app);
+  const { setOverlayScreen, setAutopilotStartAsked } = useStoreActions((actions) => actions.app);
 
   if (access === 'details') {
     return (
@@ -98,7 +102,10 @@ const AutopilotGate = ({ access }) => {
             <div className="vf-ap-start-title">{t('DETAILS_TITLE')}</div>
             <div className="vf-ap-start-desc">{t('DETAILS_DESC')}</div>
           </div>
-          <DetailsForm approval={autopilotLevel === 'approval'} />
+          <DetailsForm
+            approval={autopilotLevel === 'approval'}
+            onSaved={() => setAutopilotStartAsked(startsAfterDetails(autopilotLevel))}
+          />
         </div>
       </div>
     );

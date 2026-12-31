@@ -33,7 +33,7 @@ const readTabSeen = () => {
 
 // tabsEnd: shown at the right end of the tabs row (single display puts its minimize button there).
 const SearchPane = ({ className, tabsEnd }) => {
-  const { autopilotEnabled, autopilotLive } = useStoreState((state) => state.app);
+  const { autopilotEnabled, autopilotLive, autopilotLevel } = useStoreState((state) => state.app);
   const { setAutopilotEnabled } = useStoreActions((actions) => actions.app);
   const { access, showAutopilot } = useAutopilotAccess();
   const isOpen = access === 'open';
@@ -88,7 +88,9 @@ const SearchPane = ({ className, tabsEnd }) => {
             <span className="vf-tab-beta">{i18n.t('VOICE_FOLLOW.BETA')}</span>
             {isNew && <span className="vf-tab-chip">New</span>}
             {isOpen && autopilotLive && <span className="search-pane-tab-live" title="Listening" />}
-            {isOpen && !isAutopilot && <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />}
+            {(isOpen || autopilotLevel === 'open') && !isAutopilot && (
+              <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />
+            )}
           </a>
           {isAutopilot && isOpen && welcomed && <AutopilotSettingsMenu />}
           {tabsEnd}
