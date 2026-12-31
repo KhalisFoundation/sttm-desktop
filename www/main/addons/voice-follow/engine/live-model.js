@@ -6,12 +6,25 @@
 // Both models write the same letters (speech-model.js refuses a streaming pack that does not).
 const SR = 16000;
 const ROW = 640; // samples per output row (40 ms), in both models
+const TAIL = 400; // samples a window's end is known by, as in stream.js
 const KEEP = 14 * SR; // more than the longest window asked for; what stream.js keeps too
+
+// Where in the kept sound this window ends (0: it does not), the newest place first.
+function endIn(sound, buf) {
+  const n = Math.min(TAIL, buf.length);
+  for (let end = sound.length; end >= n; end -= 1) {
+    let i = 0;
+    while (i < n && sound[end - n + i] === buf[buf.length - n + i]) i += 1;
+    if (i === n) return end;
+  }
+  return 0;
+}
 
 class LiveModel {
   constructor(infer) {
     this.infer = infer;
     this.gate = null; // while the model is being changed: windows asked for wait here
+    this.waiting = []; // those windows
     this.passes = new Set(); // windows being answered now
     this.forget();
   }
@@ -58,7 +71,10 @@ class LiveModel {
   }
 
   emissions(buf) {
-    if (this.gate) return this.gate.then(() => this.emissions(buf));
+    if (this.gate) {
+      this.waiting.push(buf);
+      return this.gate.then(() => this.emissions(buf));
+    }
     const pass = this.infer.emissions(buf);
     const done = () => this.passes.delete(pass);
     this.passes.add(pass);
@@ -104,23 +120,37 @@ class LiveModel {
       throw e;
     } finally {
       this.gate = null;
+      this.waiting = [];
       open();
     }
     await (changed ? before : next).release();
     return changed;
   }
 
-  // The kept sound, chunk by chunk as it came (a streaming model finds a window by the chunk it ends
-  // with), from the start of an output row, so its rows fall where the model before had them.
+  // The kept sound, chunk by chunk as it came, from the start of an output row, so its rows fall where
+  // the model before had them. A streaming model finds a window by the chunk it ends with, but one that
+  // waits now was asked of the other model and may end inside a chunk: that chunk is handed on in two.
   replayTo(next) {
     next.newAudio();
-    let skip = (ROW - ((this.total - this.kept) % ROW)) % ROW;
-    this.chunks.forEach((c, i) => {
-      const samples = skip ? c.subarray(Math.min(skip, c.length)) : c;
-      skip -= c.length - samples.length;
-      // The last chunk goes by its own name: another engine may still hand it over.
-      next.hear(i === this.chunks.length - 1 ? this.lastPcm : c, samples);
+    const sound = new Float32Array(this.kept);
+    const ends = new Set();
+    let at = 0;
+    this.chunks.forEach((c) => {
+      sound.set(c, at);
+      at += c.length;
+      ends.add(at);
     });
+    this.waiting.forEach((buf) => ends.add(endIn(sound, buf)));
+    let from = (ROW - ((this.total - this.kept) % ROW)) % ROW;
+    [...ends]
+      .filter((end) => end > from)
+      .sort((x, y) => x - y)
+      .forEach((end) => {
+        const piece = sound.subarray(from, end);
+        // The last chunk goes by its own name: another engine may still hand it over.
+        next.hear(end === this.kept ? this.lastPcm : piece, piece);
+        from = end;
+      });
   }
 }
 

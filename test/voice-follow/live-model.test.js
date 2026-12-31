@@ -46,6 +46,7 @@ const light = () => {
   });
   return {
     ...base('light'),
+    hearing,
     stream: { chunkFrames: 64 },
     hear: (pcm, s) => hearing.hear(pcm, s),
     newAudio: () => hearing.reset(),
@@ -80,6 +81,30 @@ describe('the speech model changed while listening', () => {
       for (let i = 0; i < n; i += 1) if (Math.abs(got.data[i] - want.data[i]) < 1e-4) same += 1;
       assert.ok(same / n > 0.95, `${same} of ${n} values are of the same moment`);
     });
+  });
+
+  it('a window asked of Full, waiting while Light takes over, is answered for its own moment', async () => {
+    // 1000 samples a chunk: a beat (every 8192) ends inside one, so the window does too.
+    const at = (k) => Float32Array.from({ length: 1000 }, (_, i) => Math.sin((k * 1000 + i) / 900));
+    const live = new LiveModel(full());
+    const sound = new SharedSound(live);
+    for (let k = 0; k < 97; k += 1) sound.push(at(k), 16000);
+    const next = light();
+    let end = null;
+    const { emissions } = next;
+    next.emissions = (buf) => {
+      end = next.hearing.endOf(buf);
+      return emissions(buf);
+    };
+    let asked;
+    await live.change(next, async () => {
+      asked = sound.pass(); // Full is still the model: the window ends on the beat
+      sound.push(at(97), 16000); // and more sound comes in
+    });
+    const got = await asked;
+    const from = next.hearing.total - live.kept; // both count from the first kept row here
+    assert.equal(end - from, 11 * 8192);
+    assert.ok((got.frame0 + got.frames) * 640 <= 11 * 8192);
   });
 
   it('a window asked for during the change waits and is answered by the new model', async () => {

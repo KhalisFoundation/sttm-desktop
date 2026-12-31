@@ -31,6 +31,7 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
     './speech-model',
     './infer',
     './model-manager',
+    './hwcheck',
   ].forEach((f) => delete require.cache[path(f)]);
   os.totalmem = () => ramGb * GB;
   const put = (f, exports) => {
@@ -41,7 +42,12 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
   class Infer {
     constructor(model) {
       this.model = model;
-      if (model.stream) this.timePiece = async () => 5;
+      if (!model.stream) return;
+      this.stream = { passesPerS: 5.6 };
+      this.timePiece = () =>
+        new Promise((ok) => {
+          setTimeout(ok, 5, 5);
+        });
     }
 
     static async create(file, vocab, model = FULL) {
@@ -282,6 +288,27 @@ describe('the choice in the Autopilot settings', () => {
     assert.equal(slow.choice.saved(), null); // one timing while listening is not kept
     assert.equal(await slow.engine.applyPick(), false); // stopped: timed with care, Light again
     assert.equal(slow.choice.saved().why, 'slow');
+  });
+
+  it('changed during the check on this computer: it waits until the check is done', async () => {
+    const { engine, choice } = start({ passMs: () => 10 });
+    choice.setPick('stream');
+    const held = await engine.ready();
+    let change;
+    // eslint-disable-next-line global-require
+    const result = await require('./hwcheck').run(engine, {
+      onStep: (step) => {
+        if (step !== 'timing') return;
+        setTimeout(() => {
+          choice.setPick('full');
+          change = engine.applyPick();
+        });
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.model, 'light');
+    assert.equal(await change, true);
+    assert.equal(held.model.name, 'full');
   });
 
   it('Automatic while listening with Full: nothing is timed until it stops', async () => {

@@ -122,6 +122,9 @@ const inTurn = (fn) => {
   return job;
 };
 
+// Run fn with the model staying as it is: a choice made meanwhile waits (the check on this computer).
+const withSameModel = (fn) => inTurn(fn);
+
 const loadFull = async () => Infer.create(await modelManager.ensureModel());
 
 async function recheck() {
@@ -261,6 +264,7 @@ module.exports = {
   isLoaded,
   recheckModel,
   applyPick,
+  withSameModel,
   perfStats,
   newAudio,
   createRecognizer,
