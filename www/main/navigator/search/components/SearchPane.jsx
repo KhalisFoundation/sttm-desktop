@@ -15,9 +15,7 @@ import AutopilotWelcome, {
   readWelcomed,
 } from '../../../addons/voice-follow/components/AutopilotWelcome';
 import AutopilotIntro from '../../../addons/voice-follow/components/AutopilotIntro';
-import AutopilotSettingsMenu, {
-  AutopilotSettingsToggle,
-} from '../../../addons/voice-follow/components/AutopilotSettingsMenu';
+import AutopilotSettingsMenu from '../../../addons/voice-follow/components/AutopilotSettingsMenu';
 
 // Autopilot tab: Voice-Follow renders its live view into this slot (see autopilotSlot.js).
 const AutopilotContent = () => <div className="vf-autopilot-slot" ref={setAutopilotSlot} />;
@@ -102,9 +100,9 @@ const SearchPane = ({ className, tabsEnd }) => {
               <AutopilotIntro onStart={() => setAutopilotEnabled(true)} />
             )}
           </a>
-          {/* Listening: the options drop down over the live view. Not listening: they open beside it. */}
+          {/* Not listening: the gear is in the pane (AutopilotSettingsToggle in VoiceFollow.jsx). */}
           {isAutopilot && isOpen && welcomed && autopilotLive && <AutopilotSettingsMenu />}
-          {isAutopilot && isOpen && welcomed && !autopilotLive && <AutopilotSettingsToggle />}
+          {!isAutopilot && <AutopilotSettingsMenu searchOnly />}
           {tabsEnd}
         </div>
       )}

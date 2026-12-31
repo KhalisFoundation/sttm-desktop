@@ -12,13 +12,6 @@ const { shell } = require('electron');
 const { choose, reminderKind, shouldWarn, subscribe } = require('./micReminder');
 
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
-// The guide's fonts are loaded ahead of the first click, so the guide never opens in a stand-in font.
-const loadGuideFonts = () => {
-  if (!document.fonts) return;
-  ['19px "VF Guide Serif"', '14px "VF Guide Inter"', '700 14px "VF Guide Inter"'].forEach((f) =>
-    document.fonts.load(f).catch(() => {}),
-  );
-};
 
 const TITLE = {
   laptop: 'MIC_ADVICE_LAPTOP',
@@ -33,10 +26,6 @@ const MicAdvice = ({ label, guide = {}, children }) => {
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
   const kind = reminderKind(micKind(label), label);
   const shown = !!shell && shouldWarn(kind, label);
-  // Load the guide's fonts as soon as the warning shows, so the guide opens complete.
-  useEffect(() => {
-    if (shown) loadGuideFonts();
-  }, [shown]);
 
   const panel = open && (
     <ConnectGuide

@@ -810,7 +810,8 @@ $vf2-yellow-bar: #f2c200;
 }
 
 .vf-autopilot,
-.vf-menu {
+.vf-menu,
+.vf-cg-shade {
   --vf-card: #fff;
   --vf-solid: #fff;
   --vf-surface: #fafafa;
@@ -934,6 +935,24 @@ $vf2-yellow-bar: #f2c200;
   &:focus-visible {
     outline: 2px solid rgba(243, 156, 29, 0.5);
     outline-offset: 4px;
+  }
+  // Single display: the mic and "Start Autopilot" in one button.
+  &.is-pill {
+    gap: 14px;
+    width: auto;
+    height: 52px;
+    padding: 0 26px;
+    border-radius: 26px;
+    color: $vf2-ink;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+
+    i,
+    svg {
+      font-size: 21px;
+    }
   }
 }
 .vf-ap-start-text {
@@ -2101,14 +2120,16 @@ $vf-presence-fill: #c05f00;
   overflow: visible;
   overflow-wrap: anywhere;
 }
-// Khalis Autopilot's own settings: a gear at the right of the Search / Khalis Autopilot tabs.
+// The settings' gear: at the right of the Search / Khalis Autopilot tabs, or (not listening) at the top
+// right of the start screen. The X that closes the settings looks the same.
 .vf-menu {
   position: relative;
   margin-left: auto;
   align-self: center;
   padding-right: 8px;
 }
-.search-pane-tabs .vf-gear {
+.search-pane-tabs .vf-gear,
+.vf-autopilot .vf-gear {
   position: relative;
   box-shadow: none;
   line-height: 1;
@@ -2276,10 +2297,6 @@ $vf-presence-fill: #c05f00;
     margin: 0;
     font-weight: 400;
   }
-  // A note stays beside its label, the value at the right end.
-  .vf-ap-side-note {
-    margin-right: auto;
-  }
 }
 .vf-pick-value {
   color: var(--vf-faint);
@@ -2332,7 +2349,7 @@ $vf-presence-fill: #c05f00;
     box-shadow: 0 0 0 3px rgba($vf2-orange, 0.3);
   }
 }
-// Five ticks, one per second stop, at the thumb's centre (8px in from each end).
+// Five ticks, one at every second stop, at the thumb's centre (8px in from each end).
 .vf-slider-ticks {
   background: repeating-linear-gradient(
       to right,
@@ -2345,11 +2362,9 @@ $vf-presence-fill: #c05f00;
 }
 .vf-slider-stops {
   display: flex;
-  margin-top: 6px;
   justify-content: space-between;
 }
 .vf-slider-stop {
-  flex: 1;
   padding: 0;
   border: 0;
   background: none;
@@ -2357,29 +2372,10 @@ $vf-presence-fill: #c05f00;
   font: inherit;
   font-size: 11px;
   line-height: 1.3;
-  text-align: center;
   cursor: pointer;
-  &:first-child {
-    text-align: left;
-  }
-  &:last-child {
-    text-align: right;
-  }
   &:hover,
   &.vf-slider-stop-on {
     color: var(--vf-ink);
-  }
-}
-// Each time is centred under its tick (see .vf-slider-ticks).
-.vf-slider-times {
-  position: relative;
-  height: 15px;
-  .vf-slider-stop {
-    position: absolute;
-    left: calc(8px + (100% - 16px) * var(--vf-at));
-    transform: translateX(-50%);
-    text-align: center;
-    white-space: nowrap;
   }
 }
 .vf-pick-note {
@@ -2487,13 +2483,10 @@ $vf-presence-fill: #c05f00;
 
   // In a short pane the start screen gets smaller, so it fits without scrolling.
   @container vf-start (max-height: 275px) {
-    .vf-ap-start-desc:not(.is-stay) {
-      display: none;
-    }
-    .vf-ap-start {
+    .vf-ap-start:not(:has(.is-pill)) {
       gap: 7px;
     }
-    .vf-ap-mic {
+    .vf-ap-mic:not(.is-pill) {
       width: 46px;
       height: 46px;
       font-size: 19px;
@@ -2641,9 +2634,9 @@ $vf-caution: #c0392b;
     flex: none;
   }
   // A short window: closer together, so all of it still fits.
-  @media (max-height: 880px) {
-    gap: 10px;
-    padding: 12px 18px;
+  @media (max-height: 960px) {
+    gap: 9px;
+    padding: 10px 18px;
 
     .vf-menu-row {
       gap: 4px;
@@ -2669,6 +2662,15 @@ $vf-caution: #c0392b;
 
     .vf-ap-side-end {
       gap: 4px;
+    }
+  }
+  // The settings themselves: all the room there is goes evenly between them, so they are as far apart
+  // as the window allows and still never scroll sooner. The gaps above are the least they get.
+  &.is-main {
+    justify-content: space-between;
+
+    .vf-ap-side-end {
+      display: contents;
     }
   }
   // The details form has its own spacing, and is taller.
@@ -2700,13 +2702,10 @@ $vf-caution: #c0392b;
     }
   }
 }
-// Narrow settings: the Verse Switch label, its note and its value still fit on one line.
+// Narrow settings: the Early Verse Change label and its value still fit on one line.
 @container vf-pane (max-width: 700px) {
-  .vf-ap-side .vf-pick-head {
-    .vf-ap-side-note,
-    .vf-pick-value {
-      font-size: 11px;
-    }
+  .vf-ap-side .vf-pick-value {
+    font-size: 11px;
   }
 }
 @container vf-pane (max-width: 640px) {
@@ -2737,10 +2736,28 @@ $vf-caution: #c0392b;
     left: 3px;
   }
 }
+// The gear at the top right of the start screen, clear of what is centered there.
+.vf-autopilot .vf-ap-gear {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 1;
+}
+.vf-ap-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+
+  // No taller than the title; the X itself lines up with the controls under it.
+  .vf-gear {
+    flex: none;
+    margin: -6px -8px -6px 0;
+  }
+}
 .vf-ap-side-title {
   display: flex;
   align-items: center;
-  align-self: flex-start;
   gap: 8px;
   min-width: 0;
   padding: 0;
@@ -2799,11 +2816,29 @@ button.vf-ap-side-title {
     color: var(--vf-ink);
   }
 }
-// The Gurdwara Sahib details given before, and a pencil to edit them.
+// The Gurdwara Sahib details given before: the whole row opens them to edit.
 .vf-ap-who {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-width: 0;
+  margin: 0 -7px; // the highlight reaches a little past the controls above it
+  padding: 0 7px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  color: var(--vf-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(127, 127, 127, 0.16);
+  }
+  &:focus-visible {
+    outline: 2px solid $vf2-orange;
+  }
 
   > .fa,
   > .fa-map-marker,
@@ -2820,38 +2855,15 @@ button.vf-ap-side-title {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.vf-ap-who-edit {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  width: 28px;
-  height: 28px;
-  margin-right: -7px; // the pencil itself lines up with the controls above it
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  box-shadow: none;
+.vf-ap-who > .vf-ap-who-edit {
+  width: 15px;
+  height: 15px;
   color: var(--vf-ink);
-  cursor: pointer;
-
-  svg {
-    width: 15px;
-    height: 15px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  &:hover {
-    background: rgba(127, 127, 127, 0.16);
-  }
-  &:focus-visible {
-    outline: 2px solid $vf2-orange;
-  }
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 // The form as the first screen (AutopilotGate.jsx): one field under the other, straight on the pane. It
 // gets smaller with the pane, so the button is always in view.
@@ -2899,19 +2911,6 @@ button.vf-ap-side-title {
   }
 }
 
-// The guide's fonts, shipped with the app (the guide itself loads them from Google Fonts).
-@font-face {
-  font-family: 'VF Guide Serif';
-  font-style: normal;
-  font-weight: 400;
-  src: url('../fonts/dm-serif-display-latin.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'VF Guide Inter';
-  font-style: normal;
-  font-weight: 100 900;
-  src: url('../fonts/inter-latin.woff2') format('woff2');
-}
 // The phone as the microphone (PhoneMic.jsx): a card under the microphone picker while "Phone (scan
 // a code)" is chosen, and a quiet note for an iPhone picked from the list.
 .vf-phone-note {
@@ -2952,20 +2951,9 @@ button.vf-ap-side-title {
   }
 }
 
-// The connection guide (ConnectGuide.jsx): a pop-up over STTM, about 60-80% of the window wide, in
-// the guide's look: grey header with an orange rule, navy serif titles, the recommended answer warm.
+// The connection guide (ConnectGuide.jsx): a pop-up over STTM, about 60-80% of the window wide. Its
+// colors are the --vf-* ones of the Autopilot pane, so it follows the theme.
 .vf-cg-shade {
-  --navy: #1f2f5c;
-  --orange: #d9822b;
-  --sand: #f0c58a;
-  --warm: #fcf5ec;
-  --tint: #f3f2ef;
-  --ink: #1c2440;
-  --ink-2: #565d73;
-  --line: #e3e0d8;
-  --btn-line: #cfd3dd;
-  --green: #1f7a4a;
-  --serif: 'VF Guide Serif', Georgia, 'Times New Roman', serif;
   position: fixed;
   inset: 0;
   z-index: 10000;
@@ -2983,18 +2971,25 @@ button.vf-ap-side-title {
   height: 680px;
   max-height: calc(100vh - 32px);
   overflow: hidden;
+  border: 1px solid var(--vf-line);
   border-radius: 14px;
-  background: #fff;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3);
-  color: var(--ink);
-  font-family: 'VF Guide Inter', Inter, system-ui, sans-serif;
+  background: var(--vf-solid);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.3);
+  color: var(--vf-ink);
+  font-family: $body-font-family;
   text-align: left;
   outline: none;
-  button {
+  button,
+  select {
     font-family: inherit;
   }
   b {
     font-weight: 700;
+  }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid $vf2-orange;
+    outline-offset: 2px;
   }
 }
 .vf-cg-head {
@@ -3002,26 +2997,23 @@ button.vf-ap-side-title {
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 18px 18px 16px 36px;
-  background: #f5f4f1;
-  border-bottom: 3px solid var(--orange);
+  padding: 14px 18px 14px 36px;
+  border-bottom: 1px solid var(--vf-line);
 }
 .vf-cg-brand {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   span {
-    color: var(--orange);
-    font-size: 11.5px;
-    font-weight: 700;
-    letter-spacing: 0.14em;
+    color: var(--vf-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
   }
   b {
-    color: var(--navy);
-    font-family: var(--serif);
-    font-size: 28px;
-    font-weight: 400;
-    line-height: 1.1;
+    color: var(--vf-ink);
+    font-size: 17px;
+    line-height: 1.3;
   }
 }
 .vf-cg-stepper {
@@ -3035,12 +3027,12 @@ button.vf-ap-side-title {
     display: flex;
     align-items: center;
     gap: 8px;
-    color: var(--ink-2);
-    font-size: 14px;
+    color: var(--vf-muted);
+    font-size: 13px;
     white-space: nowrap;
   }
   li.is-now {
-    color: var(--navy);
+    color: var(--vf-ink);
     font-weight: 700;
   }
 }
@@ -3048,22 +3040,21 @@ button.vf-ap-side-title {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   box-sizing: border-box;
-  border: 1.5px solid var(--btn-line);
+  border: 1px solid var(--vf-control);
   border-radius: 50%;
-  background: #fff;
-  color: var(--ink-2);
-  font-size: 12.5px;
+  color: var(--vf-muted);
+  font-size: 12px;
   font-weight: 600;
   .is-past & {
-    border-color: var(--orange);
-    color: var(--orange);
+    border-color: $vf2-orange;
+    color: $vf2-orange;
   }
   .is-now & {
-    border-color: var(--orange);
-    background: var(--orange);
+    border-color: darken($vf-presence-fill, 3%);
+    background: darken($vf-presence-fill, 3%);
     color: #fff;
     font-weight: 700;
   }
@@ -3073,19 +3064,20 @@ button.vf-ap-side-title {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   margin-left: auto;
   border: 0;
-  border-radius: 10px;
+  border-radius: 7px;
   background: none;
-  color: var(--navy);
+  color: var(--vf-muted);
   cursor: pointer;
   .vf-cg-stepper + & {
     margin-left: 0;
   }
   &:hover {
-    background: #ebe9e4;
+    background: rgba(127, 127, 127, 0.16);
+    color: var(--vf-ink);
   }
 }
 .vf-cg-body {
@@ -3100,28 +3092,28 @@ button.vf-ap-side-title {
 .vf-cg-intro {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   h1 {
     margin: 0;
-    color: var(--navy);
-    font-family: var(--serif);
-    font-size: 33px;
-    font-weight: 400;
-    line-height: 1.12;
+    color: var(--vf-ink);
+    font-family: inherit;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.3;
   }
   p {
     max-width: 760px;
-    margin: 2px 0 0;
-    color: var(--ink-2);
-    font-size: 15px;
-    line-height: 1.5;
+    margin: 0;
+    color: var(--vf-muted);
+    font-size: 14px;
+    line-height: 1.45;
   }
 }
 .vf-cg-eyebrow {
-  color: var(--orange);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  color: var(--vf-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 .vf-cg-grid {
@@ -3141,28 +3133,27 @@ button.vf-ap-side-title {
 .vf-cg-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   box-sizing: border-box;
   padding: 14px;
-  border: 1.5px solid var(--line);
+  border: 1px solid var(--vf-line);
   border-radius: 14px;
-  background: #fff;
-  color: var(--ink);
+  background: var(--vf-card);
+  color: var(--vf-ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: border-color 0.15s ease;
   &:hover,
   &:focus-visible {
-    border-color: var(--orange);
-    outline: none;
+    border-color: $vf2-orange;
   }
   &.is-row {
     flex-direction: row;
     align-items: center;
     gap: 14px;
     padding: 14px 16px;
-    color: var(--navy);
   }
 }
 .vf-cg-pic {
@@ -3176,8 +3167,8 @@ button.vf-ap-side-title {
   height: 140px;
   box-sizing: border-box;
   padding: 14px 16px 12px;
-  border-radius: 10px;
-  background: var(--tint);
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.08);
   &.has-badge {
     padding-top: 26px;
   }
@@ -3193,7 +3184,23 @@ button.vf-ap-side-title {
     max-width: 100%;
   }
 }
+// The drawings (connectGuideArt.js). Their other colors for a dark ground are in
+// themes/helpers/_dark-base.scss.
 .vf-cg-art {
+  --cg-line: var(--vf-ink);
+  --cg-paper: var(--vf-solid);
+  --cg-mid: var(--vf-muted);
+  --cg-good: var(--vf-good);
+  --cg-accent: #{$vf2-chip-on};
+  --cg-accent-deep: #{$vf-presence-fill};
+  --cg-accent-text: #{$vf-presence-fill};
+  --cg-bad: #{$vf2-red};
+  --cg-soft: #d6d6d6;
+  --cg-tint: #ececec;
+  --cg-warm: #fdf1e0;
+  --cg-sand: #f6cd8f;
+  --cg-good-tint: #e3f1e9;
+  --cg-bad-tint: #fdecea;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3203,40 +3210,39 @@ button.vf-ap-side-title {
     display: block;
     width: 100%;
     height: auto;
+    overflow: visible; // a label a little wider in another system's font is not cut
   }
 }
 .vf-cg-badge {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 3px 9px;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  white-space: nowrap;
+  border: 1px solid var(--vf-line);
   border-radius: 999px;
-  background: #fff;
-  color: var(--navy);
+  background: var(--vf-solid);
+  color: var(--vf-ink);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
 }
 .vf-cg-card-title {
   margin-top: 2px;
-  color: var(--navy);
-  font-family: var(--serif);
-  font-size: 21px;
-  font-weight: 400 !important;
-  line-height: 1.15;
+  color: var(--vf-ink);
+  font-size: 15px;
+  line-height: 1.3;
   .is-row & {
     margin: 0;
-    font-size: 20px;
   }
 }
 .vf-cg-card-sub {
   margin-top: -4px;
-  color: var(--ink-2);
-  font-size: 14px;
-  line-height: 1.45;
+  color: var(--vf-muted);
+  font-size: 13px;
+  line-height: 1.4;
   .is-row & {
     margin: 0;
-    font-size: 13.5px;
   }
 }
 .vf-cg-row-text {
@@ -3254,12 +3260,12 @@ button.vf-ap-side-title {
   height: 40px;
   border-radius: 50%;
   &.is-ok {
-    background: #e3f1e9;
-    color: var(--green);
+    background: rgba($vf2-green, 0.16);
+    color: var(--vf-good);
   }
   &.is-warn {
-    background: var(--warm);
-    color: var(--orange);
+    background: rgba($vf2-orange, 0.16);
+    color: var(--vf-care);
   }
   &.is-small {
     width: 34px;
@@ -3289,38 +3295,41 @@ button.vf-ap-side-title {
   }
 }
 .vf-cg-ask {
-  color: var(--ink);
-  font-size: 15px;
+  color: var(--vf-ink);
+  font-size: 14px;
 }
 .vf-cg-scene {
   position: relative;
   padding: 20px 18px;
-  border: 1.5px solid var(--tint);
+  border: 1px solid var(--vf-line);
   border-radius: 14px;
-  background: var(--tint);
+  background: rgba(127, 127, 127, 0.08);
   &.is-rec {
-    border-color: var(--sand);
-    background: var(--warm);
+    border-color: rgba($vf2-orange, 0.5);
+    background: rgba($vf2-orange, 0.08);
   }
   &.is-done {
-    padding: 34px 30px 26px;
-    border-radius: 16px;
+    padding: 48px 30px 26px;
   }
 }
 .vf-cg-connected {
   position: absolute;
-  top: 14px;
-  left: 14px;
+  top: 12px;
+  left: 12px;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px 4px 7px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--vf-line);
   border-radius: 999px;
-  background: var(--green);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  background: var(--vf-solid);
+  color: var(--vf-ink);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  svg {
+    color: var(--vf-good);
+  }
 }
 .vf-cg-steps {
   display: flex;
@@ -3332,8 +3341,8 @@ button.vf-ap-side-title {
   li {
     display: flex;
     gap: 12px;
-    color: var(--ink);
-    font-size: 14.5px;
+    color: var(--vf-ink);
+    font-size: 14px;
     line-height: 1.5;
   }
 }
@@ -3342,102 +3351,107 @@ button.vf-ap-side-title {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  margin-top: 1px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
-  background: var(--orange);
-  color: #fff;
-  font-size: 12.5px;
+  background: rgba(127, 127, 127, 0.16);
+  color: var(--vf-ink);
+  font-size: 12px;
   font-weight: 700;
 }
 .vf-cg-note {
   margin: 0;
   padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--tint);
-  color: var(--ink);
-  font-size: 13.5px;
-  line-height: 1.5;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.08);
+  color: var(--vf-ink);
+  font-size: 13px;
+  line-height: 1.45;
   &.is-warm {
-    background: var(--warm);
+    background: rgba($vf2-orange, 0.12);
   }
 }
 .vf-cg-buy {
   margin: 0;
   padding-top: 10px;
-  border-top: 1px dashed var(--line);
-  color: var(--ink-2);
-  font-size: 13.5px;
+  border-top: 1px solid var(--vf-line);
+  color: var(--vf-muted);
+  font-size: 13px;
   line-height: 1.55;
   b {
-    color: var(--ink);
+    color: var(--vf-ink);
   }
 }
-.vf-cg-ul {
+// Links and the buttons that look like them. (.vf-cg: the themes color every <a>.)
+.vf-cg .vf-cg-ul {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--navy);
+  color: var(--vf-ink);
   font: inherit;
   font-weight: 600;
   text-decoration: underline;
-  text-decoration-color: var(--orange);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
+  text-underline-offset: 3px;
   cursor: pointer;
   &:hover {
-    color: var(--orange);
+    text-decoration-color: $vf2-orange;
+    text-decoration-thickness: 2px;
   }
 }
 .vf-cg-input {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 20px;
-  border: 1.5px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
+  padding: 18px;
+  border: 1px solid var(--vf-line);
+  border-radius: 14px;
+  background: var(--vf-card);
 }
 .vf-cg-input-label {
-  color: var(--ink-2);
-  font-size: 13px;
+  color: var(--vf-muted);
+  font-size: 12px;
 }
 .vf-cg-input-pick {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 42px;
+  height: 40px;
   padding: 0 12px;
-  border: 1.5px solid var(--sand);
-  border-radius: 9px;
-  color: var(--navy);
+  border: 1px solid var(--vf-control);
+  border-radius: 8px;
+  color: var(--vf-ink);
+  &:focus-within {
+    outline: 2px solid $vf2-orange;
+  }
   select {
     flex: 1;
     min-width: 0;
     height: 100%;
     border: 0;
     background: transparent;
-    color: var(--ink);
-    font: inherit;
+    color: var(--vf-ink);
     font-size: 14px;
     outline: none;
     cursor: pointer;
   }
+  option {
+    background: var(--vf-solid);
+    color: var(--vf-ink);
+  }
 }
 .vf-cg-meter {
-  height: 8px;
+  height: 6px;
   overflow: hidden;
-  border-radius: 4px;
-  background: #e8e5df;
+  border-radius: 6px;
+  background: var(--vf-line);
   span {
     display: block;
     height: 100%;
-    background: var(--green);
+    background: var(--vf-good);
     transition: width 0.1s linear;
   }
   .is-silent {
-    background: #b9b5ad;
+    background: var(--vf-faint);
   }
 }
 // Under the level bar: the mixer was found and picked (green), or is not there yet (warm).
@@ -3446,13 +3460,12 @@ button.vf-ap-side-title {
   margin-top: 2px;
   padding: 8px 11px;
   border-radius: 8px;
-  background: var(--warm);
-  color: var(--ink-2);
+  background: rgba($vf2-orange, 0.12);
+  color: var(--vf-ink);
   font-size: 13px;
   line-height: 1.4;
   &.is-ok {
-    background: #e7f3ec;
-    color: var(--green);
+    background: rgba($vf2-green, 0.14);
     font-weight: 600;
   }
 }
@@ -3460,32 +3473,37 @@ button.vf-ap-side-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--ink-2);
-  font-size: 13.5px;
+  color: var(--vf-muted);
+  font-size: 13px;
   font-weight: 600;
-  &.is-on {
-    color: var(--green);
-  }
+  &.is-on,
   &.is-off {
-    color: var(--orange);
+    color: var(--vf-ink);
+  }
+  &.is-on svg {
+    color: var(--vf-good);
+  }
+  &.is-off svg {
+    color: var(--vf-care);
   }
 }
 .vf-cg-tile {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding: 18px;
-  border-radius: 12px;
-  background: var(--tint);
+  border: 1px solid var(--vf-line);
+  border-radius: 14px;
+  background: var(--vf-card);
   b {
-    color: var(--navy);
-    font-family: var(--serif);
-    font-size: 20px;
-    font-weight: 400;
+    color: var(--vf-ink);
+    font-size: 15px;
+    line-height: 1.3;
   }
   span:last-child {
-    color: var(--ink-2);
-    font-size: 14px;
+    color: var(--vf-muted);
+    font-size: 13px;
+    line-height: 1.4;
   }
 }
 .vf-cg-tile-ic {
@@ -3494,9 +3512,10 @@ button.vf-ap-side-title {
   justify-content: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
-  background: #fff;
-  color: var(--orange);
+  margin-bottom: 4px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.14);
+  color: var(--vf-ink);
 }
 .vf-cg-probs {
   display: grid;
@@ -3508,11 +3527,11 @@ button.vf-ap-side-title {
   align-items: flex-start;
   gap: 12px;
   padding: 14px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--vf-line);
   > svg {
     flex: none;
-    margin-top: 2px;
-    color: var(--orange);
+    margin-top: 1px;
+    color: var(--vf-care);
   }
   div {
     display: flex;
@@ -3520,13 +3539,13 @@ button.vf-ap-side-title {
     gap: 4px;
   }
   div > b {
-    color: var(--navy);
-    font-size: 15px;
+    color: var(--vf-ink);
+    font-size: 14px;
   }
   div > span {
-    color: var(--ink-2);
-    font-size: 13.5px;
-    line-height: 1.5;
+    color: var(--vf-muted);
+    font-size: 13px;
+    line-height: 1.45;
   }
 }
 .vf-cg-done-row {
@@ -3534,7 +3553,10 @@ button.vf-ap-side-title {
   align-items: flex-start;
   gap: 14px;
   padding: 14px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--vf-line);
+  &:first-child {
+    border-top: 0;
+  }
   > div {
     display: flex;
     flex: 1;
@@ -3542,17 +3564,17 @@ button.vf-ap-side-title {
     gap: 3px;
   }
   > div > span {
-    color: var(--ink-2);
-    font-size: 13px;
+    color: var(--vf-muted);
+    font-size: 12px;
   }
   > div > b {
-    color: var(--navy);
-    font-size: 15.5px;
+    color: var(--vf-ink);
+    font-size: 14px;
   }
 }
 .vf-cg-small {
-  color: var(--ink-2);
-  font-size: 13px;
+  color: var(--vf-muted);
+  font-size: 12px;
 }
 .vf-cg-foot {
   flex: none;
@@ -3560,7 +3582,9 @@ button.vf-ap-side-title {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 14px 36px 20px;
+  min-height: 70px; // the same with and without a button
+  box-sizing: border-box;
+  padding: 12px 36px 18px;
 }
 .vf-cg-foot-right {
   display: flex;
@@ -3568,50 +3592,34 @@ button.vf-ap-side-title {
   gap: 18px;
 }
 .vf-cg-foot-text {
-  color: var(--ink-2);
-  font-size: 14px;
+  color: var(--vf-muted);
+  font-size: 13px;
 }
 .vf-cg-back {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink-2);
+  color: var(--vf-muted);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   &:hover {
-    color: var(--navy);
+    color: var(--vf-ink);
   }
 }
-.vf-cg-cta {
+// The app's own button (.vf2-switch), a little taller.
+.vf-cg-cta.vf2-switch {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 46px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--navy);
-  color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  &:hover {
-    background: #16234a;
-  }
-  &.is-start {
-    height: 48px;
-    padding: 0 24px;
-    background: #f39c1d;
-    font-size: 15.5px;
-    &:hover {
-      background: #e08c12;
-    }
-  }
+  min-height: 40px;
+  margin: 0;
+  padding: 7px 20px;
+  white-space: nowrap;
 }
 // A narrower window: the steps' names go, the numbers stay.
 @media (max-width: 1100px) {

@@ -12,6 +12,7 @@ import { VoiceWave } from '../../../common/sttm-ui';
 import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
 import AutopilotSettingsPanel from './AutopilotSettingsPanel';
+import { AutopilotSettingsToggle } from './AutopilotSettingsMenu';
 import { HwTick } from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
@@ -2134,7 +2135,7 @@ const VoiceFollow = () => {
     },
     [setRecordingLive],
   );
-  // Gear menu > "Verse Switch" (starts at the default in user-settings.json): the Paath
+  // Gear menu > "Early Verse Change" (starts at the default in user-settings.json): the Paath
   // follower reads it on every window, so a change applies to the Paath being read.
   const paathEarly = useStoreState((state) => state.userSettings.autopilotPaathEarly);
   useEffect(() => {
@@ -9142,6 +9143,10 @@ const VoiceFollow = () => {
   // through. Running: the Shabad being followed with its confidence, the other possible
   // Shabads, and at the bottom what it hears (beside a small waveform) with Stop.
   const startTitle = i18n.t('VOICE_FOLLOW.START_TITLE');
+  // Single display has little room: the mic and "Start Autopilot" are one button there.
+  const isSingleDisplay =
+    useStoreState((state) => state.userSettings.currentWorkspace) ===
+    i18n.t('WORKSPACES.SINGLE_DISPLAY');
   // Microphone blocked by the system: send the sevadaar to its setting, then retry.
   const micSettingsUrl = MIC_SETTINGS_URL[os.platform()];
   const openMicSettings = () => {
@@ -9186,6 +9191,7 @@ const VoiceFollow = () => {
       {!active && (
         <>
           <div className="vf-ap-main">
+            <AutopilotSettingsToggle />
             <div className="vf-ap-body">
               {micDenied ? (
                 <div className="vf-ap-start is-denied">
@@ -9220,21 +9226,21 @@ const VoiceFollow = () => {
                 <div className="vf-ap-start">
                   <button
                     type="button"
-                    className="vf-ap-mic"
+                    className={isSingleDisplay ? 'vf-ap-mic is-pill' : 'vf-ap-mic'}
                     onClick={onMainClick}
                     title={startTitle}
                     aria-label={startTitle}
                   >
                     <i className="fa fa-microphone" aria-hidden="true" />
+                    {isSingleDisplay && <span>{startTitle}</span>}
                   </button>
                   <div className="vf-ap-start-text">
-                    <button type="button" className="vf2-switch vf-ap-go" onClick={onMainClick}>
-                      {startTitle}
-                    </button>
+                    {!isSingleDisplay && (
+                      <button type="button" className="vf2-switch vf-ap-go" onClick={onMainClick}>
+                        {startTitle}
+                      </button>
+                    )}
                     <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
-                    <div className="vf-ap-start-desc is-stay">
-                      {i18n.t('VOICE_FOLLOW.START_STAY')}
-                    </div>
                   </div>
                   <MicAdvice label={shownMic ? shownMic.label : ''} guide={connectGuide}>
                     <span className="vf-ap-source-pick">
