@@ -59,3 +59,60 @@
   @include flex($ai-value: center, $jc-value: space-around);
   z-index: 10;
 }
+
+// Rounded corners of the panes, in all three workspaces. Only inside .launchpad: Display 2 shows a
+// .pane too (.pane-projection-stage), filling its screen, and stays square. The pane already clips
+// its header, rows and footer. The tabs row of the search pane is not clipped, as the intro callout
+// and the settings menu open out of it: it rounds its own top corners, and the part under it the
+// bottom ones.
+.launchpad {
+  .pane {
+    border-radius: $pane-radius;
+  }
+
+  // The slide preview's outline follows the corner.
+  .viewer-pane .pane-content {
+    border-radius: inherit;
+  }
+
+  .search-pane.has-tabs {
+    > .search-pane-tabs {
+      border-radius: $pane-radius $pane-radius 0 0;
+    }
+
+    > .pane,
+    > .vf-autopilot {
+      border-radius: 0 0 $pane-radius $pane-radius;
+    }
+  }
+
+  // Single Display: the controller is one pane, and what it holds stays square inside it.
+  .single-display-controller {
+    border-radius: $pane-radius; // for its shadow
+
+    .pane .pane,
+    .search-pane.has-tabs > .search-pane-tabs,
+    .search-pane.has-tabs > .vf-autopilot {
+      border-radius: 0;
+    }
+  }
+
+  // Its slide fills the window, under the workspace bar (30px) and the toolbar (48px). While those
+  // show, the slide is rounded where they end; when they slide away, at the edges of the window.
+  .single-display-viewer .pane {
+    clip-path: inset(0 round $pane-radius);
+    transition: 0.3s ease clip-path;
+
+    .win32 & {
+      clip-path: inset(33px 0 0 round $pane-radius); // under the title bar
+    }
+  }
+
+  .single-display-viewer:has(+ .single-display-maximize) .pane {
+    clip-path: inset(30px 0 0 48px round $pane-radius);
+
+    .win32 & {
+      clip-path: inset(63px 0 0 48px round $pane-radius);
+    }
+  }
+}

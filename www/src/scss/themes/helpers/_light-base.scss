@@ -251,6 +251,11 @@
     }
   }
 
+  // The gate screens and the welcome take the place of the .pane under the tabs.
+  .search-pane > .vf-autopilot {
+    background-color: $nav-bg;
+  }
+
   .takeover-page {
     background-color: $dialog-bg;
   }
