@@ -13,7 +13,7 @@ const { Infer, heardForComparing } = require('./infer');
 const { SP } = require('./sentencepiece');
 const { Recognizer } = require('./recognizer');
 const { Follower } = require('./follower');
-const { FollowerV2, setEarlyStop } = require('./follower2');
+const { FollowerV2, setEarlyStop, setPaathSung } = require('./follower2');
 const NITNEM = require('./assets/nitnem-lines');
 const { partialRatio } = require('./fuzz');
 const modelManager = require('./model-manager');
@@ -233,6 +233,8 @@ module.exports = {
   createPaathFollower,
   // Early pangti change in read Paath (the slider in the Autopilot menu, stops 0-8; 0 = off).
   setPaathEarly: setEarlyStop,
+  // ...and whether the Paath is sung as kirtan just now: then as with 0.
+  setPaathSung,
   // Performance tiers (self-test, live stepping, tier for the session log).
   pace,
   // Speech or singing (optional YAMNet classifier; see speech-music).

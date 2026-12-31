@@ -233,6 +233,7 @@ const {
   kathaRead,
   kathaBack,
 } = require('./spoken');
+const { createPaathVoice } = require('./paathVoice');
 const {
   PROBATION_MS,
   ardasEnded,
@@ -2179,6 +2180,7 @@ const VoiceFollow = () => {
   useEffect(() => {
     engine.setPaathEarly(paathEarly);
   }, [paathEarly]);
+  const paathVoiceRef = useRef(createPaathVoice()); // is Paath read or sung as kirtan?
   const ringRef = useRef(null); // rolling audio for corrections
   const sessionIdRef = useRef(null);
   // Akhand Paath view (AUTO_AKHAND_VIEW): while Voice Autopilot drives the screen through an
@@ -2816,7 +2818,10 @@ const VoiceFollow = () => {
             plain: ngPlainSpeech(r),
             sung: ngSung(r),
             voice: r.speech + r.singing >= 0.15,
+            tabla: r.tabla,
           });
+          // Paath sung as kirtan: the next pangti speed is for reading only.
+          engine.setPaathSung(paathVoiceRef.current.hear(ng.sm[ng.sm.length - 1]));
           // Logging only: the classifier window as the trace sees it (session log, and the bench
           // trace when the replay driver provides __recordSm).
           const smEv = {
@@ -4241,6 +4246,7 @@ const VoiceFollow = () => {
           })
         : await engine.createFollower(verses, { inputSr: sampleRate, newSession: true });
       if (session !== sessionRef.current) return;
+      if (isBani) paathVoiceRef.current.opened();
       followerRef.current = follower;
     } catch (e) {
       if (session !== sessionRef.current) return;
@@ -4874,6 +4880,7 @@ const VoiceFollow = () => {
         const prevBefore = prevShabadRef.current;
         phaseRef.current = 'following';
         lastVerseRef.current = null;
+        if (baniId != null) paathVoiceRef.current.opened();
         followerRef.current = follower;
         // The panel shows the new Shabad's standing at once (a lock is strong evidence);
         // the first following decode replaces this a moment later.

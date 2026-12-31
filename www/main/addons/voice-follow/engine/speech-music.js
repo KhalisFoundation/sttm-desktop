@@ -20,6 +20,7 @@ const URL =
 const SPEECH = [0, 1, 2, 3];
 const MUSIC = [132, 133];
 const SINGING = [24, 27];
+const TABLA = [165];
 
 let ortModule = null;
 const ort = () => {
@@ -101,7 +102,7 @@ function ensure() {
 }
 
 // pcm: Float32Array of mono audio at sampleRate (about 2 s). Resolves { speech, music,
-// singing } (mean class scores) or null when the model is not loaded.
+// singing, tabla } (mean class scores) or null when the model is not loaded.
 async function classify(raw, sampleRate) {
   if (!session || !raw) return null;
   const pcm = sampleRate && sampleRate !== 16000 ? resampleTo16k(raw, sampleRate) : raw;
@@ -118,7 +119,7 @@ async function classify(raw, sampleRate) {
     }
     return s / (n || 1);
   };
-  return { speech: mean(SPEECH), music: mean(MUSIC), singing: mean(SINGING) };
+  return { speech: mean(SPEECH), music: mean(MUSIC), singing: mean(SINGING), tabla: mean(TABLA) };
 }
 
 const loaded = () => !!session;

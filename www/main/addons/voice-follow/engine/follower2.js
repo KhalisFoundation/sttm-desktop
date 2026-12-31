@@ -120,6 +120,12 @@ const setEarlyStop = (stop) => {
   setEarlyChange(EARLY_STOPS[at].words, EARLY_STOPS[at].wait);
   return at;
 };
+// The Bani being followed is sung as kirtan just now (heard, see components/paathVoice.js): the
+// next pangti then goes up as at Normal, whatever the choice.
+let paathSung = false;
+const setPaathSung = (on) => {
+  paathSung = !!on;
+};
 const earlyChange = () => earlyWords;
 const earlyWaiting = () => earlyWait;
 // Sung Banis (kirtan-style, not read): Asa di Vaar (BaniDB Bani 90). Ragis repeat a pauri
@@ -551,8 +557,8 @@ class FollowerV2 {
   // word(s) are being heard, and the pangti was really being read (a fix inside it before
   // that, unless it is a short one), the next pangti goes up. Returns that pangti, or -1.
   earlyFrom(Lc) {
-    // Read Banis only: never a sung Bani or Aarti, and never Akhand Paath (not measured there).
-    const words = this.readBani && !this.c.akhand ? earlyWords : 0;
+    // Read Banis only: never a sung Bani or Aarti, nor one sung just now, and never Akhand Paath (not measured there).
+    const words = this.readBani && !this.c.akhand && !paathSung ? earlyWords : 0;
     if (!words) return -1;
     const { c, cur } = this;
     if (this.prog.line !== cur) this.prog = { line: cur, mid: false };
@@ -920,6 +926,7 @@ module.exports = {
   heardUnits,
   setEarlyChange,
   setEarlyStop,
+  setPaathSung,
   earlyChange,
   earlyWaiting,
   EARLY_STOPS,
