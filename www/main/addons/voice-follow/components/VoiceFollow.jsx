@@ -261,6 +261,7 @@ const {
   wahegurusTurn,
   hasGuruName,
   nameOfVerse,
+  onlyNameOfVerse,
   sharesNameWords,
 } = require('./guruNames');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
@@ -3104,6 +3105,10 @@ const VoiceFollow = () => {
   };
   // How well the latest transcript, without a call's own words, matches this pangti (0 to 1).
   // (Or without the words of a Guru Sahib's name: beside = besideName.)
+  const ngLastText = () => {
+    const { texts } = ngRef.current;
+    return texts.length ? texts[texts.length - 1].text : '';
+  };
   const ngBesideCall = (verse, without = besideCall) => {
     const { texts } = ngRef.current;
     const last = texts[texts.length - 1];
@@ -3188,20 +3193,21 @@ const VoiceFollow = () => {
         return true;
       }
       // A Guru Sahib's name is said with Dhan: no other Shabad or Bani opens over it, unless its pangti is
-      // clearly heard beside the name, or has that very name itself. Between two names, the slide still up, that
+      // clearly heard beside the name, or has that very name itself and more is heard than the name. Between two names, the slide still up, that
       // holds for a pangti with the same words as the names; any other Shabad opens as always.
       if (
         !opts.promote &&
         !opts.window &&
         cand.shabadId !== currentShabadIdRef.current &&
         !(paathSeqRef.current && paathSeqRef.current.on) &&
-        (guruNow(ng.names, now, spokenOn(ng.sm, now)) != null ||
-          (ng.ours &&
-            ng.guru != null &&
-            !namesOver(ng.names, now) &&
-            sharesNameWords(anvaad.unicode(cand.verse || '')))) &&
-        !nameOfVerse(ng.names, cand.verseId) &&
-        ngBesideCall(cand.verse, besideName) < CALL_FIT_SHABAD
+        (onlyNameOfVerse(ng.names, now, cand.verseId, ngLastText()) ||
+          ((guruNow(ng.names, now, spokenOn(ng.sm, now)) != null ||
+            (ng.ours &&
+              ng.guru != null &&
+              !namesOver(ng.names, now) &&
+              sharesNameWords(anvaad.unicode(cand.verse || '')))) &&
+            !nameOfVerse(ng.names, cand.verseId) &&
+            ngBesideCall(cand.verse, besideName) < CALL_FIT_SHABAD))
       ) {
         switchCandRef.current = null; // the switch judge starts over
         backstopRef.current = null;

@@ -19,8 +19,16 @@ const NAMES_HEARD = [
   [`ਅ${S}ਮ${S}ਰ${S}ਦ${S}ਾ?${S}ਸ${S}ੁ?`, SAHIB],
   [`ਰ${S}ਾ${S}ਮ${S}ਦ${S}ਾ?${S}ਸ${S}ੁ?`, SAHIB],
   [`ਅ${S}ਰ${S}[ਜਝ]${S}ੁ?${S}ਨ${S}ੁ?`, DEV],
-  [`ਹ${S}ਰ${S}ਿ?${S}ਗ${S}[ੋੁ]*${S}ਬ${S}ਿ?${S}[ੰਂ]?${S}ਦ(?:${S}${SINGH})?`, SAHIB], // the model hears ਸਿੰਘ here too
-  [`ਹ${S}ਰ${S}ਿ?${S}ਰ${S}ਾ${S}[ਇਏਯ]`, SAHIB],
+  // ਹਰਿ is often heard as ਹਰੂ, ਹੂ or ਰੂ after ਗੁਰੂ, and ਸਿੰਘ after the name
+  [
+    `(?:ਹ${S}ਰ${S}[ਿੁੂ]?|ਹ${S}[ਿੁੂ]|ਰ${S}[ਿੁੂ])${S}ਗ${S}[ੋੁ]*${S}ਬ${S}ਿ?${S}[ੰਂ]?${S}ਦ(?:${S}${SINGH})?`,
+    SAHIB,
+  ],
+  // ਹਰਿ ਰਾਇ is often heard with one ਰ; then ਇ, or ਸਾਹਿਬ, has to follow
+  [
+    `ਹ${S}ਰ${S}ਿ?${S}(?:ਰ${S}ਾ${S}[ਇਏਯ]|ਰ?${S}ਾ${S}(?:[ਇਏਯ]|(?=(?:ਸ${S}[ਾਿ]?${S}ਹ?${S}ਿ?${S})?ਬ)))`,
+    SAHIB,
+  ],
   [`ਹ${S}ਰ${S}ਿ?${S}ਕ${S}(?:੍${S}ਰ|ਰ)?${S}ਿ?${S}[ਸ\\u0a36]${S}਼?${S}ਨ`, SAHIB],
   [`ਤ${S}ੇ${S}(?:ਗ${S}਼?|\u0a5a)${S}(?:ਬ|ਭ)${S}ਹ?${S}ਾ?${S}ਦ?${S}[ੁੂ]?${S}ਰ?`, SAHIB],
   [`ਗ${S}[ੋੁ]*${S}ਬ${S}ਿ?${S}[ੰਂ]?${S}ਦ${S}${SINGH}`, SAHIB],
@@ -95,13 +103,44 @@ const besideName = (text) =>
     String(text || ''),
   );
 
-const createGuruNames = () => ({ heard: [], dhanAt: 0, at: 0, now: null });
+// Is more heard than this name: other words of a Shabad? A word counts when it has a letter that is not in
+// the name, ਧੰਨ ਸ੍ਰੀ ਗੁਰੂ or ਸਾਹਿਬ ਜੀ (the model hears pieces of them in many ways). Heard text only.
+const MORE_MIN = 6; // letters in those words
+const AROUND_NAME = 'ਧਨਸਰਗਹਬਜ';
+const NAME_LETTERS = [
+  'ਨਕਦਵ',
+  'ਅਗਦਵ',
+  'ਅਮਰਦਸ',
+  'ਰਮਦਸ',
+  'ਅਰਜਨਦਵ',
+  'ਹਰਗਬਦਘ',
+  'ਹਰਇ',
+  'ਹਰਕਸ਼ਨ',
+  'ਤਗਬਹਦਰ',
+  'ਗਬਦਸਘ',
+  'ਗਰਥ',
+];
+const moreThanName = (text, guru) =>
+  besideName(text)
+    .split(/\s+/)
+    .map((w) => w.match(/[\u0a05-\u0a39]/g) || [])
+    .filter((w) => w.some((c) => !(AROUND_NAME + NAME_LETTERS[guru]).includes(c)))
+    .flat().length >= MORE_MIN;
+
+const createGuruNames = () => ({ heard: [], harAt: 0, dhanAt: 0, at: 0, now: null });
 
 function noteNames(s, now, text) {
   const t = String(text || '');
   if (DHAN_HEARD.test(t)) s.dhanAt = now; // eslint-disable-line no-param-reassign
   const n = nameIn(t);
   if (n) {
+    // Guru Hargobind Sahib Ji's name is often heard without its ਹਰਿ, as Guru Gobind Singh Ji's: while it was
+    // heard as it is a moment ago, it is still that name.
+    if (n.guru === 5)
+      s.harAt = now; // eslint-disable-line no-param-reassign
+    else if (n.guru !== 9)
+      s.harAt = 0; // eslint-disable-line no-param-reassign
+    else if (s.harAt && now - s.harAt <= NAME_W) n.guru = 5;
     s.heard.push({ t: now, ...n });
     s.at = now; // eslint-disable-line no-param-reassign
   }
@@ -172,6 +211,17 @@ const nameOfVerse = (s, verseId) => {
   return NAME_VERSES.has(verseId) && (!last || last.guru === NAME_VERSES.get(verseId));
 };
 
+// Only the name is heard now, and this pangti is the same Guru Sahib's: nothing yet says it is that pangti.
+const onlyNameOfVerse = (s, now, verseId, text) => {
+  const last = s.heard[s.heard.length - 1];
+  return (
+    !!last &&
+    now - last.t <= NAME_KEEP_MS &&
+    nameOfVerse(s, verseId) &&
+    !moreThanName(text, last.guru)
+  );
+};
+
 // Is this the text Autopilot's own slide has now (guru: whose name, or null for Waheguru)? The same words as
 // an announcement (the Dhan Guru buttons), another name, or Waheguru over the name are the sevadaar's slide.
 const isOurText = (slideStrings, { text, isAnnouncement, guru }) =>
@@ -197,5 +247,7 @@ module.exports = {
   wahegurusTurn,
   hasGuruName,
   nameOfVerse,
+  moreThanName,
+  onlyNameOfVerse,
   sharesNameWords,
 };
