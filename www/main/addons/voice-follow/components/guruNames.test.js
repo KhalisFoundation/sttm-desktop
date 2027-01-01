@@ -6,6 +6,7 @@ const anvaad = require('anvaad-js');
 const { slideStrings } = require('../../../common/constants/slidedb');
 const {
   isOurText,
+  ourSlideSays,
   nameIn,
   besideName,
   createGuruNames,
@@ -163,6 +164,17 @@ describe('guruListed', () => {
     namePicked(s, 8000);
     assert.equal(namesOver(s, 17900), false);
     assert.equal(namesOver(s, 18000), true);
+  });
+});
+
+describe('ourSlideSays', () => {
+  it("a Guru Sahib's name while its slide is up, otherwise Waheguru", () => {
+    slideStrings.dhanguruStrings.forEach(({ gurmukhi }) =>
+      assert.equal(ourSlideSays(slideStrings, gurmukhi), gurmukhi),
+    );
+    ['', undefined, slideStrings.waheguru].forEach((text) =>
+      assert.equal(ourSlideSays(slideStrings, text), slideStrings.waheguru),
+    );
   });
 });
 

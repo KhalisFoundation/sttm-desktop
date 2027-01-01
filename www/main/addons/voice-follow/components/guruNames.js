@@ -290,6 +290,10 @@ const isOurText = (slideStrings, { text, isAnnouncement, guru }) =>
   !isAnnouncement &&
   text === (guru == null ? slideStrings.waheguru : slideStrings.dhanguruStrings[guru].gurmukhi);
 
+// What Autopilot's slide says while this is the slide's text, for the panel: a Guru Sahib's name, or Waheguru.
+const ourSlideSays = (slideStrings, text) =>
+  slideStrings.dhanguruStrings.some((x) => x.gurmukhi === text) ? text : slideStrings.waheguru;
+
 // Does this pangti have the same words as what is said: ਗੁਰ with ਧੰਨ or a Guru Sahib's name? While the name is
 // said again and again it can match by those words alone. The pangti is only read, as the database has it.
 const SAME_WORDS =
@@ -298,6 +302,7 @@ const sharesNameWords = (pangti) => /ਗੁਰ/.test(pangti) && SAME_WORDS.test(
 
 module.exports = {
   isOurText,
+  ourSlideSays,
   nameIn,
   besideName,
   createGuruNames,
