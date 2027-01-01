@@ -1,4 +1,4 @@
-// Who uses Khalis Autopilot here: Gurdwara Sahib, email and phone number, one of the last two being enough
+// Who uses Khalis Autopilot here: the sevadaar's name, Gurdwara Sahib, email and phone number, one of the last two being enough
 // (../accessRequest.js). Asked once on the Autopilot tab (AutopilotGate.jsx), and edited from there while
 // approval is awaited, or from the settings (AutopilotSettingsPanel.jsx).
 import React, { useState } from 'react';
@@ -10,6 +10,12 @@ import { saveAutopilotRequest, savedAutopilotDetails } from '../../../gradual-re
 const t = (key) => i18n.t(`VOICE_FOLLOW.${key}`);
 
 const FIELDS = [
+  {
+    name: 'sevadaar',
+    icon: 'fa-user',
+    label: 'DETAILS_SEVADAAR',
+    hint: 'DETAILS_SEVADAAR_HINT',
+  },
   {
     name: 'gurdwara',
     icon: 'fa-map-marker',
@@ -49,7 +55,7 @@ const DetailsForm = ({ button, onSaved, onCancel }) => {
     <form className="vf-ap-form" onSubmit={onSubmit} noValidate>
       {FIELDS.map(({ name, type = 'text', icon, label, hint }, index) => {
         // With neither an email nor a phone number, both are marked and the email says why.
-        const noContact = name !== 'gurdwara' && wrong.includes('contact');
+        const noContact = (name === 'email' || name === 'phone') && wrong.includes('contact');
         const isWrong = noContact || wrong.includes(name);
         const error = noContact ? 'CONTACT' : name.toUpperCase();
         return (

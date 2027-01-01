@@ -1,16 +1,17 @@
-// The details a sevadaar gives the first time the Autopilot tab is opened: the Gurdwara Sahib, an email
-// and a phone number (one of the two is enough). Asked once per computer where the level is 'open' (the
+// The details a sevadaar gives the first time the Autopilot tab is opened: their name, the Gurdwara Sahib,
+// an email and a phone number (one of the two is enough). Asked once per computer where the level is 'open' (the
 // default), 'details' or 'approval'. Autopilot starts once they are given, with or without internet;
 // where it is 'approval' it opens once we approve the request (rules: access.js).
 //
 // The app holds no key. The details go to the STTM API, which keeps one row for each computer (`id`), as
 //   PUT /autopilot-users/<id> { name, email, phone, approved, releaseVersion }
+// (`name` is the Gurdwara Sahib with the sevadaar's name after it in brackets: the server has one name)
 // and the server answers { "data": { "approved": true | false } }. `approved` is false where the level is
 // 'approval'; the server takes it only from the first save. Until approved, the same request is sent again
 // at each check, which is how an approval reaches the computer. Edited details and a new version of the
 // app are sent once more under the same `id`, and an approval already given stays. What could not be sent
 // stays saved and goes at the next check.
-const MAX = { gurdwara: 120, email: 120, phone: 40 }; // the server takes no longer phone number
+const MAX = { sevadaar: 60, gurdwara: 120, email: 120, phone: 40 }; // the server takes no longer phone number
 
 const text = (value) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '');
 
@@ -22,22 +23,24 @@ const isPhone = (value) => {
 
 // The details of a saved request. An earlier version kept one `contact`, a phone number or an email.
 const detailsOf = (saved) => {
-  const { gurdwara = '', email = '', phone = '', contact = '' } = saved || {};
-  if (email || phone || !contact) return { gurdwara, email, phone };
+  const { sevadaar = '', gurdwara = '', email = '', phone = '', contact = '' } = saved || {};
+  if (email || phone || !contact) return { sevadaar, gurdwara, email, phone };
   return isEmail(contact)
-    ? { gurdwara, email: contact, phone }
-    : { gurdwara, email, phone: contact };
+    ? { sevadaar, gurdwara, email: contact, phone }
+    : { sevadaar, gurdwara, email, phone: contact };
 };
 
 // { details, wrong }: the details as they will be kept, and the names of the fields still to fix
 // ('contact': neither an email nor a phone number was given).
 const checkDetails = (given) => {
   const details = {
+    sevadaar: text(given && given.sevadaar).slice(0, MAX.sevadaar),
     gurdwara: text(given && given.gurdwara).slice(0, MAX.gurdwara),
     email: text(given && given.email).slice(0, MAX.email),
     phone: text(given && given.phone).slice(0, MAX.phone),
   };
   const wrong = [];
+  if (details.sevadaar.length < 2) wrong.push('sevadaar');
   if (details.gurdwara.length < 2) wrong.push('gurdwara');
   if (details.email && !isEmail(details.email)) wrong.push('email');
   if (details.phone && !isPhone(details.phone)) wrong.push('phone');
@@ -61,8 +64,9 @@ const needsSending = (saved, level, version) => {
 };
 
 const bodyFor = (saved, level, version) => {
-  const { gurdwara, email, phone } = detailsOf(saved);
-  return { name: gurdwara, email, phone, approved: level !== 'approval', releaseVersion: version };
+  const { sevadaar, gurdwara, email, phone } = detailsOf(saved);
+  const name = sevadaar ? `${gurdwara} (${sevadaar})` : gurdwara;
+  return { name, email, phone, approved: level !== 'approval', releaseVersion: version };
 };
 
 const sameDetails = (a, b) => {
