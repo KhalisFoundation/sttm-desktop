@@ -120,7 +120,7 @@ async function createDriver({
   const state = {
     app: appState,
     navigator: initialNavigator,
-    userSettings: { baniLength: 'short' },
+    userSettings: { baniLength: 'short', ...userSettings },
   };
   // Every state setter reports to onState(value, setterName): the name is the one the component
   // gives the setter (see the useState marker in load), so a test can say which state changed.

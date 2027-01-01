@@ -9,6 +9,7 @@ import { RESULTS_TRANSLIT, resultsTranslitChoice } from '../../../common/utils/r
 
 const speechChoice = require('../engine/model-choice');
 const speechModel = require('../engine/speech-model');
+const { PAUSE_PICKS, PAUSE_NEVER, pausePick } = require('./pauseSlide');
 const { settings } = require('../../../../configs/user-settings.json');
 
 const Row = ({ id, label, note, tip, on, onChange }) => (
@@ -89,8 +90,13 @@ export const SpeechModelPick = () => {
 
 // The options as they are now, and what changes them.
 export const useAutopilotOptions = () => {
-  const { autopilotTransliteration, akhandpatt, autopilotPaathEarly, currentWorkspace } =
-    useStoreState((state) => state.userSettings);
+  const {
+    autopilotTransliteration,
+    akhandpatt,
+    autopilotPaathEarly,
+    autopilotPauseSlide,
+    currentWorkspace,
+  } = useStoreState((state) => state.userSettings);
   const actions = useStoreActions((all) => all.userSettings);
   const paathEarly = PAATH_EARLY_SECONDS[Number(autopilotPaathEarly)]
     ? Number(autopilotPaathEarly)
@@ -105,10 +111,12 @@ export const useAutopilotOptions = () => {
     paathEarlyText: paathEarly
       ? i18n.t('VOICE_FOLLOW.MENU.PAATH_EARLY_SOONER', { seconds: PAATH_EARLY_SECONDS[paathEarly] })
       : i18n.t('VOICE_FOLLOW.MENU.PAATH_EARLY_NAME_0'),
+    pause: pausePick(autopilotPauseSlide),
     twoModels: !!speechModel.stream(), // nothing to choose in a build with one speech model
     setTranslit: actions.setAutopilotTransliteration,
     setScrollMode: actions.setAkhandpatt,
     setPaathEarly: actions.setAutopilotPaathEarly,
+    setPause: actions.setAutopilotPauseSlide,
   };
 };
 
@@ -120,6 +128,7 @@ export const useOptionsChanged = (options) => {
   return (
     options.translit !== 'none' ||
     options.paathEarlyChanged ||
+    options.pause !== 0 ||
     (options.twoModels && speechPick !== 'auto')
   );
 };
@@ -223,6 +232,38 @@ export const PaathEarlyPick = ({ options }) => {
   );
 };
 
+// In a pause between pangtis, in Simran or in Katha: when the Waheguru slide covers the last pangti.
+// Ardas always has it.
+export const PauseSlidePick = ({ options }) => {
+  const t = (k) => i18n.t(`VOICE_FOLLOW.MENU.${k}`);
+  return (
+    <div className="vf-pick" title={t('PAUSE_TIP')}>
+      <div className="vf-pick-head">
+        <span id="vf-opt-pause-label">{t('PAUSE')}</span>
+      </div>
+      <div className="vf-speech-picks" role="radiogroup" aria-labelledby="vf-opt-pause-label">
+        {PAUSE_PICKS.map((n) => {
+          const name = n === PAUSE_NEVER ? 'NEVER' : n;
+          return (
+            <button
+              key={name}
+              type="button"
+              id={`vf-opt-pause-${String(name).toLowerCase()}`}
+              role="radio"
+              aria-checked={options.pause === n}
+              title={t(`PAUSE_${name}_TIP`)}
+              className={classNames('vf-chip', options.pause === n && 'vf-chip-on')}
+              onClick={() => options.setPause(n)}
+            >
+              {t(`PAUSE_${name}`)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 const optionsShape = {
   options: PropTypes.shape({
     notesAsTips: PropTypes.bool,
@@ -230,11 +271,14 @@ const optionsShape = {
     scrollMode: PropTypes.bool,
     paathEarly: PropTypes.number,
     paathEarlyText: PropTypes.string,
+    pause: PropTypes.number,
     setTranslit: PropTypes.func,
     setScrollMode: PropTypes.func,
     setPaathEarly: PropTypes.func,
+    setPause: PropTypes.func,
   }).isRequired,
 };
 TranslitPick.propTypes = optionsShape;
 ScrollModeRow.propTypes = optionsShape;
 PaathEarlyPick.propTypes = optionsShape;
+PauseSlidePick.propTypes = optionsShape;

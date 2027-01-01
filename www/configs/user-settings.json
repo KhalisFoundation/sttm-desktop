@@ -438,6 +438,11 @@
       "dontApplyClass": true,
       "initialValue": 4
     },
+    "autopilot-pause-slide": {
+      "title": "AUTOPILOT_PAUSE_SLIDE",
+      "dontApplyClass": true,
+      "initialValue": 0
+    },
     "improve-voice-follow": {
       "title": "IMPROVE_VOICE_FOLLOW",
       "dontApplyClass": true,
