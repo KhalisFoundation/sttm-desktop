@@ -105,7 +105,7 @@ function SearchHeader() {
           <>
             {width < breakpoint ? (
               <div className="search-select">
-                <select onChangeCapture={handleSearchType}>
+                <select value={currentSearchType} onChange={handleSearchType}>
                   {gurmukhiSearchTypes.map((value) => (
                     <option key={value} value={value}>
                       {i18n.t(`SEARCH.${gurmukhiSearchText[value]}`)}

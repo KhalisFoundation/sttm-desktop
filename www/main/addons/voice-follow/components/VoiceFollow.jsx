@@ -212,6 +212,7 @@ const {
 } = require('./simran');
 // Guru Sahibaan's names said with Dhan: the slide of that name, unit-tested in guruNames.test.js.
 const {
+  isOurText,
   nameIn,
   besideName,
   createGuruNames,
@@ -451,7 +452,6 @@ const NG_SIMRAN_BACK_MS = 1500;
 const NG_NAME_WAHEGURU_ROW = 3; // this many Waheguru in a row after a Guru Sahib's name: the Waheguru slide again
 // The slides of the Dhan Guru buttons (Insert pane), in their order.
 const guruSlide = (guru) => slideStrings.dhanguruStrings[guru].gurmukhi;
-const isGuruSlide = (text) => slideStrings.dhanguruStrings.some((x) => x.gurmukhi === text);
 // The Fateh said aloud (simran.js): the Waheguru slide NG_FATEH_WAIT_MS after it, when nobody is
 // singing (the speech-music classifier) and the Shabad on screen has not been sung or read again
 // since; not once it is NG_FATEH_KEEP_MS old. (A ragi says it mid-kirtan too: Renton rn56, where
@@ -3712,9 +3712,8 @@ const VoiceFollow = () => {
     // The sevadaar put their own slide over ours: it is theirs now, never ours to take down.
     // (In shadow mode our slide is never on the real screen, so the real one says nothing.)
     if (shadowing()) return;
-    // (The Dhan Guru buttons put the same names up in announcement style.)
-    if (isAnnouncement || (miscSlideText !== slideStrings.waheguru && !isGuruSlide(miscSlideText)))
-      ngTheirSlide();
+    const { guru } = ngRef.current;
+    if (!isOurText(slideStrings, { text: miscSlideText, isAnnouncement, guru })) ngTheirSlide();
   }, [miscSlideText, isAnnouncement]);
   // The sevadaar took over during a hold (cleared the Waheguru slide, or opened a Shabad or Bani
   // by hand): the hold is over and the screen is theirs.

@@ -31,6 +31,20 @@ async function until(what, seconds, check) {
 
 /* The functions below run inside the app's windows. */
 /* eslint-disable no-underscore-dangle */
+const searchType = () => {
+  const list = document.querySelector('.search-select select');
+  const picked = list || document.querySelector('.search-type-checkbox:checked');
+  return {
+    list: !!list,
+    shown: picked && Number(picked.value),
+    used: window.__store.getState().navigator.currentSearchType,
+  };
+};
+const pickSearchType = (value) => {
+  const list = document.querySelector('.search-select select');
+  list.value = value;
+  list.dispatchEvent(new Event('change', { bubbles: true }));
+};
 const setUp = () => {
   const loaded = (end) => require.cache[Object.keys(require.cache).find((f) => f.endsWith(end))];
   window.__store = loaded('/common/store/GlobalState.js').exports.default;
@@ -275,6 +289,30 @@ async function checks(app, viewer, errors, key) {
     await sleep(150);
     await click('.search-list');
     await viewerShows('its first pangti', (s) => s.verse === ids[0] && s.seen);
+  });
+
+  await check('Search type: Anywhere to begin with, also in a narrow window', async () => {
+    const same = (list, n) => async () => {
+      const t = await app(searchType);
+      return t.list === list && t.shown === n && t.used === n;
+    };
+    const widen = (w) =>
+      app.send('Emulation.setDeviceMetricsOverride', {
+        width: w,
+        height: height || 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+    await widen(1600);
+    await until('Anywhere in a wide window', 5, same(false, 1));
+    await widen(1366);
+    await until('Anywhere in a narrow window', 5, same(true, 1));
+    await app(pickSearchType, '0');
+    await until('First Letter (Start) picked', 5, same(true, 0));
+    await app(pickSearchType, '1');
+    await until('Anywhere again', 5, same(true, 1));
+    if (height) await widen(width);
+    else await app.send('Emulation.clearDeviceMetricsOverride');
   });
 
   await check('Arrow keys and a click move the slide', async () => {
