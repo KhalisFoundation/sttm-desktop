@@ -173,6 +173,14 @@ const speedInUse = () => {
   const { EARLY_STOPS, earlyChange, earlyWaiting } = require.cache[file].exports;
   return EARLY_STOPS.findIndex((s) => s.words === earlyChange() && s.wait === earlyWaiting());
 };
+// The speech model that hears now, and how many windows it answered since this was asked last.
+const speechNow = () => {
+  const loaded = (end) =>
+    require.cache[Object.keys(require.cache).find((f) => f.endsWith(end))].exports;
+  const model = loaded('/engine/model-choice.js').loaded();
+  const perf = loaded('/voice-follow/engine/index.js').perfStats();
+  return { mode: model && (model.stream ? 'stream' : 'full'), windows: perf ? perf.windows : 0 };
+};
 const overlayPort = () =>
   // eslint-disable-next-line global-require
   require('@electron/remote').getGlobal('overlayPort');
@@ -707,6 +715,37 @@ async function checks(app, viewer, errors, key) {
       if ((await app(appState)).overview) throw new Error('the Shabad overview stayed up');
       return `found in ${took} s`;
     });
+
+    await check(
+      'Performance mode changes while Autopilot listens, with the Shabad on screen',
+      async () => {
+        const sung = key.shabads.flatMap((s) => s.ids.map(String)); // the recording changes Shabad too
+        const { mode } = await app(speechNow);
+        const went = [];
+        const changeTo = async (next) => {
+          const t = Date.now();
+          await click(`#vf-opt-speech-${next}`);
+          await until(`${next} to listen`, 20, async () => {
+            const now = await app(speechNow);
+            return now.mode === next && now.windows > 0;
+          });
+          went.push(`${next} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+          await app(speechNow);
+          await sleep(4000);
+          if ((await app(speechNow)).windows < 3) throw new Error(`${next} hears nothing`);
+          if (!(await app(count, '.vf2-stop'))) throw new Error('Autopilot stopped');
+          const now = await app(appState);
+          if (!sung.includes(String(now.shabad)) || now.slideUp)
+            throw new Error('the Shabad left the screen');
+        };
+        await click('#vf-settings-gear');
+        await changeTo(mode === 'full' ? 'stream' : 'full');
+        await changeTo(mode);
+        await click('#vf-opt-speech-auto');
+        await click('#vf-settings-gear');
+        return went.join(', ');
+      },
+    );
 
     await check('Voice Autopilot stops', async () => {
       await click('.vf2-stop');
