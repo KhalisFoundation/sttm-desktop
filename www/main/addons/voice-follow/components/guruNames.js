@@ -133,6 +133,12 @@ const isOurText = (slideStrings, { text, isAnnouncement, guru }) =>
   !isAnnouncement &&
   text === (guru == null ? slideStrings.waheguru : slideStrings.dhanguruStrings[guru].gurmukhi);
 
+// Does this pangti have the same words as what is said: ਗੁਰ with ਧੰਨ or a Guru Sahib's name? While the name is
+// said again and again it can match by those words alone. The pangti is only read, as the database has it.
+const SAME_WORDS =
+  /ਧੰਨ|ਧਨੁ|ਨਾਨਕ|ਅੰਗਦ|ਅਮਰ ?ਦਾਸ|ਰਾਮ ?ਦਾਸ|ਅਰਜਨ|ਅਰਜਣ|ਅਰਜੁਨ|ਅਰਜੁਣ|ਗੋਬਿੰਦ|ਗੁਬਿੰਦ|ਹਰਿ ?ਰਾਇ|ਹਰਿ ?ਕ੍ਰਿਸ|ਤੇਗ|ਗ੍ਰੰਥ/; // as the database spells them
+const sharesNameWords = (pangti) => /ਗੁਰ/.test(pangti) && SAME_WORDS.test(pangti);
+
 module.exports = {
   isOurText,
   nameIn,
@@ -143,4 +149,5 @@ module.exports = {
   namesOver,
   wahegurusTurn,
   hasGuruName,
+  sharesNameWords,
 };

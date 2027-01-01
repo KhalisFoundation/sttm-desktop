@@ -221,6 +221,7 @@ const {
   namesOver,
   wahegurusTurn,
   hasGuruName,
+  sharesNameWords,
 } = require('./guruNames');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
 const {
@@ -3132,13 +3133,18 @@ const VoiceFollow = () => {
         return true;
       }
       // A Guru Sahib's name is said with Dhan: no other Shabad or Bani opens over it, unless its pangti is
-      // clearly heard beside the name, or has such a name itself.
+      // clearly heard beside the name, or has such a name itself. Between two names, the slide still up, that
+      // holds for a pangti with the same words as the names; any other Shabad opens as always.
       if (
         !opts.promote &&
         !opts.window &&
         cand.shabadId !== currentShabadIdRef.current &&
         !(paathSeqRef.current && paathSeqRef.current.on) &&
-        guruNow(ng.names, now, spokenOn(ng.sm, now)) != null &&
+        (guruNow(ng.names, now, spokenOn(ng.sm, now)) != null ||
+          (ng.ours &&
+            ng.guru != null &&
+            !namesOver(ng.names, now) &&
+            sharesNameWords(anvaad.unicode(cand.verse || '')))) &&
         !hasGuruName([cand.verseId]) &&
         ngBesideCall(cand.verse, besideName) < CALL_FIT_SHABAD
       ) {

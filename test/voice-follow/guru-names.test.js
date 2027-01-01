@@ -5,12 +5,23 @@ const assert = require('node:assert/strict');
 const anvaad = require('anvaad-js');
 const { diwan, SHABAD, OTHER, SPOKEN, SUNG, userData } = require('./diwan');
 const { slideStrings } = require('../../www/main/common/constants/slidedb');
+const { sharesNameWords } = require('../../www/main/addons/voice-follow/components/guruNames');
+const { readCorpus } = require('../../www/main/addons/voice-follow/engine/retrieval/read-corpus');
 
 const NAMES = slideStrings.dhanguruStrings.map((x) => anvaad.unicode(x.gurmukhi));
 const [NANAK, GOBIND_SINGH] = [NAMES[0], NAMES[9]];
 const WAHEGURU = `${anvaad.unicode(slideStrings.waheguru)} `.repeat(6).trim();
 const NAME_SHABAD = 499; // one of its pangtis has Guru Nanak Dev Ji's name
 const opts = { skip: !userData };
+
+test('sharesNameWords: read from the database by verse ID', opts, async () => {
+  const by = new Map((await readCorpus(userData)).map((r) => [r.verseId, r]));
+  const shares = (id) => sharesNameWords(by.get(id).text);
+  assert.equal(shares(201258), true, 'Dhan and Guru');
+  assert.equal(shares(204443), true, 'Guru and a name');
+  assert.equal(shares(55613), false, 'Guru alone');
+  assert.equal(shares(13423), false, 'Dhan alone');
+});
 
 test('a name sung: its slide within a few seconds, and the next name its own', opts, async (t) => {
   const { hear, guruUp, why } = await diwan(t);
