@@ -109,7 +109,7 @@ const cpuSample = () =>
 // Warm model: load the speech model (ONNX session + the ~1-2 s performance self-test) in
 // the background once per window, after the index is up or when the Autopilot tab is first
 // shown, so Start never pays it. Idle priority, and not while the computer is busy (same
-// bar as the hidden run's CPU guard). Only a model that is already here: this never downloads one.
+// bar as the hidden run's CPU guard). Only when the model that runs is already here.
 const WARM_MODEL_DELAY_MS = 2000;
 // A busy computer gets up to a minute of grace, then the model loads anyway (a Start would
 // load it in the foreground otherwise). os.cpus() can read as fully busy inside a sandboxed

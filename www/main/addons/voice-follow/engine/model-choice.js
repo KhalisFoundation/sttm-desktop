@@ -1,4 +1,5 @@
-// Which of the two speech models this computer runs. Only the one that runs is downloaded.
+// Which of the two speech models this computer runs. Both are downloaded, the one that runs first, so
+// that changing between them is quick.
 //
 //   full    the pack in voice-follow/speech-pack: hears the last 10 s or 4 s again at every step
 //   stream  the pack in voice-follow/speech-pack-stream: the same speech model exported for streaming; it

@@ -81,7 +81,18 @@ async function fixture(t, { type = 'renderer', serve, model, stream = null } = {
   );
   const models = path.join(profile, 'voice-follow', 'models');
   const dest = path.join(models, `${source.sha256.slice(0, 12)}-model.onnx`);
-  return { manager: mod.exports, root, profile, temporary, models, dest, source, active, asked };
+  return {
+    manager: mod.exports,
+    root,
+    profile,
+    temporary,
+    models,
+    dest,
+    source,
+    active,
+    stream,
+    asked,
+  };
 }
 
 const whole = (req, res) => {
@@ -224,6 +235,70 @@ test('the model of an earlier version is removed, the other model of this one st
   await f.manager.ensureModel();
   assert.deepEqual(fs.readdirSync(f.models).sort(), [light, path.basename(f.dest)].sort());
 });
+
+// The other speech model of this version, as large as the first one.
+const LIGHT = { file: 'light.onnx', url: 'https://models.test/light.onnx' };
+const both = (serve) => ({
+  serve,
+  stream: { onnx: null, download: { ...LIGHT, bytes: CONTENT.length, sha256: sha(CONTENT) } },
+});
+test('all models are downloaded, each once, without a progress bar for what nobody waits for', async (t) => {
+  const f = await fixture(t, both(whole));
+  await f.manager.ensureModel();
+  assert.deepEqual(
+    f.asked.map((a) => a.url),
+    ['/model.onnx'],
+  );
+  const seen = [];
+  f.manager.onDownload((p) => seen.push(p));
+  await f.manager.fetchAll();
+  await f.manager.fetchAll();
+  assert.deepEqual(
+    f.asked.map((a) => a.url),
+    ['/model.onnx', '/light.onnx'],
+  );
+  assert.deepEqual(seen, []);
+  assert.equal(f.manager.isReady(f.stream), true);
+  await f.manager.ensureModel(f.stream); // changing to it: nothing left to download
+  assert.equal(f.asked.length, 2);
+});
+test('changing to a model that is still on its way shows how far it is, and downloads it once', async (t) => {
+  let go;
+  const wait = new Promise((ok) => {
+    go = ok;
+  });
+  const f = await fixture(
+    t,
+    both((req, res) => {
+      if (req.url !== '/light.onnx') {
+        whole(req, res);
+        return;
+      }
+      res.writeHead(200, { 'content-length': CONTENT.length });
+      res.write(CONTENT.subarray(0, 1000));
+      wait.then(() => res.end(CONTENT.subarray(1000)));
+    }),
+  );
+  await f.manager.ensureModel();
+  const quiet = f.manager.fetchAll();
+  const seen = [];
+  f.manager.onDownload((p) => seen.push(p && p.percent));
+  const asked = f.manager.ensureModel(f.stream);
+  go();
+  await Promise.all([quiet, asked]);
+  assert.ok(seen.includes(100));
+  assert.equal(seen[seen.length - 1], null);
+  assert.equal(f.asked.filter((a) => a.url === '/light.onnx').length, 1);
+});
+test('the size named before the first Start is that of all models', async (t) => {
+  const size = (mb) => ({ bytes: mb * 1e6, sha256: sha(CONTENT) });
+  const f = await fixture(t, {
+    model: { onnx: null, download: { file: 'model.onnx', ...size(266) } },
+    stream: { onnx: null, download: { ...LIGHT, ...size(71) } },
+  });
+  assert.equal(f.manager.downloadMb(), 337);
+});
+
 test('a downloaded file that the disk spoiled is removed, a good one stays', async (t) => {
   const f = await fixture(t, { serve: whole });
   await f.manager.ensureModel();

@@ -174,14 +174,27 @@ function isReady() {
   return modelManager.isReady(nextModel());
 }
 
+// What is not here yet once Autopilot can run, in the background: the other speech model, and the
+// classifier if the first Start could not get it. What fails is tried again when the app is next opened,
+// and a model somebody changes to before that is downloaded then (ensureModel).
+async function fetchRest() {
+  await speechMusic.fetchFile().catch(() => {});
+  await modelManager.fetchAll().catch(() => {});
+}
+
 // Ensure the model is present (downloaded at the first Start; the panel follows that with
-// onDownload) and the ONNX session is loaded. Safe to call repeatedly — work happens once.
+// onDownload) and the ONNX session is loaded. The classifier is always needed, so the first Start
+// downloads it at the same time and waits for both; if it cannot be had, Autopilot still starts.
+// Safe to call repeatedly — work happens once.
 async function ready() {
   if (!inferPromise) {
     inferPromise = (async () => {
-      if (!isReady()) speechMusic.fetchFile().catch(() => {}); // optional; tried again while listening
-      const infer = await loadModel();
-      return useModel(infer, false);
+      const classifier = isReady() ? null : speechMusic.fetchFile().catch(() => {});
+      const model = await loadModel();
+      await classifier;
+      const infer = await useModel(model, false);
+      fetchRest();
+      return infer;
     })();
     // If loading fails, clear the cache so a later call can retry.
     inferPromise.catch(() => {
@@ -192,8 +205,9 @@ async function ready() {
   return inferPromise;
 }
 
-// What the next Start downloads, in MB (0 = nothing).
-const downloadMb = () => (loadedInfer ? 0 : modelManager.downloadMb(nextModel()));
+// What the first Start downloads in all, in MB. 0 = the next Start needs no download.
+const downloadMb = () =>
+  loadedInfer || isReady() ? 0 : modelManager.downloadMb() + speechMusic.downloadMb();
 
 // The ONNX session is up (ready() has completed once): a Start pays no model load.
 function isLoaded() {

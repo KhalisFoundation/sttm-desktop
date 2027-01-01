@@ -53,12 +53,15 @@ const isComplete = (file) => {
   }
 };
 
-// Get the file only, while the speech model downloads: a first session then has the classifier too.
+// Get the file only: the first Start waits for it, so that a first session has the classifier too.
 async function fetchFile() {
   const file = filePath();
   if (!isComplete(file)) await modelManager.download(SOURCE, file);
   return file;
 }
+
+// What is still to be downloaded, in MB (0 = nothing).
+const downloadMb = () => (isComplete(filePath()) ? 0 : Math.round(BYTES / 1e6));
 
 let sessionPromise = null;
 let session = null;
@@ -118,4 +121,4 @@ async function classify(raw, sampleRate) {
 
 const loaded = () => !!session;
 
-module.exports = { ensure, fetchFile, classify, loaded };
+module.exports = { ensure, fetchFile, downloadMb, classify, loaded };
