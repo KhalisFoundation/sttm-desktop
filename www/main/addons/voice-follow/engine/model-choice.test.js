@@ -21,7 +21,7 @@ const FULL = { name: 'full', dir: 'x', onnx: 'full.onnx', blank: 0, vocab: ['a']
 const LIGHT = { ...FULL, name: 'light', onnx: 'light.onnx', stream: { chunkFrames: 64 } };
 
 // A fresh app start: new modules, stand-in models. passMs() = time of one 4 s window now.
-function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
+function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false, lightDeaf = false }) {
   const log = [];
   [
     './model-choice',
@@ -69,7 +69,9 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
     }
 
     /* eslint-disable class-methods-use-this */
-    hear() {}
+    hear() {
+      if (this.model.stream && lightDeaf) throw new Error('too long');
+    }
 
     newAudio() {}
     /* eslint-enable class-methods-use-this */
@@ -188,6 +190,17 @@ describe('which speech model runs', () => {
     ms = 340;
     assert.equal((await engine.recheckModel()).model.name, 'light');
     assert.equal(choice.saved().why, 'slow');
+  });
+
+  it('the other model cannot take over after the check: the one in use stays, and the next start works', async () => {
+    let ms = 10;
+    const { engine, choice } = start({ passMs: () => ms, lightDeaf: true });
+    const live = await engine.ready();
+    live.hear(new Float32Array(1600), new Float32Array(1600)); // sound that Light would be given first
+    ms = 340;
+    await engine.recheckModel();
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.equal(choice.current().name, 'full');
   });
 
   it('a remembered answer is only for this computer and these models', async () => {
