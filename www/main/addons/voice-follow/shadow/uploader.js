@@ -35,7 +35,6 @@ let rootTester = null; // the registered tester, for files that live outside a s
 let timer = null;
 let busy = false;
 let lastLive = 0;
-let hfOn = () => false; // set by start(): whether a Hugging Face key is configured
 let log = () => {};
 const queue = []; // [{ dir, file }]
 // Recording was turned off (Settings): nothing more is sent until start() again. A file
@@ -127,7 +126,7 @@ function scanPending() {
     fs.readdirSync(dir).forEach((file) => {
       if (file === 'uploaded.json') return;
       const st = fs.statSync(path.join(dir, file));
-      if (!st.isFile()) return; // hf/ holds Hugging Face build files, not session data
+      if (!st.isFile()) return; // not session data (an older version's hf/ folder)
       const { size } = st;
       const live = require('./bus').sessionDir() === dir; // eslint-disable-line global-require
       // The live session's current audio segment is still being written: skip it.
@@ -161,7 +160,7 @@ async function drain() {
   try {
     const bus = require('./bus'); // eslint-disable-line global-require
     // eslint-disable-next-line global-require
-    require('./storage').sweep(root, bus.sessionDir(), hfOn(), log);
+    require('./storage').sweep(root, bus.sessionDir(), log);
   } catch (_) {
     /* never disturb the sevadaar */
   }
@@ -183,7 +182,6 @@ function enqueueSession(dir) {
 function start(shadowRoot, tester, opts = {}) {
   stopped = false;
   root = shadowRoot;
-  if (opts.hfOn) hfOn = opts.hfOn;
   if (opts.log) log = opts.log;
   audioAllowed = opts.audio !== false;
   if (!audioAllowed) queue.splice(0, queue.length, ...queue.filter((q) => sendable(q.dir, q.file)));

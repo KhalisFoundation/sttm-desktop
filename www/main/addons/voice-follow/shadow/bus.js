@@ -2,7 +2,7 @@
 //   human  - what the sevadaar put on screen (the label), from ShadowCollector
 //   system - what Voice-Follow would have shown, from VoiceFollow in shadow mode
 //   activity / events - loudness and words heard each second; pauses, sleep gaps
-// The live score is score.js run on these same files every SAVE_S, the exact code the
+// The live score is score.js run on these same files every SAVE_S or longer, the exact code the
 // offline benchmark runs. Nothing here touches the screen.
 const fs = require('fs');
 const path = require('path');
@@ -10,6 +10,11 @@ const { SHADOW_SOUND_LEVEL } = require('./config');
 const { contentKey, scoreDir, C } = require('./score');
 
 const SAVE_S = 30;
+// Scoring reads the whole session again, and the window waits for it, so it takes longer as the
+// program goes on (0.3 s on a fast Mac after 17 hours, more on a slow computer). The next live
+// score waits this many times as long as the last one took; the score at the end always runs.
+const SAVE_REST = 1000;
+const saveGap = (tookMs) => Math.max(SAVE_S, (tookMs * SAVE_REST) / 1000);
 // One screen change by the app is several store actions, and the screen label is read after
 // each of them. For this long after an app change, a label part-way between the app's old
 // and new screen (each part one or the other) is that change in progress, not the sevadaar.
@@ -69,9 +74,11 @@ function tick() {
   if (t - S.lastTick > C.GAP_S) writeLine('events.jsonl', { t, type: 'gap', from: S.lastTick });
   S.lastTick = t;
   flushActivity(Math.floor(t));
-  if (t - S.lastSave >= SAVE_S) {
+  if (t - S.lastSave >= saveGap(S.saveMs)) {
     S.lastSave = t;
+    const started = performance.now();
     save();
+    S.saveMs = performance.now() - started;
   }
 }
 
@@ -90,6 +97,7 @@ function begin(dir, t0, opts = {}) {
     systemAt: 0,
     paused: false,
     lastSave: 0,
+    saveMs: 0,
     lastTick: 0,
     lastHeardAt: null,
     lastSoundAt: null,
@@ -240,4 +248,5 @@ module.exports = {
   vfUpAt,
   sessionDir,
   contentKey,
+  saveGap,
 };
