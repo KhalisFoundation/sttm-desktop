@@ -9130,20 +9130,6 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
-  // The details form was just sent: start as if Start were pressed, once. The slot is there only when the
-  // panel itself is on screen, so this waits for the welcome and for the Autopilot tab.
-  const startAsked = useStoreState((state) => state.app.autopilotStartAsked);
-  const setStartAsked = useStoreActions((actions) => actions.app.setAutopilotStartAsked);
-  const startAskedRef = useRef(false); // already acted on
-  useEffect(() => {
-    if (!startAsked || !autopilotSlot || startAskedRef.current) return;
-    startAskedRef.current = true;
-    setStartAsked(false);
-    checkMicAccess().then((blocked) => {
-      // Start pressed meanwhile (visibleRef): never start twice, or stop what runs.
-      if (!blocked && !visibleRef.current) onMainClick();
-    });
-  }, [startAsked, autopilotSlot]);
   // What the connection guide (opened from the microphone warning) needs: the same picker as the
   // start screen, and Start.
   const connectGuide = {

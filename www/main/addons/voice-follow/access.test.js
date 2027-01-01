@@ -4,7 +4,7 @@ const {
   levelFor,
   accessFor,
   screenFor,
-  startsAfterDetails,
+  opensWithDetails,
   waitlistUrlFor,
   runsHere,
 } = require('./access');
@@ -87,9 +87,9 @@ test('the default level asks for the details once too, and off stays off', () =>
   assert.equal(accessFor('off', false, { filled: true }), 'off');
 });
 
-test('Autopilot starts by itself after the form only where the details are enough', () => {
+test('the start screen opens after the form only where the details are enough', () => {
   assert.deepEqual(
-    ['open', 'details', 'approval', 'signIn', 'waitlist', 'off'].filter(startsAfterDetails),
+    ['open', 'details', 'approval', 'signIn', 'waitlist', 'off'].filter(opensWithDetails),
     ['open', 'details'],
   );
 });

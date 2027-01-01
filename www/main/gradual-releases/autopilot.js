@@ -8,6 +8,7 @@ import {
   createSender,
 } from '../addons/voice-follow/accessRequest';
 import { bundledPack } from '../addons/voice-follow/engine/speech-model';
+import { startLogUpload } from './autopilot-logs';
 
 const remote = require('@electron/remote');
 
@@ -138,6 +139,7 @@ export const loadAutopilotAccess = async (globalState) => {
       apply(null);
     }
     await sendRequest();
+    startLogUpload({ store, requestKey: REQUEST_KEY });
   };
   await ask(false);
   // A Gurdwara Sahib computer can stay on for weeks: ask again now and then, so `disabled`, a changed

@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { useStoreActions, useStoreState } from 'easy-peasy';
 import { i18n } from '../../../common/i18n';
-import { startsAfterDetails } from '../access';
 import DetailsForm from './DetailsForm';
 import { checkAutopilotRequest } from '../../../gradual-releases/autopilot';
 
@@ -16,7 +15,7 @@ const AutopilotGate = ({ access }) => {
   const { autopilotWaitlistUrl, autopilotLevel, autopilotRequest } = useStoreState(
     (state) => state.app,
   );
-  const { setOverlayScreen, setAutopilotStartAsked } = useStoreActions((actions) => actions.app);
+  const { setOverlayScreen } = useStoreActions((actions) => actions.app);
   const [isEditing, setIsEditing] = useState(false);
   const editing = access === 'pending' && isEditing;
   let submit = autopilotLevel === 'approval' ? 'DETAILS_BUTTON_APPROVAL' : 'DETAILS_BUTTON';
@@ -36,10 +35,7 @@ const AutopilotGate = ({ access }) => {
             key={editing ? 'edit' : 'first'}
             button={submit}
             onCancel={editing ? () => setIsEditing(false) : undefined}
-            onSaved={() => {
-              setIsEditing(false);
-              if (!editing) setAutopilotStartAsked(startsAfterDetails(autopilotLevel));
-            }}
+            onSaved={() => setIsEditing(false)}
           />
         </div>
       </div>

@@ -1,6 +1,6 @@
 // The details a sevadaar gives the first time the Autopilot tab is opened: their name, the Gurdwara Sahib,
 // an email and a phone number (one of the two is enough). Asked once per computer where the level is 'open' (the
-// default), 'details' or 'approval'. Autopilot starts once they are given, with or without internet;
+// default), 'details' or 'approval'. Autopilot opens once they are given, with or without internet;
 // where it is 'approval' it opens once we approve the request (rules: access.js).
 //
 // The app holds no key. The details go to the STTM API, which keeps one row for each computer (`id`), as
