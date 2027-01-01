@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { voiceHeard, pausePick, pauseOver, PAUSE_NEVER } = require('./pauseSlide');
+const { voiceHeard, pausePick, pauseOver, otherSung, PAUSE_NEVER } = require('./pauseSlide');
 
 const windows = (...v) => v.map((x, i) => ({ t: i * 2000, v: x }));
 
@@ -28,4 +28,10 @@ test('the setting: as decided, after a while, or never', () => {
   assert.strictEqual(pauseOver(30, 1000, 30000), false);
   assert.strictEqual(pauseOver(30, 1000, 31000), true);
   assert.strictEqual(pauseOver(PAUSE_NEVER, 0, 1e9), false);
+});
+
+test('another Shabad sung over a kept pangti', () => {
+  assert.strictEqual(otherSung(2, 0, 9000), false); // a short check
+  assert.strictEqual(otherSung(1, 0, 60000), false);
+  assert.strictEqual(otherSung(2, 0, 10000), true);
 });

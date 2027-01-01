@@ -29,4 +29,11 @@ const pausePick = (v) => (PAUSE_PICKS.includes(v) ? v : 0);
 const pauseOver = (pick, keptSince, now) =>
   pausePick(pick) !== PAUSE_NEVER && now - keptSince >= pausePick(pick) * 1000;
 
-module.exports = { voiceHeard, pausePick, pauseOver, PAUSE_PICKS, PAUSE_NEVER };
+// Another Shabad keeps winning the comparison with the kept one: it is being sung (the caller also
+// needs singing: a pangti quoted in katha is not). Not in the first seconds: most such checks are over by
+// then, with the new Shabad on the screen or the old one sung on.
+const OTHER_WINS = 2;
+const OTHER_MS = 10000;
+const otherSung = (wins, keptSince, now) => wins >= OTHER_WINS && now - keptSince >= OTHER_MS;
+
+module.exports = { voiceHeard, pausePick, pauseOver, otherSung, PAUSE_PICKS, PAUSE_NEVER };

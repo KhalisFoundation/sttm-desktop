@@ -838,7 +838,7 @@
       "PAUSE_30": "After 30 s",
       "PAUSE_30_TIP": "The last pangti stays for 30 seconds more, then the slide goes up",
       "PAUSE_NEVER": "Never",
-      "PAUSE_NEVER_TIP": "The last pangti stays on the screen until something new is heard",
+      "PAUSE_NEVER_TIP": "The last pangti stays on the screen until something new is heard. The slide still goes up when another Shabad is clearly being sung",
       "ADVANCED": "Advanced",
       "SCROLL_CENTER": "Scroll mode: current pangti in the center",
       "SCROLL_CENTER_TIP": "Off: the current pangti is at the top of the sangat screen, with the next pangtis below it. On: it is in the center, with the pangti before it above",

@@ -210,7 +210,7 @@ const {
   fatehLine,
 } = require('./simran');
 // The slide in the pauses of a diwan: is a voice heard, and how long the last pangti stays first.
-const { voiceHeard, pausePick, pauseOver } = require('./pauseSlide');
+const { voiceHeard, pausePick, pauseOver, otherSung } = require('./pauseSlide');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
 const {
   spokenAtLock,
@@ -7674,6 +7674,14 @@ const VoiceFollow = () => {
         }
         if (leadSlot.wins >= 1) {
           setDetail('Checking a new Shabad');
+          // A kept pangti gives way to the slide once another Shabad is being sung: the screen only,
+          // nothing Autopilot decides.
+          if (
+            keptRef.current.on &&
+            otherSung(leadSlot.wins, keptRef.current.since, Date.now()) &&
+            ngSungLong()
+          )
+            showKeptSlide();
           // Genuinely torn between the current shabad and this contender: put
           // up the Waheguru seeking slide instead of a possibly-wrong shabad.
           // Gated on wins >= 2 (a single winning decode flickers too much to
