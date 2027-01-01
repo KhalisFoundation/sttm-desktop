@@ -6,6 +6,9 @@ import { i18n } from '../../../common/i18n';
 const remote = require('@electron/remote');
 
 const analytics = remote.getGlobal('analytics');
+// What a Gurmukhi search starts with: First Letter (Anywhere).
+const DEFAULT_SEARCH_TYPE =
+  require('../../../../configs/navigator-settings.json').currentSearchType;
 
 function SearchHeader() {
   // For responsiveness
@@ -34,8 +37,8 @@ function SearchHeader() {
     if (event.target.value === 'en' && currentSearchType !== 3) {
       setCurrentSearchType(3);
     }
-    if (event.target.value !== 'en' && currentSearchType !== 0) {
-      setCurrentSearchType(0);
+    if (event.target.value !== 'en' && currentSearchType !== DEFAULT_SEARCH_TYPE) {
+      setCurrentSearchType(DEFAULT_SEARCH_TYPE);
     }
     if (currentLanguage !== event.target.value) {
       setCurrentLanguage(event.target.value);
@@ -103,7 +106,7 @@ function SearchHeader() {
           <>
             {width < breakpoint ? (
               <div className="search-select">
-                <select onChangeCapture={handleSearchType}>
+                <select value={currentSearchType} onChange={handleSearchType}>
                   {gurmukhiSearchTypes.map((value) => (
                     <option key={value} value={value}>
                       {i18n.t(`SEARCH.${gurmukhiSearchText[value]}`)}

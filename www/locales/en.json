@@ -256,7 +256,8 @@
       "SPEECH_FULL_TIP": "For faster computers",
       "SPEECH_STREAM": "Light",
       "SPEECH_STREAM_TIP": "For slower or older computers: much less work for the computer",
-      "SPEECH_WAITING": "Changes as soon as Autopilot is not listening",
+      "SPEECH_CHANGING": "Changing to {{name}}…",
+      "SPEECH_FAILED": "Could not change. Still using {{name}}",
       "ADVANCED": "Advanced"
     },
     "HW_TITLE": "Computer check",

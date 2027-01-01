@@ -155,3 +155,11 @@ describe('shadow bus: usage log with recording off', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });
+
+describe('shadow bus: how often the live score runs', () => {
+  it('every 30 s while it is quick, and less often once it takes long', () => {
+    assert.equal(bus.saveGap(0), 30);
+    assert.equal(bus.saveGap(20), 30);
+    assert.equal(bus.saveGap(300), 300);
+  });
+});

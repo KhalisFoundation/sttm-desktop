@@ -3,6 +3,15 @@ const { hasLine, firstLetters } = require('../support/search-window');
 const { sheetCase } = require('../support/sheet');
 
 test.describe('Search @fast', () => {
+  test('Search starts at First Letter (Anywhere), also after English', async ({ search }) => {
+    await expect.poll(() => search.searchType()).toBe('1');
+    await search.selectLanguage('en');
+    await search.selectLanguage('gurmukhi');
+    await expect.poll(() => search.searchType()).toBe('1');
+    await search.selectSearchType('First Letter (Start)');
+    await expect.poll(() => search.searchType()).toBe('0');
+  });
+
   test(
     sheetCase('SRCH-01', 'Guru Granth Sahib: "qnjqnh" finds Teerath Naavan Jao'),
     async ({ search }) => {
@@ -12,11 +21,13 @@ test.describe('Search @fast', () => {
   );
 
   test(sheetCase('SRCH-02', 'Dasam Granth: "sksls" finds Sach Kahoun Sun'), async ({ search }) => {
+    await search.selectSearchType('First Letter (Start)');
     await search.search('sksls');
     expect(await search.indexOfResult('swcu khoN sun lyhu sBY')).toBeGreaterThanOrEqual(0);
   });
 
   test(sheetCase('SRCH-03', 'Bhai Gurdaas Ji: "nsls" finds Nakh Sis Lo'), async ({ search }) => {
+    await search.selectSearchType('First Letter (Start)');
     await search.search('nsls');
     // The sheet asks that it appears; which position it takes has varied between builds.
     expect(await search.indexOfResult('nK isK lau sgl AMg')).toBeGreaterThanOrEqual(0);
@@ -25,6 +36,7 @@ test.describe('Search @fast', () => {
   test(
     sheetCase('SRCH-04', '"jh": shorter lines such as "jale hain" come first'),
     async ({ search }) => {
+      await search.selectSearchType('First Letter (Start)');
       await search.search('jh');
       const results = await search.searchResults();
       expect(results.length).toBeGreaterThan(3);
@@ -100,6 +112,7 @@ test.describe('Search @fast', () => {
   });
 
   test(sheetCase('SRCH-07', 'The * wildcard works'), async ({ search }) => {
+    await search.selectSearchType('First Letter (Start)');
     await search.search('qn*');
     const results = await search.searchResults();
     expect(results.length).toBeGreaterThan(0);
