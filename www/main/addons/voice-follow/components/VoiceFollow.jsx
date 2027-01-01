@@ -13,7 +13,7 @@ import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
 import AutopilotSettingsPanel from './AutopilotSettingsPanel';
 import { AutopilotSettingsToggle } from './AutopilotSettingsMenu';
-import { HwTick } from './HwCheck';
+import { HwCard } from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
 import ModelDownload, { useModelDownload } from './ModelDownload';
@@ -9210,9 +9210,7 @@ const VoiceFollow = () => {
                   </button>
                   <div className="vf-ap-start-text">
                     {!isSingleDisplay && (
-                      <button type="button" className="vf2-switch vf-ap-go" onClick={onMainClick}>
-                        {startTitle}
-                      </button>
+                      <div className="vf-ap-start-title">{i18n.t('VOICE_FOLLOW.START_CLICK')}</div>
                     )}
                     <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
                   </div>
@@ -9235,6 +9233,7 @@ const VoiceFollow = () => {
                       </select>
                     </span>
                   </MicAdvice>
+                  <HwCard onOpen={() => setSettingsView('advanced')} />
                   <ModelDownload />
                   {status === 'error' && <div className="vf-status">{statusText}</div>}
                   {ratingAsk}
@@ -9242,7 +9241,6 @@ const VoiceFollow = () => {
               )}
             </div>
             <div className="vf-ap-foot">
-              <HwTick onOpen={() => setSettingsView('advanced')} />
               <HelpLinks />
             </div>
           </div>

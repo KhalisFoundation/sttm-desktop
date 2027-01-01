@@ -824,6 +824,7 @@ $vf2-yellow-bar: #f2c200;
   --vf-accent: #{darken($vf2-orange, 12%)};
   --vf-good: #3c7a4a;
   --vf-care: #b5651d;
+  --vf-caution-ink: #c0392b; // warning words on a card
 }
 
 .vf-autopilot {
@@ -936,6 +937,11 @@ $vf2-yellow-bar: #f2c200;
     outline: 2px solid rgba(243, 156, 29, 0.5);
     outline-offset: 4px;
   }
+  // Rings that breathe, so the mic reads as the button to press.
+  &:not(.is-pill) {
+    margin: 16px 0 12px;
+    animation: vf-mic-rings 2.4s ease-in-out infinite;
+  }
   // Single display: the mic and "Start Autopilot" in one button.
   &.is-pill {
     gap: 14px;
@@ -972,7 +978,28 @@ $vf2-yellow-bar: #f2c200;
   line-height: 1.4;
   color: var(--vf-muted);
 }
-// "Start Autopilot" under the mic: starts it too.
+@keyframes vf-mic-rings {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 8px rgba(243, 156, 29, 0.2),
+      0 0 0 18px rgba(243, 156, 29, 0.09);
+  }
+  50% {
+    box-shadow:
+      0 0 0 11px rgba(243, 156, 29, 0.24),
+      0 0 0 24px rgba(243, 156, 29, 0.06);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vf-ap-mic:not(.is-pill) {
+    animation: none;
+    box-shadow:
+      0 0 0 8px rgba(243, 156, 29, 0.2),
+      0 0 0 18px rgba(243, 156, 29, 0.09);
+  }
+}
+// The start button of the connection guide (ConnectGuide.jsx).
 .vf2-switch.vf-ap-go {
   align-self: center;
   margin-bottom: 4px;
@@ -2660,9 +2687,14 @@ $vf-presence-fill: #c05f00;
       height: 46px;
       font-size: 19px;
     }
-    .vf-ap-go {
-      margin-bottom: 0;
-      padding: 3px 17px;
+    .vf-ap-mic:not(.is-pill) {
+      margin: 6px 0 2px;
+    }
+  }
+  // The computer check gives way first: it is in the settings too.
+  @container vf-start (max-height: 400px) {
+    .vf-hw-card {
+      display: none;
     }
   }
   // Beside the settings in the smallest pane (500px): only what is needed to start.
@@ -2719,7 +2751,7 @@ $vf-caution: #c0392b;
   line-height: 1.35;
   b {
     display: block;
-    color: $vf-caution;
+    color: var(--vf-caution-ink);
     font-size: 13px;
   }
 }
@@ -2749,60 +2781,69 @@ $vf-caution: #c0392b;
   flex: none;
   border-top: 1px solid var(--vf-line);
 }
-.vf-hw-tick {
-  position: absolute;
-  top: 50%;
-  left: 10px;
+// The computer check on the start screen (HwCard in HwCheck.jsx): a card under the microphone.
+.vf-hw-card {
   display: flex;
   align-items: center;
-  justify-content: center;
-  min-width: 0;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: none;
-  box-shadow: none;
-  color: var(--vf-muted);
-  font-size: 17px;
-  line-height: 1;
-  transform: translateY(-50%);
-  cursor: pointer;
+  gap: 10px;
+  box-sizing: border-box;
+  flex: none;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--vf-line);
+  border-radius: 12px;
+  background: var(--vf-card);
+  color: var(--vf-ink);
+  text-align: left;
 
-  &.is-great,
-  &.is-ok {
+  &.is-below {
+    border-color: $vf-caution;
+    border-left-width: 5px;
+  }
+}
+.vf-hw-card-icon {
+  flex: none;
+  color: var(--vf-muted);
+  font-size: 18px;
+  line-height: 1;
+
+  .is-great &,
+  .is-ok & {
     color: var(--vf-good);
   }
-  &.is-below {
-    color: var(--vf-care);
+  .is-below & {
+    color: $vf-caution;
   }
+}
+.vf-hw-card-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+
+  b {
+    display: block;
+    font-size: 13px;
+  }
+}
+.vf-hw-card-more {
+  flex: none;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--vf-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+
   &:hover {
+    color: var(--vf-ink);
     background: rgba(127, 127, 127, 0.16);
   }
   &:focus-visible {
     outline: 2px solid $vf2-orange;
   }
-  &:hover .vf-hw-tip,
-  &:focus-visible .vf-hw-tip {
-    opacity: 1;
-  }
-}
-.vf-hw-tip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 2;
-  padding: 5px 10px;
-  border-radius: 6px;
-  background: var(--vf-ink);
-  color: var(--vf-on-ink);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-  opacity: 0;
-  transition: opacity 0.12s ease;
-  pointer-events: none;
 }
 
 // The settings beside the start screen (AutopilotSettingsPanel.jsx), with the gear menu's controls.
@@ -2923,9 +2964,6 @@ $vf-caution: #c0392b;
       font-size: 11px;
       white-space: nowrap;
     }
-  }
-  .vf-hw-tick {
-    left: 3px;
   }
 }
 // The gear at the top right of the start screen, clear of what is centered there.
