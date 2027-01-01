@@ -159,6 +159,7 @@ const WARM_INDEX_DELAY_MS = 1500; // after the window's first paint
 const { partialRatio } = engine;
 const {
   Compared,
+  ComparedJoin,
   sameCompared,
   hashCompared,
   heardForComparing,
@@ -226,6 +227,8 @@ const {
   nameOfVerse,
   isNameOfVerse,
   noteSaid,
+  nameJaap,
+  nameHeardLast,
   sharesNameWords,
 } = require('./guruNames');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
@@ -455,6 +458,8 @@ const NG_SIMRAN_WAIT_MS = 10000;
 const NG_SIMRAN_ROW = 7;
 const NG_SIMRAN_ROW_FIT_MS = 2500;
 const NG_SIMRAN_BACK_MS = 1500;
+const NG_NAME_ALONE_MS = 12000; // as long as a name is looked for (NAME_W in guruNames.js)
+const NG_NAME_FIT = 0.7; // a transcript that matches the name's slide this well is the name
 const NG_NAME_WAHEGURU_ROW = 3; // this many Waheguru in a row after a Guru Sahib's name: the Waheguru slide again
 // The slides of the Dhan Guru buttons (Insert pane), in their order.
 const guruSlide = (guru) => slideStrings.dhanguruStrings[guru].gurmukhi;
@@ -2592,6 +2597,8 @@ const VoiceFollow = () => {
     probation: null,
     session: null,
     lastFit: 0,
+    lastOwn: 0, // when more of a pangti on screen than a Guru Sahib's name was last heard
+    nameAlone: false, // the name's slide is up over a Shabad that has the name (ngNameAlone)
     lastSung: 0, // as lastFit, without the transcripts that are mostly Waheguru (ngSimranWait)
     hops: [],
     lastProgress: 0,
@@ -2696,6 +2703,25 @@ const VoiceFollow = () => {
   const ngNameInShabad = (guru) => {
     const verses = curProfileRef.current && curProfileRef.current.verses; // eslint-disable-line no-use-before-define
     return !!verses && hasGuruName(verses.map((v) => v.verseId), guru);
+  };
+  // ...unless the name alone is what is sung: again and again, and for NG_NAME_ALONE_MS nothing of the pangtis
+  // on screen but the name.
+  const ngNameAlone = (guru, now) =>
+    now - Math.max(ngRef.current.lastOwn, curSinceRef.current || 0) > NG_NAME_ALONE_MS && // eslint-disable-line no-use-before-define
+    nameJaap(ngRef.current.names, now, guru);
+  // Is this transcript a pangti on screen (s: how well it matches) with more than the name heard last?
+  // Compared with the text of that name's slide, twice over: a transcript is often the end of one and the
+  // start of the next. Too short a transcript does not say.
+  const ngMoreThanName = (heard, s) => {
+    const guru = nameHeardLast(ngRef.current.names);
+    if (s < NG_FIT) return false;
+    if (guru == null || !ngNameInShabad(guru)) return true;
+    if (heard.length < CALL_MIN_HEARD) return false;
+    const slide = new Compared(anvaad.unicode(guruSlide(guru)));
+    return (
+      maxLineScore(heard, [new ComparedJoin([slide, slide])], SWITCH_CAND_MIN_LINE_CHARS) <
+      NG_NAME_FIT
+    );
   };
   // Is the misc slide on screen still ours? Dismissed (isMiscSlide off) or replaced by the
   // sevadaar's own slide (an announcement, Dhan Guru, a controller slide: see the effect below).
@@ -2954,6 +2980,7 @@ const VoiceFollow = () => {
   // The slide of this name goes up, or takes the place of ours that is up.
   const ngNameUp = (guru) => {
     const ng = ngRef.current;
+    ng.nameAlone = false;
     if (ng.ours) {
       ng.guruOver = !ng.simranUp; // a Simran's slide goes when the singing of both is over
       ng.simranUp = false;
@@ -2997,13 +3024,15 @@ const VoiceFollow = () => {
       }
       return;
     }
-    if (guru == null || ng.guruSkip || (following && ngNameInShabad(guru))) return;
+    if (guru == null || ng.guruSkip) return;
+    const alone = following && ngNameInShabad(guru);
+    if (alone && !ngNameAlone(guru, now)) return;
     if (!ng.ours) {
       if (isMiscSlideRef.current && !seekingRef.current) return; // the sevadaar's own slide
       if (ng.hold || !ngScreenOurs()) return;
       if (following) {
         if (paathSeqRef.current && paathSeqRef.current.on) return;
-        if (now - ng.lastSung <= NG_SIMRAN_ROW_FIT_MS) return; // not as the pangti is sung
+        if (!alone && now - ng.lastSung <= NG_SIMRAN_ROW_FIT_MS) return; // not as the pangti is sung
       } else if (ngTheirShabad()) return;
     }
     sessionLog.logEvent('guru_name', {
@@ -3013,6 +3042,7 @@ const VoiceFollow = () => {
       phase: phaseRef.current,
     });
     ngNameUp(guru);
+    ng.nameAlone = alone && ng.guru != null;
   };
   // The name for the panel's list: not during an Ardas or an Akhand Paath, nor while the Shabad on screen
   // has it in its own pangtis or is one the sevadaar opened (a ceremony too): no slide would stay over that.
@@ -3681,9 +3711,11 @@ const VoiceFollow = () => {
       if (d && d.hop) {
         ng.hops.push({ t: now, s: d.s, fit: d.s >= NG_FIT, word: d.word });
         while (ng.hops.length && now - ng.hops[0].t > NG_KEEP_MS) ng.hops.shift();
+        if (d.own) ng.lastOwn = now;
         // Simran or a Guru Sahib's name, never this Shabad's own pangti
         ng.heardSimran =
-          (!!d.simran && ngSimranWait() > 0) || (!!d.name && !ngNameInShabad());
+          (!!d.simran && ngSimranWait() > 0) ||
+          (ng.nameAlone && ng.guru != null ? !d.own : !!d.name && !ngNameInShabad());
         if (d.s >= NG_FIT) {
           ng.lastFit = now;
           if (!ng.heardSimran) ng.lastSung = now;
@@ -3868,7 +3900,8 @@ const VoiceFollow = () => {
       const name = // a Guru Sahib's name, and hardly anything beside it, or less than the name
         nameIn(text) !== null &&
         (beside < CALL_MIN_HEARD || beside * 2 < heardForComparing(text).length);
-      ngTickRef.current({ hop: true, s, word: wordLike, simran: mostlyWaheguru(text), name });
+      const own = ngMoreThanName(heardForComparing(text), s);
+      ngTickRef.current({ hop: true, s, word: wordLike, simran: mostlyWaheguru(text), name, own });
     } catch (_) {
       /* never in the way of following */
     }
