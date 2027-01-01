@@ -60,6 +60,9 @@ async function fetchFile() {
   return file;
 }
 
+// What is still to be downloaded, in MB (0 = nothing).
+const downloadMb = () => (isComplete(filePath()) ? 0 : Math.round(BYTES / 1e6));
+
 let sessionPromise = null;
 let session = null;
 let failedAt = 0; // a failed load or download is not retried for RETRY_MS
@@ -118,4 +121,4 @@ async function classify(raw, sampleRate) {
 
 const loaded = () => !!session;
 
-module.exports = { ensure, fetchFile, classify, loaded };
+module.exports = { ensure, fetchFile, downloadMb, classify, loaded };

@@ -212,10 +212,10 @@
     "INTRO_START": "Start",
     "INTRO_LATER": "Not now",
     "START_DESC": "Follows the shabad. Keep watching for mistakes.",
-    "MODEL_FIRST_TIME": "The first Start downloads the voice model ({{mb}} MB, one time). It needs internet.",
+    "MODEL_FIRST_TIME": "The first Start downloads the voice models ({{mb}} MB in all, one time). It needs internet.",
     "MODEL_TITLE": "Downloading the voice model (one time)",
     "MODEL_PROGRESS": "{{mb}} of {{totalMb}} MB",
-    "MODEL_THEN_STARTS": "Autopilot starts by itself when it is done.",
+    "MODEL_THEN_STARTS": "Autopilot starts by itself when this one is done.",
     "PRESENCE": {
       "TITLE": "Still following along?",
       "QUESTION": "Is this the right pangti?",

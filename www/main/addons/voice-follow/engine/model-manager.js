@@ -117,15 +117,19 @@ async function fetchFile({ url, bytes, sha256 }, dest, onBytes) {
   return dest;
 }
 
-const running = new Map(); // file -> its download: two that need the same file share one
-function download(source, dest, onBytes = () => {}) {
+// file -> its download: two that need the same file share one, and both are told how far it is.
+const running = new Map();
+function download(source, dest, onBytes = null) {
   if (!running.has(dest)) {
-    running.set(
-      dest,
-      fetchFile(source, dest, onBytes).finally(() => running.delete(dest)),
+    const watchers = new Set();
+    const done = fetchFile(source, dest, (at) => watchers.forEach((fn) => fn(at))).finally(() =>
+      running.delete(dest),
     );
+    running.set(dest, { done, watchers });
   }
-  return running.get(dest);
+  const { done, watchers } = running.get(dest);
+  if (onBytes) watchers.add(onBytes);
+  return done;
 }
 
 // The download of a speech model as the panel shows it: null, or { percent, mb, totalMb }.
@@ -162,15 +166,19 @@ function isReady(model = speechModel.active()) {
   return model.onnx ? fs.existsSync(file) : sizeOf(file) === model.download.bytes;
 }
 
-// What a start with this model would still download, in MB (0 = nothing).
-const downloadMb = (model = speechModel.active()) =>
-  model.download && !isReady(model) ? Math.round(model.download.bytes / MB) : 0;
+// The speech models of this version whose large file is not part of the install.
+const downloadable = () =>
+  [speechModel.active(), speechModel.stream()].filter((m) => m && m.download);
+
+// What is still to be downloaded of all of them, in MB (0 = nothing).
+const downloadMb = () =>
+  downloadable()
+    .filter((m) => !isReady(m))
+    .reduce((mb, m) => mb + Math.round(m.download.bytes / MB), 0);
 
 // The files of models that an earlier version of the app used.
 function removeOldModels() {
-  const wanted = [speechModel.active(), speechModel.stream()]
-    .filter((m) => m && m.download)
-    .map((m) => nameOf(m.download));
+  const wanted = downloadable().map((m) => nameOf(m.download));
   try {
     fs.readdirSync(modelsDir())
       .filter((name) => !wanted.some((w) => name === w || name === `${w}.part`))
@@ -212,6 +220,18 @@ async function ensureModel(model = speechModel.active()) {
   return file;
 }
 
+// Every model that is not here yet, whichever one runs, so that changing between them never has to wait
+// for a download. Quiet: the panel shows a download only when somebody waits for it (ensureModel).
+async function fetchAll() {
+  const missing = downloadable().filter((m) => !isReady(m));
+  for (let k = 0; k < missing.length; k += 1) {
+    // One at a time: Autopilot may be listening meanwhile.
+    // eslint-disable-next-line no-await-in-loop
+    await download(missing[k].download, pathOf(missing[k]));
+  }
+  if (missing.length) removeOldModels();
+}
+
 // The engine could not open a downloaded file: if the disk no longer holds what was verified, take it
 // away, so that the next Start downloads it again.
 async function removeIfDamaged(model) {
@@ -223,6 +243,7 @@ async function removeIfDamaged(model) {
 
 module.exports = {
   ensureModel,
+  fetchAll,
   isReady,
   downloadMb,
   downloading,
