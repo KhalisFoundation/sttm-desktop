@@ -3013,19 +3013,20 @@ const VoiceFollow = () => {
     ngNameUp(guru);
   };
   // The name for the panel's list: not during an Ardas or an Akhand Paath, nor while the Shabad on screen
-  // has it in its own pangtis.
+  // has it in its own pangtis or is one the sevadaar opened (a ceremony too): no slide would stay over that.
   const ngListName = (now) => {
     const ng = ngRef.current;
     const no =
       (ng.hold && ng.hold.kind === 'ardas') ||
       (paathSeqRef.current && paathSeqRef.current.on) ||
-      (phaseRef.current === 'following' && ngNameInShabad());
+      (phaseRef.current === 'following' && (!ngScreenOurs() || ngNameInShabad()));
     ng.listed = no ? null : guruListed(ng.names, now);
     setNameListed(ng.listed);
   };
   // The sevadaar chose the name in that list: its slide now, in place of whatever is up.
   const pickName = (guru) => {
     if (!autopilotRef.current || lockingRef.current) return;
+    if (phaseRef.current === 'following' && !ngScreenOurs()) return; // opened since the list was drawn
     const ng = ngRef.current;
     const now = Date.now();
     sessionLog.logEvent('guru_name', {
