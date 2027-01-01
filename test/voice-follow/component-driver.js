@@ -36,6 +36,7 @@ async function createDriver({
   source,
   engineOverride,
   initialNavigator = {},
+  userSettings = {},
   onState = () => {},
   audioHooks = {},
   databaseHooks = {},
