@@ -131,6 +131,11 @@ const setEarlyStop = (stop) => {
 };
 // The Bani being followed is sung as kirtan just now (heard, see components/paathVoice.js): the
 // next pangti then goes up as at Normal, whatever the choice.
+// Sung without an instrument that is heard: the voice holds the end of the pangtis, or sings it again. Known
+// by the time from a pangti's last word to the start of the next pangti, in the middle of the last ENDS_N.
+const ENDS_N = 8;
+const ENDS_MIN = 3; // fewer than this say nothing yet
+const END_HELD_S = 2.1; // read: 1 to 2 s; sung: 2.5 to 4 s
 let paathSung = false;
 const setPaathSung = (on) => {
   paathSung = !!on;
@@ -489,6 +494,9 @@ class FollowerV2 {
     }
     this.tick = 0;
     this.ant = null; // the pangti left early for the next one (see setEarlyChange)
+    this.clock = 0; // seconds heard
+    this.lastWord = null; // { line, t }: since when the last word of the pangti being read is heard
+    this.ends = []; // seconds from there to the next pangti
     this.prog = { line: null, mid: false }; // a fix inside the current pangti before its end
     // Bound here: test wrappers built with Object.create(follower) must still move THIS
     // follower, not set fields on the wrapper.
@@ -557,6 +565,27 @@ class FollowerV2 {
   // Early pangti change: the local match Lc ends inside the current pangti. Once its last
   // word(s) are being heard, and the pangti was really being read (a fix inside it before
   // that, unless it is a short one), the next pangti goes up. Returns that pangti, or -1.
+  // How long the end of each pangti takes. Times only: which pangti is heard, and which word of it.
+  noteEnd(end) {
+    const at = this.lineAt[end];
+    const w = this.lastWord;
+    if (w && at !== w.line) {
+      const next = at === this.nextSaid(w.line);
+      if (next && this.text.depth[end] < Math.min(this.c.enterLetters, this.lineLen[at])) return;
+      if (next) this.ends = [...this.ends, this.clock - w.t].slice(-ENDS_N);
+      this.lastWord = null;
+    }
+    const reading = this.ant != null ? this.ant : this.cur;
+    if (!this.lastWord && at === reading && this.inEndWords(at, end, 1))
+      this.lastWord = { line: at, t: this.clock };
+  }
+
+  endsHeld() {
+    if (this.ends.length < ENDS_MIN) return false;
+    const sorted = [...this.ends].sort((x, y) => x - y);
+    return sorted[Math.floor((sorted.length - 1) / 2)] > END_HELD_S;
+  }
+
   earlyFrom(Lc) {
     // Read Banis only: never a sung Bani or Aarti, nor one sung just now, and never Akhand Paath (not measured there).
     const words = this.readBani && !this.c.akhand && !paathSung ? earlyWords : 0;
@@ -583,6 +612,7 @@ class FollowerV2 {
       this.prog.held = (this.prog.held || 0) + 1;
       if (this.prog.held <= earlyWait) return -1;
     }
+    if (this.endsHeld()) return -1;
     this.ant = cur;
     this.cur = nx;
     this.prog = { line: nx, mid: false };
@@ -754,6 +784,7 @@ class FollowerV2 {
       return this.release(h, Lc, bg);
     }
     this.noMatch = 0; // something here matched
+    this.noteEnd(Lc.end);
     let line = this.lineAt[Lc.end];
     // Only the first letters of the next line heard: not enough yet. Akhand Paath
     // (opts.akhand): once the current pangti's end has been heard, the very next pangti
@@ -903,6 +934,7 @@ class FollowerV2 {
       if (merged.length > this.win) merged = merged.slice(merged.length - this.win);
       this.buf = merged;
       this.acc += res.length;
+      this.clock += res.length / SR;
     }
     // Performance tier: a longer hop, with the window-counted dwells scaled so they keep
     // their wall-clock meaning (see scaled()).
