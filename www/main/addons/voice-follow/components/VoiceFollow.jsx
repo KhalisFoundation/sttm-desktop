@@ -251,6 +251,7 @@ const {
 // Guru Sahibaan's names said with Dhan: the slide of that name, unit-tested in guruNames.test.js.
 const {
   isOurText,
+  ourSlideSays,
   nameIn,
   besideName,
   createGuruNames,
@@ -9383,7 +9384,7 @@ const VoiceFollow = () => {
             <>
               <span className="vf2-next-mark" aria-hidden="true" />
               {i18n.t('VOICE_FOLLOW.HOLD_ON_SCREEN')}&nbsp;
-              <Gurmukhi text={slideStrings.waheguru} />
+              <Gurmukhi text={ourSlideSays(slideStrings, miscSlideText)} />
             </>
           )}
         </div>
