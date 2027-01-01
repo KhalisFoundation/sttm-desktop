@@ -12,6 +12,8 @@ const NAMES = slideStrings.dhanguruStrings.map((x) => anvaad.unicode(x.gurmukhi)
 const [NANAK, GOBIND_SINGH] = [NAMES[0], NAMES[9]];
 const WAHEGURU = `${anvaad.unicode(slideStrings.waheguru)} `.repeat(6).trim();
 const NAME_SHABAD = 499; // one of its pangtis has Guru Nanak Dev Ji's name
+const GOBIND_SINGH_SHABAD = 30080; // nearly all of its pangtis have Guru Gobind Singh Ji's name
+const SPEECH = 'ਸੰਗਤ ਜੀ ਲੰਗਰ ਤਿਆਰ ਹੈ'; // other words than the name, not Gurbani
 const opts = { skip: !userData };
 
 test('sharesNameWords: read from the database by verse ID', opts, async () => {
@@ -149,6 +151,14 @@ test('no other Shabad opens over the name, and it opens once the name is over', 
   assert.equal(await quote(OTHER), SHABAD);
   await hear(SUNG, 14);
   assert.notEqual(await quote(OTHER), SHABAD);
+});
+
+test('only the name heard: no Shabad that has it opens, until more is heard', opts, async (t) => {
+  const { hear, quote } = await diwan(t);
+  await hear(SUNG, 3, GOBIND_SINGH);
+  assert.equal(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
+  await hear(SUNG, 2, `${GOBIND_SINGH} ${SPEECH}`);
+  assert.notEqual(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
 });
 
 test('listed as soon as it is heard, before its slide', opts, async (t) => {

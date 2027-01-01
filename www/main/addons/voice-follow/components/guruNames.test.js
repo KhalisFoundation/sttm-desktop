@@ -16,6 +16,9 @@ const {
   namesOver,
   wahegurusTurn,
   hasGuruName,
+  nameOfVerse,
+  moreThanName,
+  onlyNameOfVerse,
 } = require('./guruNames');
 
 // What is said: the slides' own words.
@@ -28,13 +31,31 @@ describe('nameIn', () => {
   it('knows the name of every Dhan Guru slide, and which one', () => {
     assert.equal(said.length, 11);
     said.forEach((text, guru) => {
-      assert.deepEqual(nameIn(text), { guru, dhan: true, twice: false }, `slide ${guru + 1}`);
+      assert.deepEqual(nameIn(text), { guru, dhan: true, times: 1, said: 1 }, `slide ${guru + 1}`);
     });
   });
   it('tells Guru Hargobind Sahib and Guru Gobind Singh Ji apart, and takes the last name', () => {
     assert.equal(nameIn(said[5]).guru, 5);
     assert.equal(nameIn(said[9]).guru, 9);
     assert.equal(nameIn(`${said[0]} ${said[9]}`).guru, 9);
+  });
+  it('knows the name as the model writes it', () => {
+    // heard text: a nukta in Guru Tegh Bahadur Ji's name; ਸਿੰਘ after Guru Hargobind Sahib Ji's
+    assert.equal(nameIn('ਧੰਨੁ ਗੁਰੂ ਤੇਗ\u0a3c ਬਹਾਦਰ').guru, 8);
+    assert.equal(nameIn('ਧੰਨੁ ਗੁਰੂ ਤੇ\u0a5a ਬਹਾਦਰ').guru, 8);
+    assert.equal(nameIn('ਧਨ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ ਜੀ').guru, 5);
+    assert.equal(nameIn('ਗੁਰੂ ਤੇਗ\u0a3c ਬਹਾਦਰ').guru, 8);
+    assert.equal(nameIn('ਨ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ ਜੀ').guru, 5);
+  });
+  it('knows the names of Guru Hargobind Sahib Ji and Guru Har Rai Ji with a letter less', () => {
+    ['ਸ੍ਰੀ ਗੁਰੂ ਹਰੂ ਗੋਬਿੰਦ ਸਾਹਿਬ', 'ਗੁਰੂ ਹੂ ਗੋਬਿੰਦ ਸਾਹਿਬ', 'ਗੁਰੂ ਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ'].forEach(
+      (heard) => assert.equal(nameIn(heard).guru, 5),
+    );
+    assert.equal(nameIn('ਗੁਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ').guru, 9);
+    ['ਧਨੁ ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਹਰਾਇ', 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਹਰਾ ਸਿਬ ਜੀ', 'ਧੰਨੁ ਗੁਰੂ ਹਰਿ ਰਾਇ ਸਾਹਿਬ'].forEach(
+      (heard) => assert.equal(nameIn(heard).guru, 6),
+    );
+    assert.equal(nameIn('ਧੰਨੁ ਗੁਰੂ ਹਰਿ'), null);
   });
   it('needs more than a name alone, Waheguru or nothing', () => {
     ['', null, 'ਨਾਨਕ', 'ਧੰਨ ਧੰਨ', anvaad.unicode(slideStrings.waheguru)].forEach((text) =>
@@ -67,9 +88,27 @@ describe('guruNow', () => {
     hear(s, said[0], 5500, 7000);
     assert.equal(guruNow(s, 7000, true), 0);
   });
+  it('someone speaking: the names said with Dhan again, or one after another', () => {
+    const again = createGuruNames();
+    hear(again, `${said[0]} ${said[0]}`, 1000, 2000);
+    assert.equal(guruNow(again, 2000, true), 0);
+    const lost = createGuruNames(); // Dhan was said, and not heard
+    hear(lost, 'ਗੁਰੂ ਤੇਗ\u0a3c ਬਹਾਦਰ '.repeat(3), 1000, 2000);
+    assert.equal(guruNow(lost, 2000, true), 8);
+    const list = createGuruNames();
+    hear(list, said[0], 1000, 3000);
+    assert.equal(guruNow(list, 3000, true), null);
+    hear(list, `${said[0]} ${said[1]}`, 3500, 4500);
+    assert.equal(guruNow(list, 4500, true), 1);
+  });
   it('without Dhan: only sung over and over', () => {
     const name = said[9].split(' ').slice(1).join(' ');
-    assert.deepEqual(nameIn(name), { guru: 9, dhan: false, twice: false });
+    assert.deepEqual(nameIn(name), {
+      guru: 9,
+      dhan: false,
+      times: 1,
+      said: 0,
+    });
     const once = createGuruNames();
     hear(once, name, 1000, 9500);
     assert.equal(guruNow(once, 9500), null);
@@ -147,7 +186,36 @@ describe('isOurText', () => {
 describe('hasGuruName', () => {
   it('by verse ID', () => {
     assert.equal(hasGuruName([1, 6996]), true);
+    assert.equal(hasGuruName([402257]), true);
+    assert.equal(hasGuruName([402152, 402258]), false);
     assert.equal(hasGuruName([1, 2, undefined]), false);
     assert.equal(hasGuruName(null), false);
+  });
+  it("only the same Guru Sahib's name may be the pangti's own", () => {
+    const s = createGuruNames();
+    assert.equal(nameOfVerse(s, 6996), true);
+    hear(s, said[8], 1000, 2000);
+    assert.equal(nameOfVerse(s, 402166), false);
+    hear(s, said[9], 2500, 3000);
+    assert.equal(nameOfVerse(s, 402166), true);
+    assert.equal(nameOfVerse(s, 1), false);
+  });
+  it('Guru Hargobind Sahib Ji stays while his name is heard without ਹਰਿ', () => {
+    const s = createGuruNames();
+    hear(s, 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਾਹਿਬ', 1000, 2000);
+    hear(s, 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ', 2500, 12000);
+    assert.equal(guruNow(s, 12000), 5);
+    hear(s, 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ', 14500, 17000);
+    assert.equal(guruNow(s, 17000), 9); // it is the other name after all
+  });
+  it('only the name heard does not open a Shabad that has it', () => {
+    const s = createGuruNames();
+    const name = 'ਗੁਰ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬਿ';
+    hear(s, name, 1000, 2000);
+    assert.equal(moreThanName(`${name} ਗੁਰ ਗੋਬਿਗੋਬਿੰਦ ਸਿਹਿਬਿ ਸਿੰ`, 9), false);
+    assert.equal(onlyNameOfVerse(s, 2000, 402166, `${name} ${name}`), true);
+    assert.equal(onlyNameOfVerse(s, 2000, 402166, `${name} ਖਖਖਖ ਟਟਟਟ`), false); // more is heard
+    assert.equal(onlyNameOfVerse(s, 2000, 6996, name), false); // another Guru Sahib's
+    assert.equal(onlyNameOfVerse(s, 20000, 402166, name), false); // long ago
   });
 });

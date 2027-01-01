@@ -117,7 +117,14 @@ async function useModel(infer, { ifKeepsUp = false } = {}) {
     await pace.selfTest(infer, { again, passMs });
     return true;
   };
-  if (again) return live.change(infer, take);
+  if (again) {
+    try {
+      return await live.change(infer, take);
+    } catch (e) {
+      choice.use(live.model); // it stays
+      throw e;
+    }
+  }
   live = new LiveModel(infer);
   return take();
 }
@@ -154,7 +161,13 @@ async function recheck() {
     } catch (_) {
       other = null; // the model in use stays
     }
-    if (other) await useModel(other);
+    try {
+      if (other) await useModel(other);
+    } catch (e) {
+      // The model in use stays, and the next Start finds it.
+      // eslint-disable-next-line no-console
+      console.error(`[voice-follow] the other speech model did not take over: ${e.message}`);
+    }
     return now;
   })();
   inferPromise = work;
