@@ -13,7 +13,7 @@ import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
 import AutopilotSettingsPanel from './AutopilotSettingsPanel';
 import { AutopilotSettingsToggle } from './AutopilotSettingsMenu';
-import { HwTick } from './HwCheck';
+import { HwCard } from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
 import ModelDownload, { useModelDownload } from './ModelDownload';
@@ -9336,20 +9336,6 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
-  // The details form was just sent: start as if Start were pressed, once. The slot is there only when the
-  // panel itself is on screen, so this waits for the welcome and for the Autopilot tab.
-  const startAsked = useStoreState((state) => state.app.autopilotStartAsked);
-  const setStartAsked = useStoreActions((actions) => actions.app.setAutopilotStartAsked);
-  const startAskedRef = useRef(false); // already acted on
-  useEffect(() => {
-    if (!startAsked || !autopilotSlot || startAskedRef.current) return;
-    startAskedRef.current = true;
-    setStartAsked(false);
-    checkMicAccess().then((blocked) => {
-      // Start pressed meanwhile (visibleRef): never start twice, or stop what runs.
-      if (!blocked && !visibleRef.current) onMainClick();
-    });
-  }, [startAsked, autopilotSlot]);
   // What the connection guide (opened from the microphone warning) needs: the same picker as the
   // start screen, and Start.
   const connectGuide = {
@@ -9416,9 +9402,7 @@ const VoiceFollow = () => {
                   </button>
                   <div className="vf-ap-start-text">
                     {!isSingleDisplay && (
-                      <button type="button" className="vf2-switch vf-ap-go" onClick={onMainClick}>
-                        {startTitle}
-                      </button>
+                      <div className="vf-ap-start-title">{i18n.t('VOICE_FOLLOW.START_CLICK')}</div>
                     )}
                     <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
                   </div>
@@ -9441,6 +9425,7 @@ const VoiceFollow = () => {
                       </select>
                     </span>
                   </MicAdvice>
+                  <HwCard onOpen={() => setSettingsView('advanced')} />
                   <ModelDownload />
                   {status === 'error' && <div className="vf-status">{statusText}</div>}
                   {ratingAsk}
@@ -9448,7 +9433,6 @@ const VoiceFollow = () => {
               )}
             </div>
             <div className="vf-ap-foot">
-              <HwTick onOpen={() => setSettingsView('advanced')} />
               <HelpLinks />
             </div>
           </div>
@@ -9457,9 +9441,10 @@ const VoiceFollow = () => {
       )}
 
       {active && modelDownload && (
-        <div className="vf2-body">
-          <ModelDownload starting />
-          <div className="vf-model-stop">{stopButton}</div>
+        <div className="vf2-body is-model">
+          <ModelDownload starting>
+            <div className="vf-model-stop">{stopButton}</div>
+          </ModelDownload>
         </div>
       )}
 

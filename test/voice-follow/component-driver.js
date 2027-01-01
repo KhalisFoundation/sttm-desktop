@@ -105,7 +105,6 @@ async function createDriver({
     },
     app: {
       setOverlayScreen: () => {},
-      setAutopilotStartAsked: (asked) => emit('start-asked', { asked }),
     },
     userSettings: {},
   };

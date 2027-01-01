@@ -1,5 +1,5 @@
-// "Computer check" in Khalis Autopilot's advanced settings (AutopilotSettingsPanel.jsx), and its tick at
-// the foot of the start screen.
+// "Computer check" in Khalis Autopilot's advanced settings (AutopilotSettingsPanel.jsx), and its card on
+// the start screen.
 // Runs engine/hwcheck.js (~5-10 s), shows a one-line verdict
 // against the minimum bar for the experimental build, and lets a tester copy the details for Slack.
 // The last result is kept per computer (localStorage) and written to the diagnostics log, so a session
@@ -31,8 +31,8 @@ const save = (r) => {
   }
 };
 
-// One result and one run for the whole panel: the tick at the foot of the start screen and the check in
-// the settings show the same.
+// One result and one run for the whole panel: the card on the start screen and the check in the settings
+// show the same.
 let now = { last: load(), running: false };
 const listeners = new Set();
 const setNow = (change) => {
@@ -74,31 +74,45 @@ const useHwCheck = () => {
   return { running, result: last && (last.error || hwcheck.sameModel(last)) ? last : null };
 };
 
-// The tick at the foot of the start screen: how fast this computer is on hover, the whole check on click.
-export const HwTick = ({ onOpen }) => {
+// The card on the start screen: in words, whether this computer can run Khalis Autopilot. Its button
+// runs the check the first time, and opens the whole check (onOpen) after that.
+export const HwCard = ({ onOpen }) => {
   const { result, running } = useHwCheck();
-  let look = { tone: 'none', icon: 'fa-tachometer', tip: t('HW_CHECK') };
-  if (running) look = { tone: 'none', icon: 'fa-circle-o-notch fa-spin', tip: t('HW_RUNNING') };
-  else if (result)
-    look = { tone: verdictOf(result), icon: ICON[verdictOf(result)], tip: speedOf(result) };
+  let look = { tone: 'none', icon: 'fa-tachometer', title: 'HW_CARD_NONE', desc: t('HW_CARD_WHY') };
+  if (running) {
+    look = {
+      tone: 'none',
+      icon: 'fa-circle-o-notch fa-spin',
+      title: 'HW_TITLE',
+      desc: t('HW_RUNNING'),
+    };
+  } else if (result) {
+    const verdict = verdictOf(result);
+    look = {
+      tone: verdict,
+      icon: ICON[verdict],
+      title: verdict === 'below' ? 'HW_CARD_BELOW' : 'HW_CARD_PASSED',
+      desc: t(result.error ? 'HW_FAILED' : `HW_${verdict.toUpperCase()}`),
+    };
+  }
   return (
-    <button
-      type="button"
-      className={`vf-hw-tick is-${look.tone}`}
-      aria-label={`${t('HW_TITLE')}: ${look.tip}`}
-      onClick={onOpen}
-    >
+    <div className={`vf-hw-card is-${look.tone}`}>
       {/* Keyed: Font Awesome swaps the icon for an svg, which React cannot change in place. */}
-      <span key={look.icon}>
+      <span className="vf-hw-card-icon" key={look.icon}>
         <i className={`fa ${look.icon}`} aria-hidden="true" />
       </span>
-      <span className="vf-hw-tip" aria-hidden="true">
-        {look.tip}
+      <span className="vf-hw-card-text">
+        <b>{t(look.title)}</b> <span className="vf-hw-card-desc">{look.desc}</span>
       </span>
-    </button>
+      {!running && (
+        <button type="button" className="vf-hw-card-more" onClick={result ? onOpen : check}>
+          {t(result ? 'HW_CARD_DETAILS' : 'HW_CARD_RUN')}
+        </button>
+      )}
+    </div>
   );
 };
-HwTick.propTypes = {
+HwCard.propTypes = {
   onOpen: PropTypes.func.isRequired,
 };
 
