@@ -35,6 +35,7 @@ async function createDriver({
   source,
   engineOverride,
   initialNavigator = {},
+  userSettings = {},
   onState = () => {},
   audioHooks = {},
   databaseHooks = {},
@@ -104,7 +105,7 @@ async function createDriver({
       actions[group] = new Proxy(actions[group], { get: (t, k) => t[k] || (() => {}) });
     });
   }
-  const state = { navigator: initialNavigator, userSettings: { baniLength: 'short' } };
+  const state = { navigator: initialNavigator, userSettings: { baniLength: 'short', ...userSettings } };
   const react = {
     useState: (value) => [value, onState],
     useRef: (value) => ({ current: value }),

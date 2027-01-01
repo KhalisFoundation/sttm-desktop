@@ -63,6 +63,7 @@ const appState = () => {
     fontSize: s.gurbaniFontSize,
     workspace: s.currentWorkspace,
     autoOpen: s.autopilotAutoOpen,
+    pauseSlide: s.autopilotPauseSlide,
   };
 };
 const count = (css) => document.querySelectorAll(css).length;
@@ -520,6 +521,20 @@ async function checks(app, viewer, errors, key) {
       await click('#vf-settings-gear');
     },
   );
+
+  await check('"Waheguru slide in pauses": soon at first, and a choice is kept', async () => {
+    const pick = (n) =>
+      until(`the choice ${n}`, 5, async () => (await app(appState)).pauseSlide === n);
+    await pick(0);
+    await click('#vf-settings-gear');
+    await click('#vf-opt-pause-30');
+    await pick(30);
+    await click('#vf-opt-pause-never');
+    await pick(-1);
+    await click('#vf-opt-pause-0');
+    await pick(0);
+    await click('#vf-settings-gear');
+  });
 
   await check('"Open and start by itself" is off until it is switched on', async () => {
     const on = async () => (await app(appState)).autoOpen;
