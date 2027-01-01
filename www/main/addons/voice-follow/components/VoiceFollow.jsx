@@ -2929,6 +2929,7 @@ const VoiceFollow = () => {
     ngRef.current.guru = guru;
     ngRef.current.back = 0;
     try {
+      if (!shadowing() && navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
       setMiscSlideText(guru == null ? slideStrings.waheguru : guruSlide(guru));
     } catch (_) {
       /* store closing */
@@ -2990,6 +2991,7 @@ const VoiceFollow = () => {
       ngSlideTo(guru);
       return;
     }
+    if (!isMiscSlideRef.current) seekingRef.current = false; // the sevadaar closed the seeking slide
     ng.guruOver = false;
     ng.guru = guru;
     ngRaise('guru', null);
@@ -3710,12 +3712,19 @@ const VoiceFollow = () => {
       ngRef.current.back = 0;
     }
   };
+  // What the slide says now.
+  const ngNoteSlide = (text, announcement) => {
+    const { guru } = ngRef.current;
+    if (isOurText(slideStrings, { text, isAnnouncement: announcement, guru })) return;
+    // Our seeking slide is always Waheguru: other words over it are the sevadaar's slide, which the search
+    // neither takes down nor changes.
+    if (text !== slideStrings.waheguru) seekingRef.current = false;
+    ngTheirSlide();
+  };
   useEffect(() => {
     // The sevadaar put their own slide over ours: it is theirs now, never ours to take down.
     // (In shadow mode our slide is never on the real screen, so the real one says nothing.)
-    if (shadowing()) return;
-    const { guru } = ngRef.current;
-    if (!isOurText(slideStrings, { text: miscSlideText, isAnnouncement, guru })) ngTheirSlide();
+    if (!shadowing()) ngNoteSlide(miscSlideText, isAnnouncement);
   }, [miscSlideText, isAnnouncement]);
   // The sevadaar took over during a hold (cleared the Waheguru slide, or opened a Shabad or Bani
   // by hand): the hold is over and the screen is theirs.

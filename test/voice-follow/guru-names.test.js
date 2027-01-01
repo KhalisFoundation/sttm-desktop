@@ -35,6 +35,29 @@ test('not over a Shabad the sevadaar opened before Autopilot found one', opts, a
   assert.deepEqual(why, []);
 });
 
+test('over our seeking slide', opts, async (t) => {
+  const { driver, hear, why } = await diwan(t);
+  driver.seekingSlide();
+  await hear(SUNG, 4, NANAK);
+  assert.deepEqual(why, ['guru']);
+});
+
+test("not over the sevadaar's slide put over our seeking slide, which stays", opts, async (t) => {
+  const { driver, hear, why, downs } = await diwan(t);
+  driver.seekingSlide();
+  driver.ownSlide();
+  await hear(SUNG, 20, NANAK);
+  assert.deepEqual(why, []);
+  assert.equal(downs(), 0);
+});
+
+test('the seeking slide closed by the sevadaar: the name still has its slide', opts, async (t) => {
+  const { driver, hear, guruUp } = await diwan(t);
+  driver.seekingSlide({ up: false });
+  await hear(SUNG, 8, NANAK);
+  assert.equal(guruUp(), 1);
+});
+
 test('Waheguru sung after the name: the Waheguru slide', opts, async (t) => {
   const { hear, guruUp, slideUp } = await diwan(t);
   await hear(SUNG, 6, NANAK);

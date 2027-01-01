@@ -415,7 +415,7 @@ ${comparisonMarker}`,
         marker,
         `
         __capture({ visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
-          ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef, vfScreenRef,
+          ngRaise, ngTakeDown, ngNoteSlide, sevadaarLineRef, vfScreenRef, seekingRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
@@ -513,9 +513,14 @@ ${comparisonMarker}`,
     ownShabad: (key) => {
       bridge.vfScreenRef.current.screenKey = key;
     },
+    // Our Waheguru slide while another Shabad is checked; closed by the sevadaar (up: false).
+    seekingSlide: ({ up = true } = {}) => {
+      bridge.seekingRef.current = true;
+      bridge.isMiscSlideRef.current = up;
+    },
     ownSlide: () => {
       bridge.isMiscSlideRef.current = true;
-      bridge.ngTheirSlide();
+      bridge.ngNoteSlide('', true);
     },
     chooseLine: (verseId) => bridge.sevadaarLineRef.current(verseId, bridge.snapshot().current),
     stopSession: async () => {

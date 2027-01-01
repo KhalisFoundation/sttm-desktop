@@ -144,8 +144,9 @@ async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
     assert.equal(driver.snapshot().current, shabadId === OTHER ? 'bani:1000' : shabadId);
   };
   const slideUp = () => slides.length > 0 && slides[slides.length - 1].up;
+  const downs = () => slides.filter((e) => !e.up).length;
   const guruUp = () => (slideUp() ? guru : null);
-  return { driver, verses, hear, quote, say, readOn, why, slideUp, guruUp };
+  return { driver, verses, hear, quote, say, readOn, why, slideUp, guruUp, downs };
 }
 
 module.exports = { diwan, SHABAD, OTHER, HUKAMNAMA, SPEECH, SPOKEN, SUNG, userData };
