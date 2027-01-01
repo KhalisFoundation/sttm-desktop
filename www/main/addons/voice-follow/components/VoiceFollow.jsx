@@ -3786,8 +3786,10 @@ const VoiceFollow = () => {
         ),
       );
       const wordLike = rout.confidence == null || rout.confidence >= HEARD_MIN_CONF;
-      const name = // a Guru Sahib's name, and hardly anything beside it
-        nameIn(text) !== null && heardForComparing(besideName(text)).length < CALL_MIN_HEARD;
+      const beside = heardForComparing(besideName(text)).length;
+      const name = // a Guru Sahib's name, and hardly anything beside it, or less than the name
+        nameIn(text) !== null &&
+        (beside < CALL_MIN_HEARD || beside * 2 < heardForComparing(text).length);
       ngTickRef.current({ hop: true, s, word: wordLike, simran: mostlyWaheguru(text), name });
     } catch (_) {
       /* never in the way of following */

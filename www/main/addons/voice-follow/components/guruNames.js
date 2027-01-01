@@ -44,6 +44,7 @@ const NAME_MIN = 2; // transcripts with the name...
 const NAME_SPAN_MS = 1000; // ...this far apart: two looks at the sound, not one
 const DHAN_W = 12000; // Dhan heard within this long
 const NAME_LONG_MS = 6000; // said again and again: one mention is in the transcripts for about 4 s
+const NAME_DHUN_MS = 9000; // ...longer than one mention can be: sung over and over
 const NAME_KEEP_MS = 4000; // the name goes on being heard this long after its last transcript
 const NAME_OVER_MS = 10000; // no name for this long: it is over
 const NAME_BY_WAHEGURU_MS = 3000; // Waheguru in a row is what is sung now, once no name for this long
@@ -100,15 +101,16 @@ function noteNames(s, now, text) {
 
 // Whose name is said now: its place in dhanguruStrings, or null. Two transcripts NAME_SPAN_MS apart; or
 // NAME_LONG_MS of it when someone is speaking (katha and announcements say the names in passing). With no
-// Dhan: only sung, NAME_LONG_MS of it and more than once in a transcript (ਗੁਰੂ, the name and its title
-// over and over, as a dhun).
+// Dhan: only sung over and over, as a dhun (ਗੁਰੂ, the name and its title): NAME_LONG_MS of it and more than
+// once in a transcript, or NAME_DHUN_MS of it.
 function guruNow(s, now, speaking = false) {
   const last = s.heard[s.heard.length - 1];
   if (!last || now - last.t > NAME_KEEP_MS) return null;
   const same = s.heard.filter((x) => x.guru === last.guru && now - x.t <= NAME_W);
   const dhan = !!s.dhanAt && now - s.dhanAt <= DHAN_W;
-  if (!dhan && (speaking || !same.some((x) => x.twice))) return null;
-  const span = dhan && !speaking ? NAME_SPAN_MS : NAME_LONG_MS;
+  if (!dhan && speaking) return null;
+  let span = speaking ? NAME_LONG_MS : NAME_SPAN_MS;
+  if (!dhan) span = same.some((x) => x.twice) ? NAME_LONG_MS : NAME_DHUN_MS;
   return same.length >= NAME_MIN && last.t - same[0].t >= span ? last.guru : null;
 }
 

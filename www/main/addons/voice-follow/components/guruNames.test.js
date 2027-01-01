@@ -68,8 +68,10 @@ describe('guruNow', () => {
     const name = said[9].split(' ').slice(1).join(' ');
     assert.deepEqual(nameIn(name), { guru: 9, dhan: false, twice: false });
     const once = createGuruNames();
-    hear(once, name, 1000, 9000);
-    assert.equal(guruNow(once, 9000), null);
+    hear(once, name, 1000, 9500);
+    assert.equal(guruNow(once, 9500), null);
+    hear(once, name, 10000, 10000);
+    assert.equal(guruNow(once, 10000), 9, 'longer than one mention');
     const dhun = createGuruNames();
     hear(dhun, `${name} ${name}`, 1000, 5000);
     assert.equal(guruNow(dhun, 5000), null);
