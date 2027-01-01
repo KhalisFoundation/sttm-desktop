@@ -11,8 +11,16 @@
 // score), where datasets does not look.
 //
 // Uploads use the Hub's own HTTP API (preupload, git-lfs batch, one commit): no extra
-// package, nothing spawned. A session is pushed once its Azure upload is complete; the
-// result is remembered in hf-pushed.json, so a dropped connection just retries next tick.
+// package, nothing spawned. The result is remembered in hf-pushed.json.
+//
+// This is only a second copy (uploader.js sends every file to Azure, whatever its size), so it
+// must never get in the sevadaar's way:
+//   - nothing is built or pushed while a program is on;
+//   - a recording over MAX_AUDIO_BYTES is left to Azure. Building its file holds up the whole
+//     window (seconds to minutes) and needs several times its size in memory, and in the field
+//     recordings that long almost never got through, so they were tried again every 2 minutes;
+//   - after a failure the next try waits longer each time, and another recording goes first.
+// What is left to Azure is remembered in hf-skipped.json, and its build files are removed.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -22,6 +30,9 @@ const { parquetWrite, ByteWriter } = require('./vendor/hyparquet-writer');
 
 const HUB = 'https://huggingface.co';
 const TICK_MS = 2 * 60 * 1000;
+const NO_AUDIO = 'no audio to push';
+const MAX_WAIT_MS = 60 * 60 * 1000;
+const MAX_AUDIO_BYTES = 30 * 60 * RATE * 2; // 30 minutes of 16 kHz mono 16-bit sound
 const { fetch } = global; // renderer only (Web Audio is needed for the WAV anyway)
 
 let root = null;
@@ -31,6 +42,10 @@ let tokenFn = () => '';
 let log = () => {};
 // Recording was turned off (Settings): nothing more is pushed until start() again.
 let stopped = false;
+// After a failure: how many in a row, when to try again, and how often each recording failed.
+let failures = 0;
+let retryAt = 0;
+const failed = new Map();
 
 const readJson = (f, d) => {
   try {
@@ -293,6 +308,29 @@ async function commit(token, repo, files, summary) {
   });
 }
 
+const isAudio = (f) => /^audio-(pre|\d+)\.(wav|webm)$/.test(f);
+
+// Why this recording is left to Azure, or '' when it can be pushed. Only file sizes are read.
+// (WebM, from older builds, is 32 kbit/s: 8 times smaller than the sound in it.)
+function skipReason(dir) {
+  const bytes = fs
+    .readdirSync(dir)
+    .filter(isAudio)
+    .reduce((a, f) => a + fs.statSync(path.join(dir, f)).size * (f.endsWith('.webm') ? 8 : 1), 0);
+  if (!bytes) return 'no audio';
+  return bytes > MAX_AUDIO_BYTES ? 'too long' : '';
+}
+
+// Leaves a recording to Azure for good. Only the build files go; its audio is not touched.
+function skip(dir, reason) {
+  fs.writeFileSync(
+    path.join(dir, 'hf-skipped.json'),
+    JSON.stringify({ reason, at: new Date().toISOString() }, null, 1),
+  );
+  fs.rmSync(path.join(dir, 'hf'), { recursive: true, force: true });
+  log(`hf: ${path.basename(dir)}: left to Azure (${reason})`);
+}
+
 // Builds the recording files in the session folder and pushes them. Idempotent.
 async function pushSession(dir, token, namespace = HF_NAMESPACE) {
   const timestamp = path.basename(dir);
@@ -305,7 +343,7 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
   const duration = fs.existsSync(wavFile)
     ? (fs.statSync(wavFile).size - 44) / 2 / RATE
     : await sessionToWav(dir, wavFile);
-  if (!(duration > 1)) throw new Error('no audio to push');
+  if (!(duration > 1)) throw new Error(NO_AUDIO);
   const datasetType = datasetTypeOf(dir);
   fs.writeFileSync(path.join(out, `${timestamp}.csv`), verseCsv(dir));
   fs.writeFileSync(
@@ -372,29 +410,47 @@ async function pushSession(dir, token, namespace = HF_NAMESPACE) {
 const ready = (dir) =>
   fs.existsSync(path.join(dir, 'score.json')) &&
   !fs.existsSync(path.join(dir, 'hf-pushed.json')) &&
+  !fs.existsSync(path.join(dir, 'hf-skipped.json')) &&
   readJson(path.join(dir, 'session.json'), {}).audio !== false;
 
-async function drain() {
+// push and now are replaced in the tests.
+async function drain({ push = pushSession, now = Date.now } = {}) {
   const token = (tokenFn() || '').trim();
   if (stopped || busy || !root || !token || !fs.existsSync(root)) return;
+  const bus = require('./bus'); // eslint-disable-line global-require
+  if (bus.sessionDir() || now() < retryAt) return; // a program is on, or waiting after a failure
   busy = true;
   try {
-    const bus = require('./bus'); // eslint-disable-line global-require
+    const tries = (d) => failed.get(d) || 0;
     const dirs = fs
       .readdirSync(root)
       .map((id) => path.join(root, id))
-      .filter((d) => fs.statSync(d).isDirectory() && d !== bus.sessionDir() && ready(d))
-      .sort();
+      .filter((d) => fs.statSync(d).isDirectory() && ready(d))
+      .sort((x, y) => tries(x) - tries(y) || (x < y ? -1 : 1));
     // eslint-disable-next-line no-restricted-syntax
     for (const dir of dirs) {
-      if (stopped) break;
+      if (stopped || bus.sessionDir()) break;
       try {
-        // eslint-disable-next-line no-await-in-loop
-        const repo = await pushSession(dir, token);
-        log(`hf: pushed ${path.basename(dir)} -> ${repo}`);
+        const reason = skipReason(dir);
+        if (reason) {
+          skip(dir, reason);
+        } else {
+          // eslint-disable-next-line no-await-in-loop
+          const repo = await push(dir, token);
+          failures = 0;
+          failed.delete(dir);
+          log(`hf: pushed ${path.basename(dir)} -> ${repo}`);
+        }
       } catch (e) {
+        if (e.message === NO_AUDIO) {
+          skip(dir, 'no audio'); // files with no sound in them: trying again changes nothing
+          continue; // eslint-disable-line no-continue
+        }
+        failed.set(dir, tries(dir) + 1);
+        retryAt = now() + Math.min(MAX_WAIT_MS, TICK_MS * 2 ** failures);
+        failures += 1;
         log(`hf: ${path.basename(dir)}: ${e.message}`);
-        break; // offline or rejected: try again next tick
+        break; // offline or rejected: try again later, another recording first
       }
     }
   } finally {
@@ -408,6 +464,8 @@ function start(shadowRoot, getToken, logger) {
   tokenFn = getToken || tokenFn;
   log = logger || log;
   if (timer) return;
+  failures = 0;
+  retryAt = 0;
   drain();
   timer = setInterval(drain, TICK_MS);
 }
@@ -419,4 +477,13 @@ function stop() {
   timer = null;
 }
 
-module.exports = { start, stop, drain, pushSession, verseCsv, collectionOf, ready };
+module.exports = {
+  start,
+  stop,
+  drain,
+  pushSession,
+  verseCsv,
+  collectionOf,
+  ready,
+  MAX_AUDIO_BYTES,
+};
