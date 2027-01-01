@@ -7679,6 +7679,7 @@ const VoiceFollow = () => {
           if (
             keptRef.current.on &&
             otherSung(leadSlot.wins, keptRef.current.since, Date.now()) &&
+            !simranHeard(ngRef.current.simran, Date.now()) && // Waheguru sung is not another Shabad
             ngSungLong()
           )
             showKeptSlide();
