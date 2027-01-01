@@ -2678,27 +2678,32 @@ $vf-presence-fill: #c05f00;
 $vf-caution: #c0392b;
 .vf-mic-card {
   box-sizing: border-box;
+  display: flex;
   flex: none;
+  flex-direction: column;
+  gap: 10px;
   width: 100%;
-  border: 1px solid var(--vf-line);
-  border-radius: 12px;
-  background: var(--vf-card);
-  overflow: hidden;
   text-align: left;
 
-  &.is-warning {
-    border-color: $vf-caution;
-    box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.12);
+  // The picker.
+  > :first-child {
+    border: 1px solid var(--vf-line);
+    border-radius: 12px;
+    background: var(--vf-card);
+    overflow: hidden;
   }
 }
-// Always there while the input is not the mixer: it has no close button.
+// A card of its own under the picker, always there while the input is not the mixer: it has no close
+// button.
 .vf-mic-warn {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-top: 1px solid rgba(192, 57, 43, 0.35);
-  background: rgba(192, 57, 43, 0.1);
+  border: 1px solid $vf-caution;
+  border-left-width: 5px;
+  border-radius: 12px;
+  background: var(--vf-card);
   color: var(--vf-ink);
 
   > .fa {

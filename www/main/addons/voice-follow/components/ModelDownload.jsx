@@ -84,7 +84,7 @@ const ModelDownload = ({ starting = false, children = null }) => {
   return (
     <div className="vf-model is-page">
       <div className="vf-model-mark">
-        <i className="fa fa-cloud-download" aria-hidden="true" />
+        <i className="fa fa-arrow-down" aria-hidden="true" />
       </div>
       <div className="vf-model-title">{t('MODEL_TITLE')}</div>
       <div className="vf-model-desc">{t('MODEL_THEN_STARTS')}</div>
