@@ -11,6 +11,8 @@ const {
   createGuruNames,
   noteNames,
   guruNow,
+  guruListed,
+  namePicked,
   namesOver,
   wahegurusTurn,
   hasGuruName,
@@ -95,6 +97,33 @@ describe('guruNow', () => {
     assert.equal(wahegurusTurn(s, 8000), true);
     assert.equal(namesOver(s, 14900), false);
     assert.equal(namesOver(s, 15000), true);
+  });
+});
+
+describe('guruListed', () => {
+  it('lists a name heard with Dhan at once, before its slide', () => {
+    const s = createGuruNames();
+    hear(s, said[0], 1000, 1000);
+    assert.equal(guruNow(s, 1000), null);
+    assert.equal(guruListed(s, 1000), 0);
+    assert.equal(guruListed(s, 9000), 0);
+    assert.equal(guruListed(s, 9100), null);
+  });
+  it('without Dhan: from the second time it is heard', () => {
+    const s = createGuruNames();
+    const name = said[9].split(' ').slice(1).join(' ');
+    hear(s, name, 1000, 1000);
+    assert.equal(guruListed(s, 1000), null);
+    hear(s, name, 1500, 1500);
+    assert.equal(guruListed(s, 1500), 9);
+  });
+  it('nothing before a name; a name the sevadaar put up stays as one just heard', () => {
+    const s = createGuruNames();
+    assert.equal(guruListed(s, 1000), null);
+    hear(s, said[0], 1000, 1000);
+    namePicked(s, 8000);
+    assert.equal(namesOver(s, 17900), false);
+    assert.equal(namesOver(s, 18000), true);
   });
 });
 

@@ -415,14 +415,14 @@ ${comparisonMarker}`,
         marker,
         `
         __capture({ visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
-          ngRaise, ngTakeDown, ngNoteSlide, sevadaarLineRef, vfScreenRef, seekingRef,
+          ngRaise, ngTakeDown, ngNoteSlide, sevadaarLineRef, vfScreenRef, seekingRef, pickName,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
             backstop: backstopRef.current && { id: backstopRef.current.shabadId, wins: backstopRef.current.wins, score: backstopRef.current.lastScore },
             cacheSize: lineCacheRef.current.size, indexSize: warmIndex.get()?.size || 0,
             retrievalReady: !!warmIndex.get(),
-            seeking: seekingRef.current, cursor: curCursorRef.current }) });
+            named: ngRef.current.listed, seeking: seekingRef.current, cursor: curCursorRef.current }) });
         ${marker}`,
       );
     }
@@ -522,6 +522,8 @@ ${comparisonMarker}`,
       bridge.isMiscSlideRef.current = true;
       bridge.ngNoteSlide('', true);
     },
+    // "Show" on the Guru Sahib's name in the panel's list (its place in dhanguruStrings).
+    pickName: (guru) => bridge.pickName(guru),
     chooseLine: (verseId) => bridge.sevadaarLineRef.current(verseId, bridge.snapshot().current),
     stopSession: async () => {
       bridge.stop();
