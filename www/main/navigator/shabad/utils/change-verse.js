@@ -206,6 +206,10 @@ export const intelligentNextVerse = (
       nextVerseIndex = skipMangla(filteredItems, nextVerseIndex);
       if (nextVerseIndex === homeVerse) {
         nextVerseIndex++;
+        // The home line can be the last line: wrap to the start of the shabad
+        if (nextVerseIndex >= filteredItems.length) {
+          nextVerseIndex = skipMangla(filteredItems, 0);
+        }
       }
       setPreviousIndex(nextVerseIndex);
       setHome(false);
@@ -228,7 +232,7 @@ export const intelligentNextVerse = (
     return nextVerseIndex;
   };
 
-  if (homeVerse) {
+  if (homeVerse && filteredItems.length) {
     const currentVerseIndex = filteredItems.findIndex(({ verseId }) => verseId === activeVerseId);
     let nextVerseIndex = homeVerse;
 
@@ -236,8 +240,13 @@ export const intelligentNextVerse = (
       nextVerseIndex = handleIntelligentSpacebar(nextVerseIndex, currentVerseIndex);
     }
 
-    const nextVerseId = filteredItems[nextVerseIndex].verseId;
-    return { verseId: nextVerseId, verseIndex: nextVerseIndex };
+    const nextVerse = filteredItems[nextVerseIndex];
+    // No such row (e.g. a home line from History in Multi-Pane is -1): do nothing,
+    // since a throw here unmounts the whole controller
+    if (!nextVerse) {
+      return null;
+    }
+    return { verseId: nextVerse.verseId, verseIndex: nextVerseIndex };
   }
   return null;
 };
