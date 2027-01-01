@@ -225,7 +225,7 @@
     "MODEL_FILE_CLASSIFIER_DESC": "Tells singing from speaking, as in katha",
     "MODEL_SIZE": "{{mb}} MB",
     "MODEL_DONE": "Done",
-    "MODEL_LATER": "Next time",
+    "MODEL_BACKGROUND": "In the background",
     "PRESENCE": {
       "TITLE": "Still following along?",
       "QUESTION": "Is this the right pangti?",

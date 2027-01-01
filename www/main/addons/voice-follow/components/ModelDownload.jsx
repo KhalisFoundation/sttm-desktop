@@ -9,7 +9,7 @@ const engine = require('../engine');
 
 const t = (key, values) => i18n.t(`VOICE_FOLLOW.${key}`, values);
 
-/** The download going on now ({ percent, mb, totalMb, files }), or null. */
+/** The download somebody waits for now ({ percent, mb, totalMb }), or null. */
 export const useModelDownload = () => {
   const [now, setNow] = useState(engine.downloading);
   useEffect(() => {
@@ -17,6 +17,27 @@ export const useModelDownload = () => {
     return engine.onDownload(setNow);
   }, []);
   return now;
+};
+
+// Every large file and how far it is (engine.downloadFiles), looked at again twice a second while the
+// download screen is up.
+const FILES_EVERY_MS = 500;
+const useFiles = (on) => {
+  const [files, setFiles] = useState(engine.downloadFiles);
+  useEffect(() => {
+    if (!on) return undefined;
+    const timer = setInterval(() => setFiles(engine.downloadFiles()), FILES_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [on]);
+  return files;
+};
+
+// What the first Start waits for, in all.
+const totalOf = (files) => {
+  const waited = files.filter((file) => file.waited);
+  const mb = waited.reduce((sum, file) => sum + file.mb, 0);
+  const totalMb = waited.reduce((sum, file) => sum + file.totalMb, 0);
+  return { mb, totalMb, percent: totalMb ? Math.floor((mb / totalMb) * 100) : 100 };
 };
 
 const ICONS = { full: 'fa-microphone', light: 'fa-bolt', classifier: 'fa-music' };
@@ -36,7 +57,7 @@ const Bar = ({ percent, label }) => (
 Bar.propTypes = { percent: PropTypes.number.isRequired, label: PropTypes.string.isRequired };
 
 // One file: what it is for, and how far it is.
-const FileRow = ({ file: { key, state, percent, totalMb } }) => {
+const FileRow = ({ file: { key, state, percent, totalMb, waited } }) => {
   const name = key.toUpperCase();
   return (
     <li className={`vf-model-file is-${state}`}>
@@ -50,8 +71,7 @@ const FileRow = ({ file: { key, state, percent, totalMb } }) => {
       <span className="vf-model-file-state">
         {state === 'done' && <i className="fa fa-check-circle" aria-label={t('MODEL_DONE')} />}
         {state === 'downloading' && `${percent}%`}
-        {state === 'waiting' && t('MODEL_SIZE', { mb: totalMb })}
-        {state === 'failed' && t('MODEL_LATER')}
+        {state === 'waiting' && t(waited ? 'MODEL_SIZE' : 'MODEL_BACKGROUND', { mb: totalMb })}
       </span>
     </li>
   );
@@ -62,17 +82,19 @@ FileRow.propTypes = {
     state: PropTypes.string,
     percent: PropTypes.number,
     totalMb: PropTypes.number,
+    waited: PropTypes.bool,
   }).isRequired,
 };
 
 const ModelDownload = ({ starting = false, children = null }) => {
   const now = useModelDownload();
+  const files = useFiles(!!now && starting);
   if (!now) {
     const mb = engine.downloadMb();
     return mb ? <div className="vf-hw vf-model-note">{t('MODEL_FIRST_TIME', { mb })}</div> : null;
   }
-  const { percent, mb, totalMb, files = [] } = now;
   if (!starting) {
+    const { percent, mb, totalMb } = now;
     return (
       <div className="vf-model">
         <div className="vf-model-title">{t('MODEL_TITLE')}</div>
@@ -81,6 +103,7 @@ const ModelDownload = ({ starting = false, children = null }) => {
       </div>
     );
   }
+  const { percent, mb, totalMb } = totalOf(files);
   return (
     <div className="vf-model is-page">
       <div className="vf-model-mark">
