@@ -261,7 +261,8 @@ const {
   wahegurusTurn,
   hasGuruName,
   nameOfVerse,
-  onlyNameOfVerse,
+  isNameOfVerse,
+  noteSaid,
   sharesNameWords,
 } = require('./guruNames');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
@@ -1060,6 +1061,7 @@ const CALL_HOLD = 1;
 const CALL_MIN_HEARD = 10; // characters heard beside the call before they can match a pangti
 const CALL_FIT_LINE = 0.7;
 const CALL_FIT_SHABAD = 0.85;
+const WHOLE_PANGTI = 0.9; // as many letters heard as this much of the pangti has
 const CALL_DRIFT_MS = 15000;
 // SWITCH_WAHEGURU_LINE_HOLD_S (Nov 5 2026, rn08): > 0 = the switch judge does not commit onto a pangti that is itself
 // mostly Waheguru (countSimran share >= 0.5) within this many seconds of Simran last being heard. rn08: the Simran slowed
@@ -2701,9 +2703,9 @@ const VoiceFollow = () => {
   };
   // Does the Shabad or Bani on screen have a Guru Sahib's name in its own pangtis? Then the name heard is
   // that Gurbani.
-  const ngNameInShabad = () => {
+  const ngNameInShabad = (guru) => {
     const verses = curProfileRef.current && curProfileRef.current.verses; // eslint-disable-line no-use-before-define
-    return !!verses && hasGuruName(verses.map((v) => v.verseId));
+    return !!verses && hasGuruName(verses.map((v) => v.verseId), guru);
   };
   // Is the misc slide on screen still ours? Dismissed (isMiscSlide off) or replaced by the
   // sevadaar's own slide (an announcement, Dhan Guru, a controller slide: see the effect below).
@@ -3010,7 +3012,7 @@ const VoiceFollow = () => {
       }
       return;
     }
-    if (guru == null || ng.guruSkip || (following && ngNameInShabad())) return;
+    if (guru == null || ng.guruSkip || (following && ngNameInShabad(guru))) return;
     if (!ng.ours) {
       if (isMiscSlideRef.current && !seekingRef.current) return; // the sevadaar's own slide
       if (ng.hold || !ngScreenOurs()) return;
@@ -3031,17 +3033,19 @@ const VoiceFollow = () => {
   // has it in its own pangtis or is one the sevadaar opened (a ceremony too): no slide would stay over that.
   const ngListName = (now) => {
     const ng = ngRef.current;
+    const guru = guruListed(ng.names, now);
     const no =
       (ng.hold && ng.hold.kind === 'ardas') ||
       (paathSeqRef.current && paathSeqRef.current.on) ||
-      (phaseRef.current === 'following' && (!ngScreenOurs() || ngNameInShabad()));
-    ng.listed = no ? null : guruListed(ng.names, now);
+      ngTheirShabad() ||
+      (phaseRef.current === 'following' && (!ngScreenOurs() || ngNameInShabad(guru)));
+    ng.listed = no ? null : guru;
     setNameListed(ng.listed);
   };
   // The sevadaar chose the name in that list: its slide now, in place of whatever is up.
   const pickName = (guru) => {
     if (!autopilotRef.current || lockingRef.current) return;
-    if (phaseRef.current === 'following' && !ngScreenOurs()) return; // opened since the list was drawn
+    if (ngTheirShabad() || (phaseRef.current === 'following' && !ngScreenOurs())) return; // opened since the list was drawn
     const ng = ngRef.current;
     const now = Date.now();
     sessionLog.logEvent('guru_name', {
@@ -3104,12 +3108,19 @@ const VoiceFollow = () => {
       return false;
     }
   };
-  // How well the latest transcript, without a call's own words, matches this pangti (0 to 1).
-  // (Or without the words of a Guru Sahib's name: beside = besideName.)
-  const ngLastText = () => {
+  // Is all of this pangti heard, not only some words of it (a Guru Sahib's name)?
+  const ngWholePangti = (verse) => {
     const { texts } = ngRef.current;
-    return texts.length ? texts[texts.length - 1].text : '';
+    if (!texts.length || typeof verse !== 'string') return false;
+    const heard = heardForComparing(texts[texts.length - 1].text);
+    const line = new Compared(anvaad.unicode(verse));
+    return (
+      heard.length >= WHOLE_PANGTI * line.length &&
+      maxLineScore(heard, [line], SWITCH_CAND_MIN_LINE_CHARS) >= CALL_FIT_SHABAD
+    );
   };
+  // How well the latest transcript, without a call's own words, matches this pangti (0 to 1).
+  // (Or without the words of a Guru Sahib's name: besideName.)
   const ngBesideCall = (verse, without = besideCall) => {
     const { texts } = ngRef.current;
     const last = texts[texts.length - 1];
@@ -3194,14 +3205,15 @@ const VoiceFollow = () => {
         return true;
       }
       // A Guru Sahib's name is said with Dhan: no other Shabad or Bani opens over it, unless its pangti is
-      // clearly heard beside the name, or has that very name itself and more is heard than the name. Between two names, the slide still up, that
-      // holds for a pangti with the same words as the names; any other Shabad opens as always.
+      // clearly heard beside the name, or has that very name itself and all of it is heard. Between two
+      // names, the slide still up, that holds for a pangti with the same words as the names; any other
+      // Shabad opens as always.
       if (
         !opts.promote &&
         !opts.window &&
         cand.shabadId !== currentShabadIdRef.current &&
         !(paathSeqRef.current && paathSeqRef.current.on) &&
-        (onlyNameOfVerse(ng.names, now, cand.verseId, ngLastText()) ||
+        ((isNameOfVerse(ng.names, now, cand.verseId) && !ngWholePangti(cand.verse)) ||
           ((guruNow(ng.names, now, spokenOn(ng.sm, now)) != null ||
             (ng.ours &&
               ng.guru != null &&
@@ -3816,7 +3828,9 @@ const VoiceFollow = () => {
       const raw = (rout.text || '').trim();
       if (raw) ng.texts.push({ t: now, text: raw });
       if (raw) noteSimran(ng.simran, now, raw, SIMRAN_MODE > 0, rout.audioSec);
-      if (raw) noteNames(ng.names, now, raw);
+      // By their sound; from the text only for a speech model whose letters cannot be read that way.
+      if (rout.names) noteSaid(ng.names, now, rout.names, rout.audioSec);
+      else if (raw) noteNames(ng.names, now, raw);
       if (simranHeard(ng.simran, now)) ng.simranLastAt = now; // SWITCH_WAHEGURU_LINE_HOLD_S
       while (ng.texts.length && now - ng.texts[0].t > NG_RET_TEXT_MS) ng.texts.shift();
       if (now - (ng.retAt || 0) < NG_RET_EVERY_MS) return;

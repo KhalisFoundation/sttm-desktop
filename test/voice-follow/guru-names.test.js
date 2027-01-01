@@ -153,12 +153,46 @@ test('no other Shabad opens over the name, and it opens once the name is over', 
   assert.notEqual(await quote(OTHER), SHABAD);
 });
 
-test('only the name heard: no Shabad that has it opens, until more is heard', opts, async (t) => {
+test('only the name heard: no Shabad that has it opens, until its pangti is', opts, async (t) => {
   const { hear, quote } = await diwan(t);
+  const rows = (await readCorpus(userData)).filter((r) => r.shabadId === GOBIND_SINGH_SHABAD);
   await hear(SUNG, 3, GOBIND_SINGH);
   assert.equal(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
-  await hear(SUNG, 2, `${GOBIND_SINGH} ${SPEECH}`);
+  await hear(SUNG, 2, `${GOBIND_SINGH} ${SPEECH}`); // other words are not its pangti
+  assert.equal(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
+  await hear(SUNG, 2, rows[2].text);
   assert.notEqual(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
+});
+
+test("a Shabad with one Guru Sahib's name: another's still has its slide", opts, async (t) => {
+  const { hear, guruUp } = await diwan(t, { shown: GOBIND_SINGH_SHABAD });
+  await hear(SUNG, 6, GOBIND_SINGH);
+  assert.equal(guruUp(), null);
+  await hear(SUNG, 6, NANAK);
+  assert.equal(guruUp(), 1);
+});
+
+test('the names by their sound, whatever the text says', opts, async (t) => {
+  const { hear, guruUp, why } = await diwan(t);
+  const heard = (guru) => [
+    { dhan: true, from: 1.2, to: 0.2, fits: NAMES.map((_, i) => +(i === guru)) },
+  ];
+  await hear(SUNG, 4, SPEECH, heard(2));
+  assert.equal(guruUp(), 3);
+  await hear(SUNG, 4, NANAK, []); // in the text only
+  assert.equal(guruUp(), 3);
+  await hear(SUNG, 4, SPEECH, heard(8));
+  assert.equal(guruUp(), 9);
+  assert.deepEqual(why, ['guru']);
+});
+
+test('not listed while searching, over a Shabad the sevadaar opened', opts, async (t) => {
+  const { driver, hear, guruUp } = await diwan(t, { shabad: false });
+  driver.ownShabad('shabad:1');
+  await hear(SUNG, 3, NANAK);
+  assert.equal(driver.snapshot().named, null);
+  driver.pickName(0);
+  assert.equal(guruUp(), null);
 });
 
 test('listed as soon as it is heard, before its slide', opts, async (t) => {

@@ -103,31 +103,7 @@ const besideName = (text) =>
     String(text || ''),
   );
 
-// Is more heard than this name: other words of a Shabad? A word counts when it has a letter that is not in
-// the name, ਧੰਨ ਸ੍ਰੀ ਗੁਰੂ or ਸਾਹਿਬ ਜੀ (the model hears pieces of them in many ways). Heard text only.
-const MORE_MIN = 6; // letters in those words
-const AROUND_NAME = 'ਧਨਸਰਗਹਬਜ';
-const NAME_LETTERS = [
-  'ਨਕਦਵ',
-  'ਅਗਦਵ',
-  'ਅਮਰਦਸ',
-  'ਰਮਦਸ',
-  'ਅਰਜਨਦਵ',
-  'ਹਰਗਬਦਘ',
-  'ਹਰਇ',
-  'ਹਰਕਸ਼ਨ',
-  'ਤਗਬਹਦਰ',
-  'ਗਬਦਸਘ',
-  'ਗਰਥ',
-];
-const moreThanName = (text, guru) =>
-  besideName(text)
-    .split(/\s+/)
-    .map((w) => w.match(/[\u0a05-\u0a39]/g) || [])
-    .filter((w) => w.some((c) => !(AROUND_NAME + NAME_LETTERS[guru]).includes(c)))
-    .flat().length >= MORE_MIN;
-
-const createGuruNames = () => ({ heard: [], harAt: 0, dhanAt: 0, at: 0, now: null });
+const createGuruNames = () => ({ heard: [], said: null, harAt: 0, dhanAt: 0, at: 0 });
 
 function noteNames(s, now, text) {
   const t = String(text || '');
@@ -147,6 +123,78 @@ function noteNames(s, now, text) {
   while (s.heard.length && now - s.heard[0].t > NAME_W) s.heard.shift();
 }
 
+// The same from the sound (engine/name-sound.js), which says when each name was said: names is
+// [{ guru, fits, dhan, from, to }], from and to in seconds ago, fits how well each of the names fits that
+// sound, heard in the last windowS seconds. Each window tells again what the one before told.
+const SOUND_FIT = 0.6; // how much of a name's letters have to be heard
+const SURE_BY = 0.4; // a name that fits this much better than any other is that name
+const SAME_MS = 700; // said once, and told in two windows
+const EDGE_MS = 2500; // at the start of a window a name may be there only in part
+const best = (fits) => fits.indexOf(Math.max(...fits));
+function noteSaid(s, now, names, windowS) {
+  const before = s.said || [];
+  const told = names.map(({ dhan, from, to, fits }) => {
+    const m = { dhan, from: now - from * 1000, to: now - to * 1000, seen: 1, sure: false, fits };
+    const was = before.find((x) => Math.abs(x.to - m.to) <= SAME_MS);
+    if (was) {
+      m.fits = fits.map((f, i) => (f + was.fits[i]) / 2);
+      m.dhan = dhan || was.dhan;
+      m.seen = was.seen + 1;
+      m.sure = was.sure && was.heard === best(m.fits);
+    }
+    m.heard = best(m.fits);
+    const next = Math.max(...m.fits.filter((_, i) => i !== m.heard));
+    m.sure = m.sure || m.fits[m.heard] - next >= SURE_BY;
+    return m;
+  });
+  const said = told.filter((m) => m.fits[m.heard] >= SOUND_FIT);
+  const since = now - windowS * 1000 + EDGE_MS;
+  const all = before
+    .filter((x) => x.to < since && !said.some((m) => m.from <= x.to))
+    .concat(said)
+    .filter((x) => now - x.to <= 2 * NAME_W);
+  // Two names can sound much alike (Guru Amar Das Ji's and Guru Ram Das Ji's): it is another name than the
+  // one before only when that is sure, or heard twice in a row.
+  const whose = (m, prev) => {
+    if (!prev || m.from - prev.to > NAME_OVER_MS) return m.guru == null ? m.heard : m.guru;
+    return m.sure || prev.heard === m.heard ? m.heard : prev.guru;
+  };
+  for (let i = 0; i < all.length; i += 1) all[i].guru = whose(all[i], all[i - 1]);
+  s.said = all; // eslint-disable-line no-param-reassign
+  const last = all[all.length - 1];
+  if (last) s.at = Math.max(s.at, last.to); // eslint-disable-line no-param-reassign
+}
+const SOUND_KEEP_MS = 8000; // the name goes on being said this long after its last end
+const IN_A_ROW_MS = 1500; // from the end of one name to ਗੁਰੂ of the next: said one after another
+const RECITED_MS = 4000; // the same, each with Dhan
+// Whose name is said now, from the sound. Sung: with Dhan, or twice in a row, or three times in NAME_W.
+// Spoken: only one after another, as katha and announcements say a name in passing.
+function saidNow(s, now, speaking) {
+  const said = s.said.filter((x) => x.seen > 1);
+  const last = said[said.length - 1];
+  if (!last || now - last.to > SOUND_KEEP_MS) return null;
+  const same = said.filter((x) => x.guru === last.guru && last.to - x.to <= NAME_W);
+  const dhan = same.some((x) => x.dhan);
+  const before = said[said.length - 2];
+  const gap = before ? last.from - before.to : Infinity;
+  const again = said.some(
+    (x, i) =>
+      i > 0 && same.includes(x) && x.from - said[i - 1].to <= (x.dhan ? RECITED_MS : IN_A_ROW_MS),
+  );
+  if (again || gap <= (last.dhan ? RECITED_MS : IN_A_ROW_MS)) return last.guru;
+  return !speaking && (dhan || same.length > 2) ? last.guru : null;
+}
+
+// The name heard last, either way.
+const lastName = (s) => {
+  const from = s.said || s.heard;
+  return from[from.length - 1];
+};
+const lastAgo = (s, now) => {
+  const last = lastName(s);
+  return last ? now - (s.said ? last.to : last.t) : Infinity;
+};
+
 // Whose name is said now: its place in dhanguruStrings, or null. Two transcripts NAME_SPAN_MS apart; or
 // NAME_LONG_MS of it when someone is speaking (katha and announcements say the names in passing), unless the
 // names are what is being said: Dhan with the name more than once, or with one name after another, or the
@@ -154,6 +202,7 @@ function noteNames(s, now, text) {
 // Dhan: only sung over and over, as a dhun (ਗੁਰੂ, the name and its title): NAME_LONG_MS of it and more than
 // once in a transcript, or NAME_DHUN_MS of it.
 function guruNow(s, now, speaking = false) {
+  if (s.said) return saidNow(s, now, speaking);
   const last = s.heard[s.heard.length - 1];
   if (!last || now - last.t > NAME_KEEP_MS) return null;
   const same = s.heard.filter((x) => x.guru === last.guru && now - x.t <= NAME_W);
@@ -170,6 +219,12 @@ function guruNow(s, now, speaking = false) {
 // The name the panel lists as what may come next: heard with Dhan, or more than once. Sooner than guruNow
 // (the slide), so the sevadaar sees it coming, and also where no slide goes up by itself. Display only.
 function guruListed(s, now) {
+  if (s.said) {
+    const name = lastName(s);
+    if (!name || now - name.to > NAME_LIST_MS) return null;
+    const times = s.said.filter((x) => x.guru === name.guru && now - x.to <= NAME_W);
+    return times.length > 1 || name.dhan ? name.guru : null;
+  }
   const last = s.heard[s.heard.length - 1];
   if (!last || now - last.t > NAME_LIST_MS) return null;
   const dhan = !!s.dhanAt && now - s.dhanAt <= DHAN_W;
@@ -204,23 +259,19 @@ const BY_NAME = {
 };
 Object.keys(BY_NAME).forEach((guru) => BY_NAME[guru].forEach((id) => NAME_VERSES.set(id, +guru)));
 for (let id = 402146; id <= 402257; id += 1) if (id !== 402152) NAME_VERSES.set(id, 9);
-const hasGuruName = (verseIds) => (verseIds || []).some((id) => NAME_VERSES.has(id));
+// Has one of these pangtis a Guru Sahib's name, or (guru) this one's?
+const hasGuruName = (verseIds, guru = null) =>
+  (verseIds || []).some((id) =>
+    guru == null ? NAME_VERSES.has(id) : NAME_VERSES.get(id) === guru,
+  );
 // May the name heard last be this pangti's own? Only when it is the same Guru Sahib's.
 const nameOfVerse = (s, verseId) => {
-  const last = s.heard[s.heard.length - 1];
+  const last = lastName(s);
   return NAME_VERSES.has(verseId) && (!last || last.guru === NAME_VERSES.get(verseId));
 };
-
-// Only the name is heard now, and this pangti is the same Guru Sahib's: nothing yet says it is that pangti.
-const onlyNameOfVerse = (s, now, verseId, text) => {
-  const last = s.heard[s.heard.length - 1];
-  return (
-    !!last &&
-    now - last.t <= NAME_KEEP_MS &&
-    nameOfVerse(s, verseId) &&
-    !moreThanName(text, last.guru)
-  );
-};
+// The name heard now is in this pangti: the name alone does not say that it is the pangti.
+const isNameOfVerse = (s, now, verseId) =>
+  lastAgo(s, now) <= SOUND_KEEP_MS && nameOfVerse(s, verseId);
 
 // Is this the text Autopilot's own slide has now (guru: whose name, or null for Waheguru)? The same words as
 // an announcement (the Dhan Guru buttons), another name, or Waheguru over the name are the sevadaar's slide.
@@ -247,7 +298,7 @@ module.exports = {
   wahegurusTurn,
   hasGuruName,
   nameOfVerse,
-  moreThanName,
-  onlyNameOfVerse,
+  isNameOfVerse,
+  noteSaid,
   sharesNameWords,
 };

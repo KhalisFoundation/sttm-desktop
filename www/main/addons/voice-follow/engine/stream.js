@@ -149,8 +149,13 @@ class StreamHearing {
   // Both engines hand over every chunk they get; the same chunk is heard once.
   hear(pcm, samples16k) {
     if (pcm === this.lastPcm || !samples16k.length) return;
+    // A computer that fell far behind hands over a long stretch at once: heard piece by piece.
+    for (let from = 0; samples16k.length > SR * KEEP_S && from < samples16k.length; from += SR) {
+      const piece = samples16k.subarray(from, from + SR);
+      this.hear(piece, piece);
+    }
     this.lastPcm = pcm;
-    if (samples16k.length > SR * KEEP_S) throw new Error('stream: audio chunk too long');
+    if (samples16k.length > SR * KEEP_S) return;
     let at = this.total - this.audioFrom;
     if (at + samples16k.length > this.audio.length) {
       const keepFrom = Math.max(this.audioFrom, this.total - SR * KEEP_S);

@@ -86,6 +86,18 @@ describe('StreamHearing', () => {
     assert.equal(rowNumbers(await hearing.window(pcm.slice(0)))[0], 0);
   });
 
+  it('a long stretch handed over at once (a computer far behind) is heard to its end', async () => {
+    const pcm = audio(40);
+    const [whole, pieces] = [standIn().hearing, standIn().hearing];
+    whole.hear(pcm, pcm);
+    whole.hear(pcm, pcm); // the second engine hands over the same one
+    feed(pieces, pcm);
+    assert.equal(whole.total, pcm.length);
+    assert.equal(whole.frameCount, pieces.frameCount);
+    const last = whole.frameCount - 1;
+    assert.deepEqual(whole.frames.get(last), pieces.frames.get(last));
+  });
+
   it('keeps going for hours without keeping the audio', async () => {
     const { hearing } = standIn();
     const pcm = audio(4);

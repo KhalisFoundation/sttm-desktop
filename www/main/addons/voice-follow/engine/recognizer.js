@@ -1,8 +1,9 @@
 // JS port of karansea_recognize.py KaranseaRecognizer.
-const { resampleTo16k, heardForComparing, SR } = require('./infer');
+const { resampleTo16k, heardForComparing, SR, BLANK } = require('./infer');
 const pace = require('./pace');
 const { soundOf, newest, FRAME, BEAT, WINDOW_S } = require('./shared-sound');
 const { ShabadFinder } = require('./shabad-finder');
+const { NameSound } = require('./name-sound');
 
 class Recognizer {
   // newSession: the sound kept from the session before is dropped (not at every new Shabad: what
@@ -23,6 +24,7 @@ class Recognizer {
     this.minHyp = minHyp;
     this.buf = new Float32Array(0);
     this.acc = 0;
+    this.names = infer.vocab ? NameSound.of({ vocab: infer.vocab, blank: BLANK }) : null;
     this.scores = null; // the letter scores the last text was read from
   }
 
@@ -71,7 +73,16 @@ class Recognizer {
     this.scores = emis;
     const hyp = this.infer.decode(this.infer.greedy(emis));
     if (heardForComparing(hyp).length < this.minHyp) return null;
+    const secondsAgo = (frame) => (emis.frames - 1 - frame) * (FRAME / SR);
     return {
+      // Guru Sahibaan's names in this window, by their sound: how long ago each began and ended.
+      names:
+        this.names &&
+        this.names.find(emis).map(({ from, to, ...name }) => ({
+          ...name,
+          from: secondsAgo(from),
+          to: secondsAgo(to),
+        })),
       text: hyp,
       confidence: Number(this.infer.confidence(emis).toFixed(3)),
       audioSec: Number((this.buf.length / SR).toFixed(1)),
