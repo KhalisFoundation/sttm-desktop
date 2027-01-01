@@ -242,6 +242,25 @@ describe('the other model', () => {
     await settle();
     assert.deepEqual(light.fetched, ['load light']);
   });
+
+  it('is downloaded in every Performance mode: Automatic, Full and Light', async () => {
+    const modes = [
+      ['auto', 'load full'],
+      ['full', 'load full'],
+      ['stream', 'load light'],
+    ];
+    for (let i = 0; i < modes.length; i += 1) {
+      const [mode, loaded] = modes[i];
+      const { engine, choice, fetched } = start({ passMs: () => 10 });
+      choice.setPick(mode);
+      /* eslint-disable no-await-in-loop */
+      await engine.ready();
+      await settle();
+      /* eslint-enable no-await-in-loop */
+      assert.deepEqual(fetched, [loaded], mode);
+    }
+  });
+
   it('that cannot be downloaded now changes nothing for the one that runs', async () => {
     const { engine, fetched } = start({ passMs: () => 10, fetchFails: true });
     assert.equal((await engine.ready()).model.name, 'full');
