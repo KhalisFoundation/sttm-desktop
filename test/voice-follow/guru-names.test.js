@@ -28,6 +28,13 @@ test('before any Shabad too', opts, async (t) => {
   assert.equal(guruUp(), 11);
 });
 
+test('not over a Shabad the sevadaar opened before Autopilot found one', opts, async (t) => {
+  const { driver, hear, why } = await diwan(t, { shabad: false });
+  driver.ownShabad('shabad:1');
+  await hear(SUNG, 20, NANAK);
+  assert.deepEqual(why, []);
+});
+
 test('Waheguru sung after the name: the Waheguru slide', opts, async (t) => {
   const { hear, guruUp, slideUp } = await diwan(t);
   await hear(SUNG, 6, NANAK);
@@ -54,6 +61,20 @@ test('taken down by the sevadaar: not again for these names', opts, async (t) =>
   await hear(SUNG, 14);
   assert.notEqual(await hear(SUNG, 8, NANAK), null, 'the next time it is said');
 });
+
+test(
+  'taken down, then Autopilot opens a Shabad: still not again for these names',
+  opts,
+  async (t) => {
+    const { driver, hear, quote } = await diwan(t);
+    await hear(SUNG, 6, NANAK);
+    driver.dismissSlide();
+    await hear(SUNG, 1, NANAK);
+    await hear(SUNG, 5);
+    assert.notEqual(await quote(OTHER), SHABAD);
+    assert.equal(await hear(SUNG, 8, NANAK), null);
+  },
+);
 
 test("never over the sevadaar's own slide", opts, async (t) => {
   const { driver, hear, why } = await diwan(t);

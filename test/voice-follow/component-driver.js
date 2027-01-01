@@ -415,7 +415,7 @@ ${comparisonMarker}`,
         marker,
         `
         __capture({ visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
-          ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
+          ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef, vfScreenRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
@@ -508,6 +508,10 @@ ${comparisonMarker}`,
     dismissSlide: () => {
       bridge.isMiscSlideRef.current = false;
       if (bridge.snapshot().hold) bridge.ngTakeDown('sevadaar');
+    },
+    // A Shabad opened by hand, as the screen tells it (its key is not Autopilot's).
+    ownShabad: (key) => {
+      bridge.vfScreenRef.current.screenKey = key;
     },
     ownSlide: () => {
       bridge.isMiscSlideRef.current = true;

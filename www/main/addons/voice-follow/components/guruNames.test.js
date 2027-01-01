@@ -110,6 +110,7 @@ describe('isOurText', () => {
     assert.equal(ours(name(0), 0, true), false);
     assert.equal(ours(name(9), 0), false);
     assert.equal(ours(name(0), null), false);
+    assert.equal(ours(slideStrings.waheguru, 0), false, 'Waheguru put up over the name');
     assert.equal(ours('', null), false);
   });
 });

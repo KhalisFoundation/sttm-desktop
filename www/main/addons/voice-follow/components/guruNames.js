@@ -128,11 +128,10 @@ const NAME_VERSES = new Set([
 const hasGuruName = (verseIds) => (verseIds || []).some((id) => NAME_VERSES.has(id));
 
 // Is this the text Autopilot's own slide has now (guru: whose name, or null for Waheguru)? The same words as
-// an announcement (the Dhan Guru buttons), or another name (the web controller), are the sevadaar's slide.
+// an announcement (the Dhan Guru buttons), another name, or Waheguru over the name are the sevadaar's slide.
 const isOurText = (slideStrings, { text, isAnnouncement, guru }) =>
   !isAnnouncement &&
-  (text === slideStrings.waheguru ||
-    (guru != null && text === slideStrings.dhanguruStrings[guru].gurmukhi));
+  text === (guru == null ? slideStrings.waheguru : slideStrings.dhanguruStrings[guru].gurmukhi);
 
 module.exports = {
   isOurText,

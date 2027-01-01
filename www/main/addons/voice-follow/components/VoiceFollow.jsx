@@ -2934,6 +2934,11 @@ const VoiceFollow = () => {
       /* store closing */
     }
   };
+  // While searching: a Shabad the sevadaar opened before Autopilot found one is theirs, leave it.
+  const ngTheirShabad = () => {
+    const { screenKey, appKey } = vfScreenRef.current;
+    return !shadowing() && screenKey != null && screenKey !== appKey;
+  };
   // A Guru Sahib's name said or sung with Dhan: the slide of that name, in place of Waheguru or of a Shabad
   // that is not being sung. Never during an Ardas, over the sevadaar's own slide, or while the pangtis on
   // screen are what is sung. Someone speaking says the names in passing: then only a name said again and again.
@@ -2971,7 +2976,7 @@ const VoiceFollow = () => {
       if (following) {
         if (paathSeqRef.current && paathSeqRef.current.on) return;
         if (now - ng.lastSung <= NG_SIMRAN_ROW_FIT_MS) return; // not as the pangti is sung
-      }
+      } else if (ngTheirShabad()) return;
     }
     sessionLog.logEvent('guru_name', {
       session: sessionIdRef.current,
@@ -3489,10 +3494,7 @@ const VoiceFollow = () => {
         !isMiscSlideRef.current &&
         !lockingRef.current &&
         ngScreenOurs() &&
-        // a Shabad the sevadaar opened before Autopilot found one is theirs: leave it
-        (shadowing() ||
-          vfScreenRef.current.screenKey == null ||
-          vfScreenRef.current.screenKey === vfScreenRef.current.appKey)
+        !ngTheirShabad()
       ) {
         ng.simranUp = true;
         sessionLog.logEvent('simran_detected', {
@@ -5135,7 +5137,10 @@ const VoiceFollow = () => {
           simran: ngRef.current.simran,
           simranSkip,
           names: ngRef.current.names,
-          guruSkip: !!opts.manual && !namesOver(ngRef.current.names, Date.now()),
+          // Taken down by the sevadaar, or a Shabad they picked: not again before these names are over.
+          guruSkip:
+            (!!opts.manual || ngRef.current.guruSkip) &&
+            !namesOver(ngRef.current.names, Date.now()),
           chosenAt: opts.manual ? Date.now() : 0,
           ...kept, // the katha going on, and what the sevadaar chose in it
           fatehDone: ngRef.current.simran.fatehAt, // a Fateh before the lock is not over this Shabad
