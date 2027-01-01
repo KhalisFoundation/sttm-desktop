@@ -231,6 +231,8 @@ const {
   nameHeardLast,
   sharesNameWords,
 } = require('./guruNames');
+// The slide in the pauses of a diwan: is a voice heard, and how long the last pangti stays first.
+const { voiceHeard, pausePick, pauseOver, otherSung } = require('./pauseSlide');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
 const {
   spokenAtLock,
@@ -1919,7 +1921,24 @@ const VoiceFollow = () => {
   // any other change of the screen line is the sevadaar's (see lineRespect.js).
   const lineRespectRef = useRef(null);
   if (!lineRespectRef.current) lineRespectRef.current = createLineRespect();
+  // The last pangti stays where the Waheguru slide would be (gear menu > "Waheguru slide in pauses").
+  // Everything else goes on as if the slide were up: isMiscSlideRef is true, and the same things
+  // take it down. on: now; since: from when.
+  const keptRef = useRef({ on: false, since: 0 });
+  const [keptView, setKeptView] = useState(false);
+  const setKept = (on) => {
+    if (keptRef.current.on === on) return;
+    keptRef.current = { on, since: Date.now() };
+    sessionLog.logEvent('pangti_kept', { session: sessionIdRef.current, on }); // eslint-disable-line no-use-before-define
+    try {
+      setKeptView(on);
+    } catch (_) {
+      /* panel closing */
+    }
+  };
   const mirror = (update) => {
+    // Autopilot writes a Shabad or a pangti: that would clear the slide too.
+    if (update.verseId != null || update.shabadId != null || update.bani != null) setKept(false);
     if (update.verseId != null) lineRespectRef.current.appWrote(update.verseId, Date.now());
     try {
       vfAppWrote(update);
@@ -1988,6 +2007,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setIsSundarGutkaBani')) return undefined;
+      setKept(false);
       return navActions.setIsSundarGutkaBani(...a);
     },
     [navActions],
@@ -1996,6 +2016,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setSundarGutkaBaniId')) return undefined;
+      setKept(false);
       return navActions.setSundarGutkaBaniId(...a);
     },
     [navActions],
@@ -2025,14 +2046,56 @@ const VoiceFollow = () => {
       shadowBus.system({ slide: visible ? true : null });
     };
   }
+  const pauseSlide = useStoreState((state) => state.userSettings.autopilotPauseSlide);
+  const pauseSlideRef = useRef(0);
+  pauseSlideRef.current = pausePick(pauseSlide);
+  // now: at once, whatever the setting says (Ardas, or a Shabad Autopilot has let go as not the one sung).
   const setIsMiscSlide = useCallback(
-    (visible) => {
+    (visible, now = false) => {
       if (shadowing()) return shadowSlideRef.current(visible);
+      const wasKept = keptRef.current.on;
+      const sc = vfScreenRef.current;
+      const onScreen = sc.screenKey !== undefined ? sc.screenKey : sc.appKey;
+      /* eslint-disable no-use-before-define */
+      const slideUp = isMiscSlideRef.current && !wasKept;
+      if (visible && !now && pauseSlideRef.current !== 0 && onScreen != null && !slideUp) {
+        setKept(true); // (over a Shabad or Bani only: never a blank screen)
+        isMiscSlideRef.current = true;
+        return undefined;
+      }
+      setKept(false);
+      if (!visible && wasKept) {
+        isMiscSlideRef.current = false; // there was no slide on the screen to take down
+        return undefined;
+      }
+      /* eslint-enable no-use-before-define */
       mirror({ slide: visible ? true : null });
       return navActions.setIsMiscSlide(visible);
     },
     [navActions],
   );
+  // The pangti has stayed long enough, or the Ardas began: the slide now.
+  const showKeptSlide = () => {
+    if (!keptRef.current.on) return;
+    if (navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
+    setMiscSlideText(slideStrings.waheguru); // (never a Guru Sahib's name: that is not kept back)
+    setIsMiscSlide(true, true);
+  };
+  // A Guru Sahib's name was up and is over, and our slide would say Waheguru now: the last pangti in
+  // its place, as the setting says. false when the slide stays.
+  const keepPangtiAgain = (keptBefore) => {
+    const sc = vfScreenRef.current;
+    const onScreen = sc.screenKey !== undefined ? sc.screenKey : sc.appKey;
+    if (shadowing() || pauseSlideRef.current === 0 || onScreen == null) return false;
+    // (While searching, only what was kept before the name: no Shabad that Autopilot has let go.)
+    if (!keptBefore && (phaseRef.current !== 'following' || seekingRef.current)) return false; // eslint-disable-line no-use-before-define
+    mirror({ slide: null });
+    setKept(true); // before the slide goes: it is ours going, not the sevadaar's doing
+    navActions.setIsMiscSlide(false);
+    setMiscSlideText(slideStrings.waheguru);
+    isMiscSlideRef.current = true; // eslint-disable-line no-use-before-define
+    return true;
+  };
   const isMiscSlide = useStoreState((state) => state.navigator.isMiscSlide);
   // Proper "open this shabad" action (drives viewer/projector/history/socket).
   // Kept in a ref so the async detect->lock path always calls the latest one.
@@ -2599,6 +2662,7 @@ const VoiceFollow = () => {
     lastFit: 0,
     lastOwn: 0, // when more of a pangti on screen than a Guru Sahib's name was last heard
     nameAlone: false, // the name's slide is up over a Shabad that has the name (ngNameAlone)
+    keptUnder: false, // a pangti was kept (keptRef) when the name's slide went up
     lastSung: 0, // as lastFit, without the transcripts that are mostly Waheguru (ngSimranWait)
     hops: [],
     lastProgress: 0,
@@ -2841,6 +2905,7 @@ const VoiceFollow = () => {
             sung: ngSung(r),
             voice: r.speech + r.singing >= 0.15,
             tabla: r.tabla,
+            v: r.speech + r.singing,
           });
           // Paath sung as kirtan: the next pangti speed is for reading only.
           engine.setPaathSung(paathVoiceRef.current.hear(ng.sm[ng.sm.length - 1]));
@@ -2932,6 +2997,7 @@ const VoiceFollow = () => {
       paathSeqRef.current = { ...PAATH_SEQ_OFF };
       seqNextRef.current = null;
     }
+    if (kind === 'ardas') showKeptSlide();
     if (ng.ours) return;
     ng.followMoves = [];
     if (seekingRef.current) {
@@ -2948,6 +3014,7 @@ const VoiceFollow = () => {
       why,
       kind,
       shabadId: currentShabadIdRef.current,
+      pause: pauseSlideRef.current, // not 0: the last pangti may stay in its place (pangti_kept)
     });
     if (ng.ours) return;
     ng.ours = true;
@@ -2955,19 +3022,24 @@ const VoiceFollow = () => {
       // A plain Waheguru slide, not in announcement style (as the Waheguru button does).
       if (!shadowing() && navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
       setMiscSlideText(ng.guru == null ? slideStrings.waheguru : guruSlide(ng.guru));
-      setIsMiscSlide(true);
+      setIsMiscSlide(true, kind === 'ardas' || ng.guru != null); // a name that is said is no pause
       isMiscSlideRef.current = true;
     } catch (_) {
       ng.ours = false;
     }
   };
-  // Our slide, already up, changes to this Guru Sahib's name, or (null) to Waheguru.
+  // Our slide, already up, changes to this Guru Sahib's name, or (null) to Waheguru. Kept back for the last
+  // pangti (pauseSlide.js), it goes up for a name, and after the name the pangti is back; not in an Ardas.
   const ngSlideTo = (guru) => {
+    const { hold, keptUnder } = ngRef.current;
+    ngRef.current.keptUnder = guru != null && (keptUnder || keptRef.current.on);
     ngRef.current.guru = guru;
     ngRef.current.back = 0;
     try {
+      if (guru == null && !(hold && hold.kind === 'ardas') && keepPangtiAgain(keptUnder)) return;
       if (!shadowing() && navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
       setMiscSlideText(guru == null ? slideStrings.waheguru : guruSlide(guru));
+      if (keptRef.current.on) setIsMiscSlide(true, true);
     } catch (_) {
       /* store closing */
     }
@@ -2981,6 +3053,7 @@ const VoiceFollow = () => {
   const ngNameUp = (guru) => {
     const ng = ngRef.current;
     ng.nameAlone = false;
+    if (!ng.ours) ng.keptUnder = false;
     if (ng.ours) {
       ng.guruOver = !ng.simranUp; // a Simran's slide goes when the singing of both is over
       ng.simranUp = false;
@@ -3507,6 +3580,8 @@ const VoiceFollow = () => {
       const now = Date.now();
       if (pcm) ngNoteLevel(pcm, now);
       if (pcm) ngFeedSpeech(pcm, now);
+      if (keptRef.current.on && pauseOver(pauseSlideRef.current, keptRef.current.since, now))
+        showKeptSlide();
       if (ng.ours && !ngSlideStillOurs()) {
         // Dismissed by the sevadaar (a pangti click; the follower writes no line under our slide): it is
         // not ours any more. Start the clocks again so it does not flash straight back up.
@@ -3592,6 +3667,7 @@ const VoiceFollow = () => {
         !isMiscSlideRef.current &&
         !lockingRef.current &&
         ngScreenOurs() &&
+        (vfScreenRef.current.appKey == null || voiceHeard(ng.sm, now)) && // not for instruments alone
         !ngTheirShabad()
       ) {
         ng.simranUp = true;
@@ -3679,6 +3755,7 @@ const VoiceFollow = () => {
       } else if (
         free &&
         simranHeard(ng.simran, now) && // heard right now, not a few Waheguru words before a pause
+        voiceHeard(ng.sm, now) && // instruments alone also sound like Waheguru to the speech model
         (!ng.simranSkip || (ng.simranSkip === 'lock' && ngSimranWait() > 0)) &&
         (ngSimranWait() > 0
           ? ng.simran.rowNow && // not as the pangti comes back
@@ -3829,9 +3906,16 @@ const VoiceFollow = () => {
   useEffect(() => {
     if (shadowing() || !ngRef.current.hold) return;
     // (Opening a Shabad or Bani clears the slide too.)
-    if (!isMiscSlide) ngTakeDown('sevadaar');
+    if (!isMiscSlide && !keptRef.current.on) ngTakeDown('sevadaar');
   }, [isMiscSlide]);
-  if (!shadowing()) isMiscSlideRef.current = isMiscSlide;
+  // While the last pangti is kept in place of our slide, the sevadaar's own slide ends that.
+  useEffect(() => {
+    if (!isMiscSlide || !keptRef.current.on) return;
+    setKept(false);
+    seekingRef.current = false; // theirs now: the end of a search must not take it down
+    ngTheirSlide();
+  }, [isMiscSlide]);
+  if (!shadowing()) isMiscSlideRef.current = isMiscSlide || keptRef.current.on;
   // Every recognizer output while following: does it fit the Shabad on screen (scored the way
   // the switch judge scores it)? Cheap and synchronous, so the clock is the same on every PC.
   // The last NG_RET_TEXT_MS of heard text against the whole pangti index, every
@@ -4004,6 +4088,14 @@ const VoiceFollow = () => {
     const onScreen = isSundarGutkaBani ? `${BANI_KEY}${sundarGutkaBaniId}` : activeShabadId;
     sevadaarLineRef.current(activeVerseId, onScreen);
   }, [activeVerseId]);
+  // The sevadaar's own choice of a Shabad or pangti ends a kept pangti, as it ends the slide. (Autopilot's
+  // own writes ended it before they reached the screen: see mirror().)
+  useEffect(() => {
+    if (shadowing() || !keptRef.current.on) return;
+    setKept(false);
+    isMiscSlideRef.current = false;
+    if (ngRef.current.hold) ngTakeDown('sevadaar');
+  }, [activeShabadId, activeVerseId, sundarGutkaBaniId, isSundarGutkaBani, isCeremonyBani]);
   const lockedVerseRef = useRef(null); // { verseId, verse } the current Shabad was locked at
   // A ceremony took the screen while following (see screenTakenByCeremony): the next pangti
   // heard puts the followed Shabad back (projectCurrentRef, set below projectCurrent).
@@ -6292,7 +6384,7 @@ const VoiceFollow = () => {
             seekingRef.current = true; // our seeking slide: the next lock takes it down
             try {
               setMiscSlideText(slideStrings.waheguru);
-              setIsMiscSlide(true);
+              setIsMiscSlide(true, true);
             } catch (_) {
               /* Closing store. */
             }
@@ -6355,7 +6447,7 @@ const VoiceFollow = () => {
           seekingRef.current = true; // our seeking slide: the next lock takes it down
           try {
             setMiscSlideText(slideStrings.waheguru);
-            setIsMiscSlide(true);
+            setIsMiscSlide(true, true);
           } catch (_) {
             /* Closing store. */
           }
@@ -6558,7 +6650,7 @@ const VoiceFollow = () => {
               seekingRef.current = true; // our seeking slide: the next lock takes it down
               try {
                 setMiscSlideText(slideStrings.waheguru);
-                setIsMiscSlide(true);
+                setIsMiscSlide(true, true);
               } catch (_) {
                 /* Closing store. */
               }
@@ -7773,7 +7865,7 @@ const VoiceFollow = () => {
             seekingRef.current = false;
             try {
               setMiscSlideText(slideStrings.waheguru);
-              setIsMiscSlide(true);
+              setIsMiscSlide(true, true);
             } catch (_) {
               /* Closing store. */
             }
@@ -7859,6 +7951,15 @@ const VoiceFollow = () => {
         }
         if (leadSlot.wins >= 1) {
           setDetail('Checking a new Shabad');
+          // A kept pangti gives way to the slide once another Shabad is being sung: the screen only,
+          // nothing Autopilot decides.
+          if (
+            keptRef.current.on &&
+            otherSung(leadSlot.wins, keptRef.current.since, Date.now()) &&
+            !simranHeard(ngRef.current.simran, Date.now()) && // Waheguru sung is not another Shabad
+            ngSungLong()
+          )
+            showKeptSlide();
           // Genuinely torn between the current shabad and this contender: put
           // up the Waheguru seeking slide instead of a possibly-wrong shabad.
           // Gated on wins >= 2 (a single winning decode flickers too much to
@@ -8942,6 +9043,7 @@ const VoiceFollow = () => {
       setNgHoldView(null);
       setNameListed(null);
       ngRef.current = { ...ngFresh(), lastFit: Date.now(), lastSung: Date.now() };
+      setKept(false);
       isMiscSlideRef.current = isMiscSlide;
       visibleRef.current = true;
       if (recognizerRef.current) vfRunReady(); // the hidden run is already listening
@@ -8974,6 +9076,7 @@ const VoiceFollow = () => {
     vfRunEnd('user');
     stop();
     visibleRef.current = false;
+    setKept(false);
     isMiscSlideRef.current = false; // the hidden run's own slides start from none
     shadowStateRef.current.up = null; // so the hidden run's vf_up is logged again
     shadowBus.setVisible(false);
@@ -9168,7 +9271,9 @@ const VoiceFollow = () => {
     <section className={`vf2-now vf2-hold is-${ngHoldView}`} role="status" aria-live="polite">
       <div className="vf2-label">
         <span className="vf2-dot is-on" />
-        <span className="vf2-label-text">{i18n.t('VOICE_FOLLOW.HOLD_ON')}</span>
+        <span className="vf2-label-text">
+          {i18n.t(keptView ? 'VOICE_FOLLOW.HOLD_KEPT' : 'VOICE_FOLLOW.HOLD_ON')}
+        </span>
       </div>
       <div className="vf2-hold-title">
         <i
@@ -9179,9 +9284,13 @@ const VoiceFollow = () => {
       </div>
       <div className="vf2-next-row">
         <div className="vf2-next-line">
-          <span className="vf2-next-mark" aria-hidden="true" />
-          {i18n.t('VOICE_FOLLOW.HOLD_ON_SCREEN')}&nbsp;
-          <Gurmukhi text={slideStrings.waheguru} />
+          {!keptView && (
+            <>
+              <span className="vf2-next-mark" aria-hidden="true" />
+              {i18n.t('VOICE_FOLLOW.HOLD_ON_SCREEN')}&nbsp;
+              <Gurmukhi text={slideStrings.waheguru} />
+            </>
+          )}
         </div>
         {stopButton}
       </div>

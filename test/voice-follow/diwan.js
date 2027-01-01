@@ -33,7 +33,7 @@ const SPOKEN = { speech: 0.9, singing: 0, music: 0 };
 const SUNG = { speech: 0, singing: 0.9, music: 0.9 };
 
 let corpus; // read once for all the tests
-async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
+async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
   corpus = corpus || readCorpus(userData);
   const all = await corpus;
   const rows = all.filter((x) => x.shabadId === shown);
@@ -92,6 +92,7 @@ async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
   const driver = await createDriver({
     userData,
     replay: true,
+    userSettings: settings,
     onEvent: (e) => {
       if (e.type === 'seeking') slides.push({ t: now, up: e.visible });
       if (e.type === 'slide') guru = e.guru;
@@ -99,6 +100,7 @@ async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
   });
   t.after(async () => {
     await driver.stop();
+    driver.close(); // or every test's search index stays in memory together
     Object.assign(engine, own);
     sessionLog.logEvent = logEvent;
   });

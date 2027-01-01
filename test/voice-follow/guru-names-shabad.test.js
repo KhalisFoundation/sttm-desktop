@@ -1,5 +1,5 @@
 // Guru Sahibaan's names and the Shabads that have them, the names by their sound, and the panel's list. The
-// rest is in guru-names.test.js: one file with all of it runs out of memory (every test opens its own app).
+// rest is in guru-names.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const anvaad = require('anvaad-js');

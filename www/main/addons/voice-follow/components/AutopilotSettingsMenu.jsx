@@ -7,6 +7,7 @@ import { classNames } from '../../../common/utils';
 const { ipcRenderer } = require('electron');
 const speechChoice = require('../engine/model-choice');
 const speechModel = require('../engine/speech-model');
+const { PAUSE_PICKS, PAUSE_NEVER, pausePick } = require('./pauseSlide');
 const { settings } = require('../../../../configs/user-settings.json');
 
 // Voice Autopilot's own options, behind a gear on the Autopilot tab, so they no longer sit in the
@@ -115,6 +116,7 @@ const AutopilotSettingsMenu = () => {
     scrollCenter,
     autopilotPaathEarly,
     autopilotAutoOpen,
+    autopilotPauseSlide,
   } = useStoreState((state) => state.userSettings);
   const {
     setAutopilotTransliteration,
@@ -124,6 +126,7 @@ const AutopilotSettingsMenu = () => {
     setScrollCenter,
     setAutopilotPaathEarly,
     setAutopilotAutoOpen,
+    setAutopilotPauseSlide,
   } = useStoreActions((actions) => actions.userSettings);
 
   // "Update now": asks the app for the newest version at once. When there is one, STTM downloads
@@ -186,7 +189,9 @@ const AutopilotSettingsMenu = () => {
   const [speechPick, setSpeechPick] = useState(speechChoice.picked);
   useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
   const twoModels = !!speechModel.stream(); // nothing to choose in a build with one speech model
+  const pause = pausePick(autopilotPauseSlide);
   const changed =
+    pause !== 0 ||
     !!autopilotTransliteration ||
     !!autopilotEnglish ||
     !!networkControlApi ||
@@ -302,6 +307,32 @@ const AutopilotSettingsMenu = () => {
             </div>
             <div className="vf-pick-note" id="vf-opt-paath-early-note">
               {t('PAATH_EARLY_NOTE')}
+            </div>
+          </div>
+          {/* In a pause between pangtis, in Simran or in Katha: when the Waheguru slide covers the
+              last pangti. Ardas always has it. */}
+          <div className="vf-pick" title={t('PAUSE_TIP')}>
+            <div className="vf-pick-head">
+              <span id="vf-opt-pause-label">{t('PAUSE')}</span>
+            </div>
+            <div className="vf-speech-picks" role="radiogroup" aria-labelledby="vf-opt-pause-label">
+              {PAUSE_PICKS.map((n) => {
+                const name = n === PAUSE_NEVER ? 'NEVER' : n;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    id={`vf-opt-pause-${String(name).toLowerCase()}`}
+                    role="radio"
+                    aria-checked={pause === n}
+                    title={t(`PAUSE_${name}_TIP`)}
+                    className={classNames('vf-chip', pause === n && 'vf-chip-on')}
+                    onClick={() => setAutopilotPauseSlide(n)}
+                  >
+                    {t(`PAUSE_${name}`)}
+                  </button>
+                );
+              })}
             </div>
           </div>
           {twoModels && (
