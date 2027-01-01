@@ -129,13 +129,13 @@ const setEarlyStop = (stop) => {
   setEarlyChange(EARLY_STOPS[at].words, EARLY_STOPS[at].wait);
   return at;
 };
-// The Bani being followed is sung as kirtan just now (heard, see components/paathVoice.js): the
-// next pangti then goes up as at Normal, whatever the choice.
 // Sung without an instrument that is heard: the voice holds the end of the pangtis, or sings it again. Known
 // by the time from a pangti's last word to the start of the next pangti, in the middle of the last ENDS_N.
 const ENDS_N = 8;
 const ENDS_MIN = 3; // fewer than this say nothing yet
 const END_HELD_S = 2.1; // read: 1 to 2 s; sung: 2.5 to 4 s
+// The Bani being followed is sung as kirtan just now (heard, see components/paathVoice.js): the
+// next pangti then goes up as at Normal, whatever the choice.
 let paathSung = false;
 const setPaathSung = (on) => {
   paathSung = !!on;
@@ -562,9 +562,6 @@ class FollowerV2 {
     return this.wordAt[end] >= from && this.text.depth[end] * 2 > this.lineLen[line];
   }
 
-  // Early pangti change: the local match Lc ends inside the current pangti. Once its last
-  // word(s) are being heard, and the pangti was really being read (a fix inside it before
-  // that, unless it is a short one), the next pangti goes up. Returns that pangti, or -1.
   // How long the end of each pangti takes. Times only: which pangti is heard, and which word of it.
   noteEnd(end) {
     const at = this.lineAt[end];
@@ -586,6 +583,9 @@ class FollowerV2 {
     return sorted[Math.floor((sorted.length - 1) / 2)] > END_HELD_S;
   }
 
+  // Early pangti change: the local match Lc ends inside the current pangti. Once its last
+  // word(s) are being heard, and the pangti was really being read (a fix inside it before
+  // that, unless it is a short one), the next pangti goes up. Returns that pangti, or -1.
   earlyFrom(Lc) {
     // Read Banis only: never a sung Bani or Aarti, nor one sung just now, and never Akhand Paath (not measured there).
     const words = this.readBani && !this.c.akhand && !paathSung ? earlyWords : 0;
