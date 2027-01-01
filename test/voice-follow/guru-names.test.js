@@ -195,3 +195,14 @@ test("chosen from the list over the sevadaar's own slide", opts, async (t) => {
   driver.pickName(driver.snapshot().named);
   assert.equal(guruUp(), 1);
 });
+
+test('not listed, and not put up, over what the sevadaar opened', opts, async (t) => {
+  const { driver, hear, guruUp } = await diwan(t);
+  await hear(SUNG, 1, NANAK);
+  assert.equal(driver.snapshot().named, 0);
+  driver.ownShabad('shabad:1');
+  driver.pickName(0); // the row was still there
+  assert.equal(guruUp(), null);
+  await hear(SUNG, 3, NANAK);
+  assert.equal(driver.snapshot().named, null);
+});
