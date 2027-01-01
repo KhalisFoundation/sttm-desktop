@@ -7,6 +7,7 @@ const path = require('path');
 const vm = require('vm');
 const { createRequire } = require('module');
 const babel = require('@babel/core');
+const { slideStrings } = require('../../www/main/common/constants/slidedb');
 const DRIVER_SHA256 = require('crypto')
   .createHash('sha256')
   .update(fs.readFileSync(__filename))
@@ -91,7 +92,11 @@ async function createDriver({
         if (bridge) bridge.isMiscSlideRef.current = visible;
         emit('seeking', { visible });
       },
-      setMiscSlideText: () => {},
+      // Which slide, never its text: a Guru Sahib's name (1 to 11, as on the Dhan Guru buttons) or Waheguru.
+      setMiscSlideText: (text) =>
+        emit('slide', {
+          guru: slideStrings.dhanguruStrings.findIndex((x) => x.gurmukhi === text) + 1 || null,
+        }),
     },
     app: { setOverlayScreen: () => {} },
     userSettings: {},
@@ -297,7 +302,7 @@ async function createDriver({
       if (id.endsWith('/utils/load-bani')) return { loadBani: async () => [] };
       if (replay && id.endsWith('/update-multipane')) return noPane;
       if (replay && isDrawingOnly(id)) return drawnNothing;
-      if (id.endsWith('/constants/slidedb')) return { slideStrings: { waheguru: '' } };
+      if (id.endsWith('/constants/slidedb')) return { slideStrings };
       if (id.endsWith('/common/i18n')) return { i18n: { t: (key) => key } };
       if (id === '../engine') return engine;
       if (id === '../engine/retrieval/renderer-client') {

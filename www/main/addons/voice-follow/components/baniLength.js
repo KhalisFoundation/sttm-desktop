@@ -52,6 +52,21 @@ const SALOK_M9_BANI = 30;
 const MUNDAVANI = 5538;
 const isBhogAfterSalokM9 = (fromBani, sid) => fromBani === SALOK_M9_BANI && sid === MUNDAVANI;
 
+// Anand Sahib is often followed at once by the Salok that closes Japji Sahib (Ang 8, Shabad 39), as in the
+// app's own Anand Sahib Bhog. Sundar Gutka's Anand Sahib ends before it. While its last pauri is on screen
+// (its 5 pangtis, or the one before them), that Salok is the next piece and not a change of Shabad to be
+// doubted. null: nothing expected.
+const PAVAN_GURU_SALOK = 39;
+const ANAND_BANIS = [10, 1000]; // all 40 pauris, and the 6
+const ANAND_LAST_PANGTIS = 6;
+const nextAfterBani = (bani, cursor, nLines) =>
+  ANAND_BANIS.includes(bani) &&
+  cursor != null &&
+  nLines > 0 &&
+  cursor >= nLines - ANAND_LAST_PANGTIS
+    ? PAVAN_GURU_SALOK
+    : null;
+
 // May shabad `sid` of Bani `bani` open that Bani by the reading rule? `userShabads` maps a
 // raised Bani to the shabads of its user-length list (those always may). While Akhand Paath
 // following is on (`akhandPaath`), Sri Guru Granth Sahib Ji is being read Ang after Ang, so a
@@ -75,4 +90,5 @@ module.exports = {
   baniLengthFor,
   readRuleMayOpen,
   isBhogAfterSalokM9,
+  nextAfterBani,
 };
