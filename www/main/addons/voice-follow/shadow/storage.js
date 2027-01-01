@@ -57,18 +57,33 @@ function dropAudio(dir) {
   );
 }
 
-// Run every upload tick. `live` is the session being recorded (never touched).
+// Sessions that could not be cleared, so each is logged once and not every minute.
+const stuck = new Set();
+
+function clear(d, log) {
+  const copy = path.join(d, 'hf');
+  if (fs.existsSync(copy)) fs.rmSync(copy, { recursive: true, force: true });
+  if (!fs.readdirSync(d).some(isAudio) || !onAzure(d)) return;
+  dropAudio(d);
+  log(`storage: ${path.basename(d)} is on Azure, local audio removed`);
+}
+
+// Run every upload tick. `live` is the session being recorded (never touched). A session that
+// cannot be cleared now (on Windows, a file another program holds open) is tried again next
+// tick and does not hold back the others.
 function sweep(root, live, log = () => {}) {
   if (!root || !fs.existsSync(root)) return;
   fs.readdirSync(root)
     .map((id) => path.join(root, id))
     .filter((d) => d !== live && fs.statSync(d).isDirectory())
     .forEach((d) => {
-      const copy = path.join(d, 'hf');
-      if (fs.existsSync(copy)) fs.rmSync(copy, { recursive: true, force: true });
-      if (!fs.readdirSync(d).some(isAudio) || !onAzure(d)) return;
-      dropAudio(d);
-      log(`storage: ${path.basename(d)} is on Azure, local audio removed`);
+      try {
+        clear(d, log);
+        stuck.delete(d);
+      } catch (e) {
+        if (!stuck.has(d)) log(`storage: ${path.basename(d)} not cleared yet: ${e.message}`);
+        stuck.add(d);
+      }
     });
 }
 

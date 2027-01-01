@@ -61,6 +61,27 @@ describe('shadow storage', () => {
     sweep(root, null);
     [a, b].forEach((d) => assert.equal(fs.existsSync(path.join(d, 'hf')), false));
   });
+  it('a folder another program holds open does not hold back the others, and is tried again', () => {
+    const a = session('a', all);
+    const b = session('b', all);
+    const lines = [];
+    const { rmSync } = fs;
+    fs.rmSync = (f, o) => {
+      if (f === path.join(a, 'hf')) throw new Error('EBUSY');
+      return rmSync(f, o);
+    };
+    try {
+      sweep(root, null, (l) => lines.push(l));
+      sweep(root, null, (l) => lines.push(l));
+    } finally {
+      fs.rmSync = rmSync;
+    }
+    assert.equal(audio(a).length, 3);
+    assert.deepEqual(audio(b), []);
+    assert.equal(lines.filter((l) => l.includes('EBUSY')).length, 1);
+    sweep(root, null);
+    assert.deepEqual(audio(a), []);
+  });
   it('the session being recorded is never touched', () => {
     const live = session('live', all);
     sweep(root, live);
