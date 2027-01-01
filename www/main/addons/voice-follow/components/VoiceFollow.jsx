@@ -9251,9 +9251,10 @@ const VoiceFollow = () => {
       )}
 
       {active && modelDownload && (
-        <div className="vf2-body">
-          <ModelDownload starting />
-          <div className="vf-model-stop">{stopButton}</div>
+        <div className="vf2-body is-model">
+          <ModelDownload starting>
+            <div className="vf-model-stop">{stopButton}</div>
+          </ModelDownload>
         </div>
       )}
 
