@@ -98,6 +98,7 @@ async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
   });
   t.after(async () => {
     await driver.stop();
+    driver.close(); // or every test's search index stays in memory together
     Object.assign(engine, own);
     sessionLog.logEvent = logEvent;
   });
