@@ -9,8 +9,7 @@ const path = require('path');
 const remote = require('@electron/remote');
 const bus = require('./bus');
 const uploader = require('./uploader');
-const hf = require('./hf');
-const { HF_TOKEN, VF_FEATURE_VERSION, VF_BUILD_COMMIT } = require('./config');
+const { VF_FEATURE_VERSION, VF_BUILD_COMMIT } = require('./config');
 
 // Which speech model heard this session ('karanbir' unless a developer set VF_SPEECH_MODEL).
 function speechModelName() {
@@ -230,7 +229,6 @@ const ShadowCollector = () => {
     shadowRecording,
     shadowTester,
     shadowNotice,
-    hfToken,
     voiceFollowEnabled,
     statistics,
     dataRecording,
@@ -242,9 +240,6 @@ const ShadowCollector = () => {
   );
   // For the "Recording audio" chip in the workspace bar (RecordingNotice.jsx).
   const { setShadowMicState } = useStoreActions((actions) => actions.app);
-  // The Hugging Face write token: baked in at build (VF_HF_TOKEN), or a saved setting.
-  const hfTokenRef = useRef('');
-  hfTokenRef.current = (hfToken || '').trim() || (HF_TOKEN.startsWith('__') ? '' : HF_TOKEN);
   const tester = readTester(shadowTester);
   const [name, setName] = useState(tester.name || '');
   const [gurdwara, setGurdwara] = useState(tester.gurdwara || '');
@@ -283,17 +278,14 @@ const ShadowCollector = () => {
     if (enabled) {
       uploader.start(shadowRoot(), logTester, {
         audio,
-        hfOn: () => audio && !!hfTokenRef.current,
         log: diag,
       });
-      if (audio) hf.start(shadowRoot(), () => hfTokenRef.current, diag);
     }
     // Recording turned off (Settings, the chip or the first-launch card): stop sending now.
     // This cleanup runs before the session's below, so the session that just ended is not
     // queued either; it stays on disk and goes once recording is turned back on.
     return () => {
       uploader.stop();
-      hf.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, audio]);

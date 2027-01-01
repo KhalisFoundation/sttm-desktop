@@ -709,11 +709,6 @@
       "dontApplyClass": true,
       "initialValue": ""
     },
-    "hf-token": {
-      "title": "HF_TOKEN",
-      "dontApplyClass": true,
-      "initialValue": ""
-    },
     "data-recording": {
       "title": "DATA_RECORDING",
       "dontApplyClass": true,
