@@ -10,6 +10,7 @@ const DHAN = `ਧ${S}[ੰਂੱ]?${S}ਨ${S}[ੁਿੂ]?`;
 const GURU = `ਗ${S}[ੁੂੋ]?${S}ਰ${S}[ੁੂ]?`;
 const SAHIB = `ਸ${S}ਾ?${S}ਹ?${S}ਿ?${S}ਬ`;
 const JI = `[ਜਚ]${S}[ੀਿ]`;
+const SINGH = `ਸ${S}ਿ?${S}[ੰਂ]?${S}[ਘਗਹ]`;
 const DEV = `ਦ${S}[ੇੈ]${S}ਵ?`;
 // In the order of slidedb.js: [the name, what may follow it].
 const NAMES_HEARD = [
@@ -18,11 +19,11 @@ const NAMES_HEARD = [
   [`ਅ${S}ਮ${S}ਰ${S}ਦ${S}ਾ?${S}ਸ${S}ੁ?`, SAHIB],
   [`ਰ${S}ਾ${S}ਮ${S}ਦ${S}ਾ?${S}ਸ${S}ੁ?`, SAHIB],
   [`ਅ${S}ਰ${S}[ਜਝ]${S}ੁ?${S}ਨ${S}ੁ?`, DEV],
-  [`ਹ${S}ਰ${S}ਿ?${S}ਗ${S}[ੋੁ]*${S}ਬ${S}ਿ?${S}[ੰਂ]?${S}ਦ`, SAHIB],
+  [`ਹ${S}ਰ${S}ਿ?${S}ਗ${S}[ੋੁ]*${S}ਬ${S}ਿ?${S}[ੰਂ]?${S}ਦ(?:${S}${SINGH})?`, SAHIB], // the model hears ਸਿੰਘ here too
   [`ਹ${S}ਰ${S}ਿ?${S}ਰ${S}ਾ${S}[ਇਏਯ]`, SAHIB],
   [`ਹ${S}ਰ${S}ਿ?${S}ਕ${S}(?:੍${S}ਰ|ਰ)?${S}ਿ?${S}[ਸ\\u0a36]${S}਼?${S}ਨ`, SAHIB],
-  [`ਤ${S}ੇ${S}ਗ${S}(?:ਬ|ਭ)${S}ਹ?${S}ਾ?${S}ਦ?${S}[ੁੂ]?${S}ਰ?`, SAHIB],
-  [`ਗ${S}[ੋੁ]*${S}ਬ${S}ਿ?${S}[ੰਂ]?${S}ਦ${S}ਸ${S}ਿ?${S}[ੰਂ]?${S}[ਘਗਹ]`, SAHIB],
+  [`ਤ${S}ੇ${S}(?:ਗ${S}਼?|\u0a5a)${S}(?:ਬ|ਭ)${S}ਹ?${S}ਾ?${S}ਦ?${S}[ੁੂ]?${S}ਰ?`, SAHIB],
+  [`ਗ${S}[ੋੁ]*${S}ਬ${S}ਿ?${S}[ੰਂ]?${S}ਦ${S}${SINGH}`, SAHIB],
   [`ਗ${S}(?:੍${S}ਰ|ਰ)${S}[ੰਂ]?${S}[ਥਤ]`, SAHIB],
 ];
 const SIRI = `(?:ਸ${S}(?:੍${S}ਰ|ਿ${S}ਰ|ਰ)${S}ੀ${S}|ਸ${S}ਤ${S}[ਿੁ]?${S})?`;
@@ -34,8 +35,14 @@ const WITH_DHAN = NAMES_HEARD.map(
       'g',
     ),
 );
+// (Guru Tegh Bahadur Ji's and Guru Gobind Singh Ji's names are two words: enough without what follows.)
+const TWO_WORDS = [8, 9];
 const WITH_TITLE = NAMES_HEARD.map(
-  ([name, after]) => new RegExp(`${GURU}${S}${name}${S}(?:${after}${S})+(?:${JI})?`, 'g'),
+  ([name, after], i) =>
+    new RegExp(
+      `${GURU}${S}${name}${S}(?:${after}${S})${TWO_WORDS.includes(i) ? '*' : '+'}(?:${JI})?`,
+      'g',
+    ),
 );
 const DHAN_HEARD = new RegExp(`(?:^|\\s)${DHAN}(?=\\s|$|ਗ)`);
 
@@ -63,8 +70,8 @@ const lastAt = (re, text) => {
 
 const timesIn = (re, text) => (text.match(re) || []).length; // heard text only
 
-// The name heard in this transcript: { guru: its place in dhanguruStrings, dhan: Dhan is heard, twice: the
-// name is heard more than once }, or null. With more than one name, the last.
+// The name heard in this transcript: { guru: its place in dhanguruStrings, dhan: Dhan is heard, times: how
+// often the name is heard, said: how often with Dhan right before it }, or null. With more than one name, the last.
 function nameIn(text) {
   const t = String(text || '');
   let best = null;
@@ -76,8 +83,9 @@ function nameIn(text) {
   });
   if (!best) return null;
   const { guru } = best;
-  const twice = Math.max(timesIn(WITH_DHAN[guru], t), timesIn(WITH_TITLE[guru], t)) > 1;
-  return { guru, dhan: DHAN_HEARD.test(t), twice };
+  const said = timesIn(WITH_DHAN[guru], t);
+  const times = Math.max(said, timesIn(WITH_TITLE[guru], t));
+  return { guru, dhan: DHAN_HEARD.test(t), times, said };
 }
 
 // The heard text without the names and Dhan: what else was heard. Heard text only.
@@ -94,14 +102,16 @@ function noteNames(s, now, text) {
   if (DHAN_HEARD.test(t)) s.dhanAt = now; // eslint-disable-line no-param-reassign
   const n = nameIn(t);
   if (n) {
-    s.heard.push({ t: now, guru: n.guru, twice: n.twice });
+    s.heard.push({ t: now, ...n });
     s.at = now; // eslint-disable-line no-param-reassign
   }
   while (s.heard.length && now - s.heard[0].t > NAME_W) s.heard.shift();
 }
 
 // Whose name is said now: its place in dhanguruStrings, or null. Two transcripts NAME_SPAN_MS apart; or
-// NAME_LONG_MS of it when someone is speaking (katha and announcements say the names in passing). With no
+// NAME_LONG_MS of it when someone is speaking (katha and announcements say the names in passing), unless the
+// names are what is being said: Dhan with the name more than once, or with one name after another, or the
+// name three times in one transcript (Dhan is not always heard). With no
 // Dhan: only sung over and over, as a dhun (ਗੁਰੂ, the name and its title): NAME_LONG_MS of it and more than
 // once in a transcript, or NAME_DHUN_MS of it.
 function guruNow(s, now, speaking = false) {
@@ -109,9 +119,12 @@ function guruNow(s, now, speaking = false) {
   if (!last || now - last.t > NAME_KEEP_MS) return null;
   const same = s.heard.filter((x) => x.guru === last.guru && now - x.t <= NAME_W);
   const dhan = !!s.dhanAt && now - s.dhanAt <= DHAN_W;
-  if (!dhan && speaking) return null;
-  let span = speaking ? NAME_LONG_MS : NAME_SPAN_MS;
-  if (!dhan) span = same.some((x) => x.twice) ? NAME_LONG_MS : NAME_DHUN_MS;
+  const recited =
+    same.some((x) => x.said > 1 || x.times > 2) ||
+    (last.said && s.heard.some((x) => x.said && x.guru !== last.guru && now - x.t <= NAME_W));
+  if (!dhan && speaking && !recited) return null;
+  let span = speaking && !recited ? NAME_LONG_MS : NAME_SPAN_MS;
+  if (!dhan && !recited) span = same.some((x) => x.times > 1) ? NAME_LONG_MS : NAME_DHUN_MS;
   return same.length >= NAME_MIN && last.t - same[0].t >= span ? last.guru : null;
 }
 
@@ -133,14 +146,31 @@ const namesOver = (s, now) => now - s.at >= NAME_OVER_MS;
 // Waheguru is sung in a row after the name: the Waheguru slide's turn.
 const wahegurusTurn = (s, now) => now - s.at >= NAME_BY_WAHEGURU_MS;
 
-// The pangtis that have ਗੁਰੂ and a Guru Sahib's name together, by verse ID (all of the database looked
-// through): a name heard while one of them is on screen, or is what was found, may be that pangti.
-const NAME_VERSES = new Set([
-  6214, 6996, 7151, 20373, 51275, 54120, 59225, 59539, 200207, 200414, 200694, 202649, 203642,
-  204301, 204311, 204436, 204444, 204452, 204830, 204838, 204908, 206980, 207005, 207749, 207751,
-  207752, 401849, 401945,
-]);
+// The pangtis that have ਗੁਰੂ and a Guru Sahib's name together, by verse ID under the name's place in
+// dhanguruStrings (all of the database looked through): a name heard while one of them is on screen, or is
+// what was found, may be that pangti.
+const NAME_VERSES = new Map();
+const BY_NAME = {
+  0: [
+    6214, 6996, 20373, 51275, 54120, 200207, 200694, 202649, 203642, 204301, 204311, 204830, 204838,
+    204908, 206980, 207005, 207749, 207751, 207752, 401849,
+  ],
+  1: [401945],
+  2: [59225],
+  3: [59539],
+  4: [200414, 204436, 204444, 204452],
+  6: [7151],
+  8: [207634, 402115],
+  9: [402314, 402702, 403336, 403463, 403582],
+};
+Object.keys(BY_NAME).forEach((guru) => BY_NAME[guru].forEach((id) => NAME_VERSES.set(id, +guru)));
+for (let id = 402146; id <= 402257; id += 1) if (id !== 402152) NAME_VERSES.set(id, 9);
 const hasGuruName = (verseIds) => (verseIds || []).some((id) => NAME_VERSES.has(id));
+// May the name heard last be this pangti's own? Only when it is the same Guru Sahib's.
+const nameOfVerse = (s, verseId) => {
+  const last = s.heard[s.heard.length - 1];
+  return NAME_VERSES.has(verseId) && (!last || last.guru === NAME_VERSES.get(verseId));
+};
 
 // Is this the text Autopilot's own slide has now (guru: whose name, or null for Waheguru)? The same words as
 // an announcement (the Dhan Guru buttons), another name, or Waheguru over the name are the sevadaar's slide.
@@ -166,5 +196,6 @@ module.exports = {
   namesOver,
   wahegurusTurn,
   hasGuruName,
+  nameOfVerse,
   sharesNameWords,
 };

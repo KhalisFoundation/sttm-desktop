@@ -16,6 +16,7 @@ const {
   namesOver,
   wahegurusTurn,
   hasGuruName,
+  nameOfVerse,
 } = require('./guruNames');
 
 // What is said: the slides' own words.
@@ -28,13 +29,21 @@ describe('nameIn', () => {
   it('knows the name of every Dhan Guru slide, and which one', () => {
     assert.equal(said.length, 11);
     said.forEach((text, guru) => {
-      assert.deepEqual(nameIn(text), { guru, dhan: true, twice: false }, `slide ${guru + 1}`);
+      assert.deepEqual(nameIn(text), { guru, dhan: true, times: 1, said: 1 }, `slide ${guru + 1}`);
     });
   });
   it('tells Guru Hargobind Sahib and Guru Gobind Singh Ji apart, and takes the last name', () => {
     assert.equal(nameIn(said[5]).guru, 5);
     assert.equal(nameIn(said[9]).guru, 9);
     assert.equal(nameIn(`${said[0]} ${said[9]}`).guru, 9);
+  });
+  it('knows the name as the model writes it', () => {
+    // heard text: a nukta in Guru Tegh Bahadur Ji's name; ਸਿੰਘ after Guru Hargobind Sahib Ji's
+    assert.equal(nameIn('ਧੰਨੁ ਗੁਰੂ ਤੇਗ\u0a3c ਬਹਾਦਰ').guru, 8);
+    assert.equal(nameIn('ਧੰਨੁ ਗੁਰੂ ਤੇ\u0a5a ਬਹਾਦਰ').guru, 8);
+    assert.equal(nameIn('ਧਨ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ ਜੀ').guru, 5);
+    assert.equal(nameIn('ਗੁਰੂ ਤੇਗ\u0a3c ਬਹਾਦਰ').guru, 8);
+    assert.equal(nameIn('ਨ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ ਜੀ').guru, 5);
   });
   it('needs more than a name alone, Waheguru or nothing', () => {
     ['', null, 'ਨਾਨਕ', 'ਧੰਨ ਧੰਨ', anvaad.unicode(slideStrings.waheguru)].forEach((text) =>
@@ -67,9 +76,27 @@ describe('guruNow', () => {
     hear(s, said[0], 5500, 7000);
     assert.equal(guruNow(s, 7000, true), 0);
   });
+  it('someone speaking: the names said with Dhan again, or one after another', () => {
+    const again = createGuruNames();
+    hear(again, `${said[0]} ${said[0]}`, 1000, 2000);
+    assert.equal(guruNow(again, 2000, true), 0);
+    const lost = createGuruNames(); // Dhan was said, and not heard
+    hear(lost, 'ਗੁਰੂ ਤੇਗ\u0a3c ਬਹਾਦਰ '.repeat(3), 1000, 2000);
+    assert.equal(guruNow(lost, 2000, true), 8);
+    const list = createGuruNames();
+    hear(list, said[0], 1000, 3000);
+    assert.equal(guruNow(list, 3000, true), null);
+    hear(list, `${said[0]} ${said[1]}`, 3500, 4500);
+    assert.equal(guruNow(list, 4500, true), 1);
+  });
   it('without Dhan: only sung over and over', () => {
     const name = said[9].split(' ').slice(1).join(' ');
-    assert.deepEqual(nameIn(name), { guru: 9, dhan: false, twice: false });
+    assert.deepEqual(nameIn(name), {
+      guru: 9,
+      dhan: false,
+      times: 1,
+      said: 0,
+    });
     const once = createGuruNames();
     hear(once, name, 1000, 9500);
     assert.equal(guruNow(once, 9500), null);
@@ -147,7 +174,18 @@ describe('isOurText', () => {
 describe('hasGuruName', () => {
   it('by verse ID', () => {
     assert.equal(hasGuruName([1, 6996]), true);
+    assert.equal(hasGuruName([402257]), true);
+    assert.equal(hasGuruName([402152, 402258]), false);
     assert.equal(hasGuruName([1, 2, undefined]), false);
     assert.equal(hasGuruName(null), false);
+  });
+  it("only the same Guru Sahib's name may be the pangti's own", () => {
+    const s = createGuruNames();
+    assert.equal(nameOfVerse(s, 6996), true);
+    hear(s, said[8], 1000, 2000);
+    assert.equal(nameOfVerse(s, 402166), false);
+    hear(s, said[9], 2500, 3000);
+    assert.equal(nameOfVerse(s, 402166), true);
+    assert.equal(nameOfVerse(s, 1), false);
   });
 });
