@@ -174,21 +174,25 @@ function isReady() {
   return modelManager.isReady(nextModel());
 }
 
-// The files this computer does not need right now: the classifier and the other speech model, in the
-// background once Autopilot can run. What fails is tried again when the app is next opened, and a model
-// somebody changes to before that is downloaded then (ensureModel).
+// What is not here yet once Autopilot can run, in the background: the other speech model, and the
+// classifier if the first Start could not get it. What fails is tried again when the app is next opened,
+// and a model somebody changes to before that is downloaded then (ensureModel).
 async function fetchRest() {
   await speechMusic.fetchFile().catch(() => {});
   await modelManager.fetchAll().catch(() => {});
 }
 
 // Ensure the model is present (downloaded at the first Start; the panel follows that with
-// onDownload) and the ONNX session is loaded. Safe to call repeatedly — work happens once.
+// onDownload) and the ONNX session is loaded. The classifier is always needed, so the first Start
+// downloads it at the same time and waits for both; if it cannot be had, Autopilot still starts.
+// Safe to call repeatedly — work happens once.
 async function ready() {
   if (!inferPromise) {
     inferPromise = (async () => {
-      if (!isReady()) speechMusic.fetchFile().catch(() => {}); // optional; tried again while listening
-      const infer = await useModel(await loadModel(), false);
+      const classifier = isReady() ? null : speechMusic.fetchFile().catch(() => {});
+      const model = await loadModel();
+      await classifier;
+      const infer = await useModel(model, false);
       fetchRest();
       return infer;
     })();

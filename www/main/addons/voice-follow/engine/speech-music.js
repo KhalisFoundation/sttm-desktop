@@ -53,7 +53,7 @@ const isComplete = (file) => {
   }
 };
 
-// Get the file only, while the speech model downloads: a first session then has the classifier too.
+// Get the file only: the first Start waits for it, so that a first session has the classifier too.
 async function fetchFile() {
   const file = filePath();
   if (!isComplete(file)) await modelManager.download(SOURCE, file);

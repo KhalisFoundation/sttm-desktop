@@ -21,7 +21,15 @@ const FULL = { name: 'full', dir: 'x', onnx: 'full.onnx', blank: 0, vocab: ['a']
 const LIGHT = { ...FULL, name: 'light', onnx: 'light.onnx', stream: { chunkFrames: 64 } };
 
 // A fresh app start: new modules, stand-in models. passMs() = time of one 4 s window now.
-function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false, fetchFails = false }) {
+function start({
+  passMs,
+  light = LIGHT,
+  ramGb = 16,
+  lightFails = false,
+  fetchFails = false,
+  isReady = true,
+  classifier = null,
+}) {
   const log = [];
   const fetched = []; // what was loaded when the other models were asked for
   ['./model-choice', './pace', './index', './speech-model', './infer', './model-manager'].forEach(
@@ -34,7 +42,7 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false, fetchFai
   put('./speech-model', { active: () => FULL, stream: () => light });
   put('./model-manager', {
     ensureModel: async (m) => m.onnx,
-    isReady: () => true,
+    isReady: () => isReady,
     removeIfDamaged: async () => {},
     fetchAll: async () => {
       fetched.push(log.join(', '));
@@ -44,6 +52,7 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false, fetchFai
   put('./speech-music', {
     fetchFile: async () => {
       if (fetchFails) throw new Error('no internet');
+      await classifier;
     },
   });
   class Infer {
@@ -218,6 +227,41 @@ describe('the other model', () => {
     assert.equal((await engine.ready()).model.name, 'full');
     await settle();
     assert.equal(fetched.length, 1);
+    assert.equal((await engine.ready()).model.name, 'full');
+  });
+});
+
+describe('the sound classifier', () => {
+  const settle = () =>
+    new Promise((ok) => {
+      setTimeout(ok, 100);
+    });
+  // Is Autopilot ready while the classifier is still on its way, and once it is here?
+  const startWith = async (isReady) => {
+    let arrive;
+    const classifier = new Promise((ok) => {
+      arrive = ok;
+    });
+    const { engine, log } = start({ passMs: () => 1, isReady, classifier });
+    let up = false;
+    const ready = engine.ready().then(() => {
+      up = true;
+    });
+    await settle();
+    assert.deepEqual(log, ['load full']);
+    const before = up;
+    arrive();
+    await ready;
+    return before;
+  };
+  it('the first Start waits for it', async () => {
+    assert.equal(await startWith(false), false);
+  });
+  it('a computer that has its speech model never waits for it', async () => {
+    assert.equal(await startWith(true), true);
+  });
+  it('that cannot be downloaded does not keep Autopilot from starting', async () => {
+    const { engine } = start({ passMs: () => 1, isReady: false, fetchFails: true });
     assert.equal((await engine.ready()).model.name, 'full');
   });
 });
