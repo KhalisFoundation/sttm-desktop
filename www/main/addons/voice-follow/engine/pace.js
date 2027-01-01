@@ -411,7 +411,8 @@ async function selfTest(infer, { passes = 5, warm = 2, again = false, passMs = n
 // about 300 while listening). Late for ten minutes on end without recovering: the next start of the app uses the
 // streaming speech model. Keeping up for half a minute is a recovery and the count starts again. (The wait
 // alone says little: the audio loop hands everything over at 1 s, and a slightly slow computer, on which
-// the full model still finds Shabads as soon, often waits half a second.) Never changed while listening.
+// the full model still finds Shabads as soon, often waits half a second.) This rule never
+// changes the model while listening; only the sevadaar's own choice does (applyPick in index.js).
 const LATE_PASS_MS = 350;
 const LATE_MS = 600000;
 const RECOVERED_MS = 30000;

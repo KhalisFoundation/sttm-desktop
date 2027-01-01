@@ -46,6 +46,7 @@ const DHAN_W = 12000; // Dhan heard within this long
 const NAME_LONG_MS = 6000; // said again and again: one mention is in the transcripts for about 4 s
 const NAME_DHUN_MS = 9000; // ...longer than one mention can be: sung over and over
 const NAME_KEEP_MS = 4000; // the name goes on being heard this long after its last transcript
+const NAME_LIST_MS = 8000; // the panel's list keeps the name this long after it was last heard
 const NAME_OVER_MS = 10000; // no name for this long: it is over
 const NAME_BY_WAHEGURU_MS = 3000; // Waheguru in a row is what is sung now, once no name for this long
 
@@ -114,6 +115,20 @@ function guruNow(s, now, speaking = false) {
   return same.length >= NAME_MIN && last.t - same[0].t >= span ? last.guru : null;
 }
 
+// The name the panel lists as what may come next: heard with Dhan, or more than once. Sooner than guruNow
+// (the slide), so the sevadaar sees it coming, and also where no slide goes up by itself. Display only.
+function guruListed(s, now) {
+  const last = s.heard[s.heard.length - 1];
+  if (!last || now - last.t > NAME_LIST_MS) return null;
+  const dhan = !!s.dhanAt && now - s.dhanAt <= DHAN_W;
+  const same = s.heard.filter((x) => x.guru === last.guru && now - x.t <= NAME_W);
+  return dhan || same.length >= NAME_MIN ? last.guru : null;
+}
+// The sevadaar put the name up from that list: it stays as long as one just heard.
+function namePicked(s, now) {
+  s.at = now; // eslint-disable-line no-param-reassign
+}
+
 const namesOver = (s, now) => now - s.at >= NAME_OVER_MS;
 // Waheguru is sung in a row after the name: the Waheguru slide's turn.
 const wahegurusTurn = (s, now) => now - s.at >= NAME_BY_WAHEGURU_MS;
@@ -146,6 +161,8 @@ module.exports = {
   createGuruNames,
   noteNames,
   guruNow,
+  guruListed,
+  namePicked,
   namesOver,
   wahegurusTurn,
   hasGuruName,

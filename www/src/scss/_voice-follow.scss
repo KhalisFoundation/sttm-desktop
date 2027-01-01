@@ -1547,6 +1547,11 @@ $vf2-yellow-bar: #f2c200;
   margin-left: auto;
   color: var(--vf-muted);
 }
+.vf2-name-tag {
+  flex: none;
+  color: var(--vf-muted);
+  font-size: 12px;
+}
 .vf2-shabad-row {
   display: flex;
   align-items: center;
