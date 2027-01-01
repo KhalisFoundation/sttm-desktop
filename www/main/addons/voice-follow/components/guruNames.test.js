@@ -17,6 +17,8 @@ const {
   wahegurusTurn,
   hasGuruName,
   nameOfVerse,
+  moreThanName,
+  onlyNameOfVerse,
 } = require('./guruNames');
 
 // What is said: the slides' own words.
@@ -44,6 +46,16 @@ describe('nameIn', () => {
     assert.equal(nameIn('ਧਨ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ ਜੀ').guru, 5);
     assert.equal(nameIn('ਗੁਰੂ ਤੇਗ\u0a3c ਬਹਾਦਰ').guru, 8);
     assert.equal(nameIn('ਨ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ ਜੀ').guru, 5);
+  });
+  it('knows the names of Guru Hargobind Sahib Ji and Guru Har Rai Ji with a letter less', () => {
+    ['ਸ੍ਰੀ ਗੁਰੂ ਹਰੂ ਗੋਬਿੰਦ ਸਾਹਿਬ', 'ਗੁਰੂ ਹੂ ਗੋਬਿੰਦ ਸਾਹਿਬ', 'ਗੁਰੂ ਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ'].forEach(
+      (heard) => assert.equal(nameIn(heard).guru, 5),
+    );
+    assert.equal(nameIn('ਗੁਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ').guru, 9);
+    ['ਧਨੁ ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਹਰਾਇ', 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਹਰਾ ਸਿਬ ਜੀ', 'ਧੰਨੁ ਗੁਰੂ ਹਰਿ ਰਾਇ ਸਾਹਿਬ'].forEach(
+      (heard) => assert.equal(nameIn(heard).guru, 6),
+    );
+    assert.equal(nameIn('ਧੰਨੁ ਗੁਰੂ ਹਰਿ'), null);
   });
   it('needs more than a name alone, Waheguru or nothing', () => {
     ['', null, 'ਨਾਨਕ', 'ਧੰਨ ਧੰਨ', anvaad.unicode(slideStrings.waheguru)].forEach((text) =>
@@ -187,5 +199,23 @@ describe('hasGuruName', () => {
     hear(s, said[9], 2500, 3000);
     assert.equal(nameOfVerse(s, 402166), true);
     assert.equal(nameOfVerse(s, 1), false);
+  });
+  it('Guru Hargobind Sahib Ji stays while his name is heard without ਹਰਿ', () => {
+    const s = createGuruNames();
+    hear(s, 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਹਰਿਗੋਬਿੰਦ ਸਾਹਿਬ', 1000, 2000);
+    hear(s, 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ', 2500, 12000);
+    assert.equal(guruNow(s, 12000), 5);
+    hear(s, 'ਧੰਨੁ ਸ੍ਰੀ ਗੁਰੂ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬ', 14500, 17000);
+    assert.equal(guruNow(s, 17000), 9); // it is the other name after all
+  });
+  it('only the name heard does not open a Shabad that has it', () => {
+    const s = createGuruNames();
+    const name = 'ਗੁਰ ਗੋਬਿੰਦ ਸਿੰਘ ਸਾਹਿਬਿ';
+    hear(s, name, 1000, 2000);
+    assert.equal(moreThanName(`${name} ਗੁਰ ਗੋਬਿਗੋਬਿੰਦ ਸਿਹਿਬਿ ਸਿੰ`, 9), false);
+    assert.equal(onlyNameOfVerse(s, 2000, 402166, `${name} ${name}`), true);
+    assert.equal(onlyNameOfVerse(s, 2000, 402166, `${name} ਖਖਖਖ ਟਟਟਟ`), false); // more is heard
+    assert.equal(onlyNameOfVerse(s, 2000, 6996, name), false); // another Guru Sahib's
+    assert.equal(onlyNameOfVerse(s, 20000, 402166, name), false); // long ago
   });
 });
