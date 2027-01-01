@@ -261,6 +261,13 @@ describe('guruNames: by sound', () => {
     assert.ok(listen(createGuruNames(), row, 1000, 6000, true).includes(8));
     assert.ok(listen(createGuruNames(), row.slice(0, 1), 1000, 9000).every((g) => g == null));
   });
+  it('a slow jaap with no Dhan: the third time, and not when spoken or far apart', () => {
+    const every = (ms) => [0, 1, 2].map((i) => [8, 1000 + i * ms, 3000 + i * ms]);
+    assert.ok(listen(createGuruNames(), every(7000), 1000, 17000).every((g) => g == null));
+    assert.ok(listen(createGuruNames(), every(7000), 1000, 20000).includes(8));
+    assert.ok(listen(createGuruNames(), every(7000), 1000, 20000, true).every((g) => g == null));
+    assert.ok(listen(createGuruNames(), every(12000), 1000, 34000).every((g) => g == null));
+  });
   it('heard too little, or in one window only: not a name', () => {
     const poor = [
       [6, 1000, 2000, { dhan: true, fit: 0.5 }],

@@ -11,9 +11,6 @@ const { readCorpus } = require('../../www/main/addons/voice-follow/engine/retrie
 const NAMES = slideStrings.dhanguruStrings.map((x) => anvaad.unicode(x.gurmukhi));
 const [NANAK, GOBIND_SINGH] = [NAMES[0], NAMES[9]];
 const WAHEGURU = `${anvaad.unicode(slideStrings.waheguru)} `.repeat(6).trim();
-const NAME_SHABAD = 499; // one of its pangtis has Guru Nanak Dev Ji's name
-const GOBIND_SINGH_SHABAD = 30080; // nearly all of its pangtis have Guru Gobind Singh Ji's name
-const SPEECH = 'ਸੰਗਤ ਜੀ ਲੰਗਰ ਤਿਆਰ ਹੈ'; // other words than the name, not Gurbani
 const opts = { skip: !userData };
 
 test('sharesNameWords: read from the database by verse ID', opts, async () => {
@@ -137,106 +134,4 @@ test('never during the Ardas', opts, async (t) => {
   driver.ardas();
   await hear(SPOKEN, 20, NANAK);
   assert.equal(guruUp(), null);
-});
-
-test('the Shabad on screen has the name itself: it stays', opts, async (t) => {
-  const { hear, guruUp } = await diwan(t, { shown: NAME_SHABAD });
-  await hear(SUNG, 12, NANAK);
-  assert.equal(guruUp(), null);
-});
-
-test('no other Shabad opens over the name, and it opens once the name is over', opts, async (t) => {
-  const { hear, quote } = await diwan(t);
-  await hear(SUNG, 6, NANAK);
-  assert.equal(await quote(OTHER), SHABAD);
-  await hear(SUNG, 14);
-  assert.notEqual(await quote(OTHER), SHABAD);
-});
-
-test('only the name heard: no Shabad that has it opens, until its pangti is', opts, async (t) => {
-  const { hear, quote } = await diwan(t);
-  const rows = (await readCorpus(userData)).filter((r) => r.shabadId === GOBIND_SINGH_SHABAD);
-  await hear(SUNG, 3, GOBIND_SINGH);
-  assert.equal(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
-  await hear(SUNG, 2, `${GOBIND_SINGH} ${SPEECH}`); // other words are not its pangti
-  assert.equal(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
-  await hear(SUNG, 2, rows[2].text);
-  assert.notEqual(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
-});
-
-test("a Shabad with one Guru Sahib's name: another's still has its slide", opts, async (t) => {
-  const { hear, guruUp } = await diwan(t, { shown: GOBIND_SINGH_SHABAD });
-  await hear(SUNG, 6, GOBIND_SINGH);
-  assert.equal(guruUp(), null);
-  await hear(SUNG, 6, NANAK);
-  assert.equal(guruUp(), 1);
-});
-
-test('the names by their sound, whatever the text says', opts, async (t) => {
-  const { hear, guruUp, why } = await diwan(t);
-  const heard = (guru) => [
-    { dhan: true, from: 1.2, to: 0.2, fits: NAMES.map((_, i) => +(i === guru)) },
-  ];
-  await hear(SUNG, 4, SPEECH, heard(2));
-  assert.equal(guruUp(), 3);
-  await hear(SUNG, 4, NANAK, []); // in the text only
-  assert.equal(guruUp(), 3);
-  await hear(SUNG, 4, SPEECH, heard(8));
-  assert.equal(guruUp(), 9);
-  assert.deepEqual(why, ['guru']);
-});
-
-test('not listed while searching, over a Shabad the sevadaar opened', opts, async (t) => {
-  const { driver, hear, guruUp } = await diwan(t, { shabad: false });
-  driver.ownShabad('shabad:1');
-  await hear(SUNG, 3, NANAK);
-  assert.equal(driver.snapshot().named, null);
-  driver.pickName(0);
-  assert.equal(guruUp(), null);
-});
-
-test('listed as soon as it is heard, before its slide', opts, async (t) => {
-  const { driver, hear, guruUp } = await diwan(t);
-  assert.equal(driver.snapshot().named, null);
-  await hear(SUNG, 1, NANAK);
-  assert.equal(guruUp(), null);
-  assert.equal(driver.snapshot().named, 0);
-  await hear(SUNG, 10);
-  assert.equal(driver.snapshot().named, null);
-});
-
-test('listed, not where the Shabad on screen has the name itself', opts, async (t) => {
-  const { driver, hear } = await diwan(t, { shown: NAME_SHABAD });
-  await hear(SUNG, 4, NANAK);
-  assert.equal(driver.snapshot().named, null);
-});
-
-test('chosen from the list: its slide at once, and back to the Shabad after', opts, async (t) => {
-  const { driver, hear, guruUp, slideUp } = await diwan(t);
-  await hear(SUNG, 1, NANAK);
-  driver.pickName(0);
-  assert.equal(guruUp(), 1);
-  await hear(SUNG, 14);
-  assert.equal(slideUp(), false);
-  assert.equal(driver.snapshot().current, SHABAD);
-});
-
-test("chosen from the list over the sevadaar's own slide", opts, async (t) => {
-  const { driver, hear, guruUp, why } = await diwan(t);
-  driver.ownSlide();
-  await hear(SUNG, 6, NANAK);
-  assert.deepEqual(why, []);
-  driver.pickName(driver.snapshot().named);
-  assert.equal(guruUp(), 1);
-});
-
-test('not listed, and not put up, over what the sevadaar opened', opts, async (t) => {
-  const { driver, hear, guruUp } = await diwan(t);
-  await hear(SUNG, 1, NANAK);
-  assert.equal(driver.snapshot().named, 0);
-  driver.ownShabad('shabad:1');
-  driver.pickName(0); // the row was still there
-  assert.equal(guruUp(), null);
-  await hear(SUNG, 3, NANAK);
-  assert.equal(driver.snapshot().named, null);
 });

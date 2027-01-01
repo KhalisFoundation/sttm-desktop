@@ -167,7 +167,17 @@ function noteSaid(s, now, names, windowS) {
 const SOUND_KEEP_MS = 8000; // the name goes on being said this long after its last end
 const IN_A_ROW_MS = 1500; // from the end of one name to ਗੁਰੂ of the next: said one after another
 const RECITED_MS = 4000; // the same, each with Dhan
-// Whose name is said now, from the sound. Sung: with Dhan, or twice in a row, or three times in NAME_W.
+// The same name three times, one within SOUND_KEEP_MS of the other, up to now: a jaap of it, also a slow one.
+function nameJaap(s, now, guru) {
+  const said = (s.said || []).filter((x) => x.seen > 1).slice(-3);
+  return (
+    said.length === 3 &&
+    now - said[2].to <= SOUND_KEEP_MS &&
+    said.every((x, i) => x.guru === guru && (i === 0 || x.from - said[i - 1].to <= SOUND_KEEP_MS))
+  );
+}
+// Whose name is said now, from the sound. Sung: with Dhan, or twice in a row, or three times in NAME_W,
+// or as a slow jaap (nameJaap).
 // Spoken: only one after another, as katha and announcements say a name in passing.
 function saidNow(s, now, speaking) {
   const said = s.said.filter((x) => x.seen > 1);
@@ -182,7 +192,7 @@ function saidNow(s, now, speaking) {
       i > 0 && same.includes(x) && x.from - said[i - 1].to <= (x.dhan ? RECITED_MS : IN_A_ROW_MS),
   );
   if (again || gap <= (last.dhan ? RECITED_MS : IN_A_ROW_MS)) return last.guru;
-  return !speaking && (dhan || same.length > 2) ? last.guru : null;
+  return !speaking && (dhan || same.length > 2 || nameJaap(s, now, last.guru)) ? last.guru : null;
 }
 
 // The name heard last, either way.
@@ -190,6 +200,7 @@ const lastName = (s) => {
   const from = s.said || s.heard;
   return from[from.length - 1];
 };
+const nameHeardLast = (s) => (lastName(s) ? lastName(s).guru : null);
 const lastAgo = (s, now) => {
   const last = lastName(s);
   return last ? now - (s.said ? last.to : last.t) : Infinity;
@@ -300,5 +311,7 @@ module.exports = {
   nameOfVerse,
   isNameOfVerse,
   noteSaid,
+  nameJaap,
+  nameHeardLast,
   sharesNameWords,
 };
