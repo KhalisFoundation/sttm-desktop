@@ -150,3 +150,38 @@ test('no other Shabad opens over the name, and it opens once the name is over', 
   await hear(SUNG, 14);
   assert.notEqual(await quote(OTHER), SHABAD);
 });
+
+test('listed as soon as it is heard, before its slide', opts, async (t) => {
+  const { driver, hear, guruUp } = await diwan(t);
+  assert.equal(driver.snapshot().named, null);
+  await hear(SUNG, 1, NANAK);
+  assert.equal(guruUp(), null);
+  assert.equal(driver.snapshot().named, 0);
+  await hear(SUNG, 10);
+  assert.equal(driver.snapshot().named, null);
+});
+
+test('listed, not where the Shabad on screen has the name itself', opts, async (t) => {
+  const { driver, hear } = await diwan(t, { shown: NAME_SHABAD });
+  await hear(SUNG, 4, NANAK);
+  assert.equal(driver.snapshot().named, null);
+});
+
+test('chosen from the list: its slide at once, and back to the Shabad after', opts, async (t) => {
+  const { driver, hear, guruUp, slideUp } = await diwan(t);
+  await hear(SUNG, 1, NANAK);
+  driver.pickName(0);
+  assert.equal(guruUp(), 1);
+  await hear(SUNG, 14);
+  assert.equal(slideUp(), false);
+  assert.equal(driver.snapshot().current, SHABAD);
+});
+
+test("chosen from the list over the sevadaar's own slide", opts, async (t) => {
+  const { driver, hear, guruUp, why } = await diwan(t);
+  driver.ownSlide();
+  await hear(SUNG, 6, NANAK);
+  assert.deepEqual(why, []);
+  driver.pickName(driver.snapshot().named);
+  assert.equal(guruUp(), 1);
+});
