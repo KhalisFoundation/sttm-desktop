@@ -49,6 +49,7 @@ async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
   };
   let sound = SUNG;
   let words = null; // what the speech model hears
+  let names = null; // the names in its letter scores: null for a model they cannot be read from
   let saying = null; // said from this pangti on, a word at a time, so many words, each pangti this many
   const scripted = async (lines) => ({
     cur: 0,
@@ -73,7 +74,7 @@ async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
     ready: async () => {},
     isReady: () => true,
     createRecognizer: async () => ({
-      push: async () => words && { text: words, audioSec: 0.5 },
+      push: async () => words && { text: words, audioSec: 0.5, ...(names && { names }) },
       createFinder: () => ({ look: async () => null }),
     }),
     createFollower: scripted,
@@ -103,9 +104,10 @@ async function diwan(t, { shabad = true, shown = SHABAD } = {}) {
   });
   await driver.start();
   // Hears this for some seconds; how long until the slide went up in that time, or null.
-  const hear = async (what, seconds, text = null) => {
+  const hear = async (what, seconds, text = null, bySound = null) => {
     sound = what;
     words = text;
+    names = bySound;
     const from = now;
     const seen = slides.length;
     for (let i = 0; i < seconds * 2; i += 1) {
