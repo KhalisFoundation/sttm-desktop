@@ -80,6 +80,42 @@ async function timePasses(infer, seconds, passes, warm) {
   return ms[Math.floor(ms.length / 2)];
 }
 
+async function timeAll(engine, infer, { spec, loadMs, passes, warm }) {
+  if (infer.timePiece) {
+    const ms = [];
+    for (let k = 0; k < warm + passes * 3; k += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const t = await infer.timePiece(k);
+      if (k >= warm) ms.push(t);
+    }
+    ms.sort((a, b) => a - b);
+    const pieceMs = ms[Math.floor(ms.length / 2)];
+    return {
+      ...gradeStream({ pieceMs, passesPerS: infer.stream.passesPerS, ramGb: spec.ramGb }),
+      pieceMs: Math.round(pieceMs),
+      loadMs: Math.round(loadMs),
+      model: infer.model.name,
+      streaming: true,
+      why: choice.known(),
+      tier: engine.pace && engine.pace.current ? engine.pace.current().name : undefined,
+      specs: spec,
+      at: new Date().toISOString(),
+    };
+  }
+  const pass10Ms = await timePasses(infer, 10, passes, warm);
+  const pass4Ms = await timePasses(infer, 4, passes, warm);
+  return {
+    ...grade({ pass10Ms, pass4Ms, ramGb: spec.ramGb }),
+    pass10Ms: Math.round(pass10Ms),
+    pass4Ms: Math.round(pass4Ms),
+    loadMs: Math.round(loadMs),
+    model: choice.current().name,
+    tier: engine.pace && engine.pace.current ? engine.pace.current().name : undefined,
+    specs: spec,
+    at: new Date().toISOString(),
+  };
+}
+
 // engine = require('./index'); onStep(text) for the panel. Never throws: returns { error } instead.
 async function run(engine, { onStep = () => {}, passes = 4, warm = 1 } = {}) {
   const spec = specs();
@@ -90,39 +126,9 @@ async function run(engine, { onStep = () => {}, passes = 4, warm = 1 } = {}) {
     const infer = await (engine.recheckModel ? engine.recheckModel() : engine.ready());
     const loadMs = performance.now() - t0;
     onStep('timing');
-    if (infer.timePiece) {
-      const ms = [];
-      for (let k = 0; k < warm + passes * 3; k += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        const t = await infer.timePiece(k);
-        if (k >= warm) ms.push(t);
-      }
-      ms.sort((a, b) => a - b);
-      const pieceMs = ms[Math.floor(ms.length / 2)];
-      return {
-        ...gradeStream({ pieceMs, passesPerS: infer.stream.passesPerS, ramGb: spec.ramGb }),
-        pieceMs: Math.round(pieceMs),
-        loadMs: Math.round(loadMs),
-        model: infer.model.name,
-        streaming: true,
-        why: choice.known(),
-        tier: engine.pace && engine.pace.current ? engine.pace.current().name : undefined,
-        specs: spec,
-        at: new Date().toISOString(),
-      };
-    }
-    const pass10Ms = await timePasses(infer, 10, passes, warm);
-    const pass4Ms = await timePasses(infer, 4, passes, warm);
-    return {
-      ...grade({ pass10Ms, pass4Ms, ramGb: spec.ramGb }),
-      pass10Ms: Math.round(pass10Ms),
-      pass4Ms: Math.round(pass4Ms),
-      loadMs: Math.round(loadMs),
-      model: choice.current().name,
-      tier: engine.pace && engine.pace.current ? engine.pace.current().name : undefined,
-      specs: spec,
-      at: new Date().toISOString(),
-    };
+    // A mode chosen in the settings meanwhile waits: these timings are of one model.
+    const go = () => timeAll(engine, infer, { spec, loadMs, passes, warm });
+    return await (engine.withSameModel ? engine.withSameModel(go) : go());
   } catch (e) {
     return { error: String((e && e.message) || e), specs: spec, at: new Date().toISOString() };
   }

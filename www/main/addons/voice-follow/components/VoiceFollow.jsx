@@ -8707,13 +8707,13 @@ const VoiceFollow = () => {
       saveMicPref(phoneLink.PHONE_ID);
     }
   }, [phoneUp]);
-  // The speech model chosen in the settings: changed at once while idle, else when listening stops.
+  // The speech model chosen in the settings: changed at once, also while listening. Asked again when
+  // listening stops: Automatic may still have to time this computer.
   const [speechPick, setSpeechPick] = useState(speechChoice.picked);
   useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
   useEffect(() => {
-    if (active) return;
-    engine.applyPick({ idle: () => !activeRef.current }).then((changed) => {
-      // A hidden run still hears through the model before: stop it, and the check above starts it again.
+    engine.applyPick({ listening: () => activeRef.current }).then((changed) => {
+      // A hidden run names its model when it starts: stop it, and the check above starts it again.
       if (changed && autopilotRef.current && !visibleRef.current) stop();
     });
   }, [active, speechPick, stop]);
