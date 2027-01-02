@@ -1,5 +1,5 @@
 // The laptop's own microphone in the recording (tester builds): from the first time Voice Autopilot
-// leaves a line-in that is too hot (input/) until the session ends, also after it has gone back, so
+// leaves a line-in that is too hot or silent (input/) until the session ends, also after it has gone back, so
 // that both inputs can be compared for the same singing. The recording itself stays the chosen
 // input; this goes beside it as mic-000.wav, mic-001.wav... as the microphone gave it, before any
 // gain. Their places in the session are in events.jsonl (mic_segment, mic_segment_end).

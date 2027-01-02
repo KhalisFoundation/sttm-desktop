@@ -803,6 +803,7 @@
     "START_DESC": "Listens to the kirtan and follows the shabad on display.",
     "LISTENING_THROUGH": "Listening through",
     "INPUT_LAPTOP_MIC": "Laptop microphone (line-in too loud)",
+    "INPUT_LAPTOP_MIC_SILENT": "Laptop microphone (no sound on line-in)",
     "INPUT_USE_LINE": "Use line-in",
     "INPUT_STAY": "Staying on the line-in",
     "INPUT_AUTO": "Choose automatically",

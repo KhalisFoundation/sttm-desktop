@@ -4,7 +4,8 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { createStandby } = require('./standby');
 
-const settle = () => new Promise((resolve) => {
+const settle = () =>
+  new Promise((resolve) => {
     setImmediate(resolve);
   });
 

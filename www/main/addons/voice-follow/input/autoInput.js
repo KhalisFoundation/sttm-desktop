@@ -68,7 +68,7 @@ const standbyFor = (label, devices) => {
 const live = (s) => s.getAudioTracks().some((t) => t.readyState === 'live');
 
 const listeners = new Set();
-let view = null; // { source, stay, gainDb, hotShare, lineDb, micDb, micHotShare, line, mic } while listening
+let view = null; // { source, why, stay, gainDb, hotShare, lineDb, micDb, micHotShare, line, mic } while listening
 const tell = (next, changed) => {
   view = next;
   listeners.forEach((f) => f(view, changed));

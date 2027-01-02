@@ -3784,16 +3784,19 @@ const VoiceFollow = () => {
   const [micStream, setMicStream] = useState(null);
   // Which input is being listened to; every change of it goes to the logs.
   const [inputView, setInputView] = useState(autoInput.view);
+  const onLaptopMic =
+    inputView && inputView.why === 'silent' ? 'INPUT_LAPTOP_MIC_SILENT' : 'INPUT_LAPTOP_MIC';
   useEffect(
     () =>
       autoInput.subscribe((v, changed) => {
         setInputView((was) =>
-          was && v && was.source === v.source && was.stay === v.stay ? was : v,
+          was && v && was.source === v.source && was.why === v.why && was.stay === v.stay ? was : v,
         );
         if (!changed) return;
         const fields = {
           source: v.source,
           input: v.source === 'mic' ? v.mic : v.line,
+          why: v.why,
           stay: v.stay,
           hotShare: Math.round(v.hotShare * 100) / 100,
           lineDb: Math.round(v.lineDb),
@@ -9516,9 +9519,7 @@ const VoiceFollow = () => {
       )}
       {active && inputView && (inputView.source === 'mic' || inputView.stay) && (
         <div className="vf-ap-input">
-          <span>
-            {i18n.t(`VOICE_FOLLOW.${inputView.stay ? 'INPUT_STAY' : 'INPUT_LAPTOP_MIC'}`)}
-          </span>
+          <span>{i18n.t(`VOICE_FOLLOW.${inputView.stay ? 'INPUT_STAY' : onLaptopMic}`)}</span>
           <button type="button" onClick={() => autoInput.stayOnLine(!inputView.stay)}>
             {i18n.t(`VOICE_FOLLOW.${inputView.stay ? 'INPUT_AUTO' : 'INPUT_USE_LINE'}`)}
           </button>

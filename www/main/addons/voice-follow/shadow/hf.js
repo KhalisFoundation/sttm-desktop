@@ -113,7 +113,7 @@ Audio captured from STTM Desktop (Voice-Follow experimental build).
 | File | Description |
 |------|-------------|
 | verse_timestamps.csv | verseId,timestamp_seconds rows |
-| sttm/ | Voice-Follow: the CSV as push_sttm_desktop_recording.py takes it, session timelines, score, and mic.flac (the laptop's own microphone, when a line-in was too hot) |
+| sttm/ | Voice-Follow: the CSV as push_sttm_desktop_recording.py takes it, session timelines, score, and mic.flac (the laptop's own microphone, when a line-in was too hot or silent) |
 `;
 
 // The parquet shard datasets' push_to_hub writes for Dataset.from_dict({source_url, audio,

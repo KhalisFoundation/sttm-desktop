@@ -37,7 +37,7 @@ const { vfAnalytics } = require('../components/vfAnalytics');
 // uploads. One folder per session under <userData>/voice-follow/shadow/<id>/:
 //   audio-000.wav ...  - what the microphone heard (16 kHz mono WAV), one per SHADOW_SEGMENT_MS
 //   mic-000.wav ...    - the laptop's own microphone, once it was used instead of a line-in that was too
-//                        hot (standby.js)
+//                        hot or silent (standby.js)
 //   human.jsonl        - the sevadaar's own screen changes (the human label; source.js)
 //   activity.jsonl     - per second: microphone loudness, letters heard, and which input the models hear
 //   zipformer.jsonl, sidak.jsonl - what each model showed or would have shown (ab.js: one runs in the

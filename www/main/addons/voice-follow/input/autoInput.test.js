@@ -31,12 +31,12 @@ const play = (core, seconds, line, micFn, from = 0) => {
 const peak = (x) => x.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
 const rmsDb = (x) => 10 * Math.log10(x.reduce((a, v) => a + v * v, 0) / x.length);
 
-test('a hot line-in goes to the microphone after 5 s, and back after 10 clean seconds', () => {
+test('a hot line-in goes to the microphone after 5 s, and back after 15 clean seconds', () => {
   const core = createCore(RATE, PARAMS);
   assert.strictEqual(play(core, 4, cut(tone(2)), mic).end.source, 'line');
   assert.strictEqual(play(core, 2, cut(tone(2)), mic).end.source, 'mic');
-  assert.strictEqual(play(core, 7, tone(0.3), mic).end.source, 'mic');
-  assert.strictEqual(play(core, 6, tone(0.3), mic).end.source, 'line');
+  assert.strictEqual(play(core, 12, tone(0.3), mic).end.source, 'mic');
+  assert.strictEqual(play(core, 5, tone(0.3), mic).end.source, 'line');
 });
 
 test('a line-in still cut off a third of the time keeps the microphone', () => {
@@ -58,8 +58,41 @@ test('a hot line-in stays when there is no microphone, or it hears nothing', () 
   assert.strictEqual(play(createCore(RATE, PARAMS), 10, cut(tone(2)), silent).end.source, 'line');
 });
 
-test('a line-in with no sound is not a reason to change', () => {
-  assert.strictEqual(play(createCore(RATE, PARAMS), 30, silent, mic).end.source, 'line');
+test('a silent line-in goes to the microphone after 15 s, and back after 15 s of sound', () => {
+  const core = createCore(RATE, PARAMS);
+  const dead = tone(level(-100)); // a dead cable's own noise
+  play(core, 10, tone(0.3), mic);
+  assert.strictEqual(play(core, 14, dead, mic).end.source, 'line');
+  const { end } = play(core, 2, dead, mic);
+  assert.deepStrictEqual([end.source, end.why], ['mic', 'silent']);
+  assert.ok(play(core, 120, dead, mic).states.every((s) => s.source === 'mic'));
+  assert.strictEqual(play(core, 14, tone(0.3), mic).end.source, 'mic');
+  const back = play(core, 2, tone(0.3), mic).end;
+  assert.deepStrictEqual([back.source, back.why], ['line', null]);
+});
+
+test('a click or a pause is not the line-in coming back or going', () => {
+  const core = createCore(RATE, PARAMS);
+  const pause = tone(level(-60) * Math.SQRT2);
+  assert.strictEqual(play(core, 90, pause, mic).end.source, 'line');
+  play(core, 32, silent, mic);
+  const click = (i) => (i % (4 * RATE) < RATE ? tone(0.3)(i) : 0);
+  assert.ok(play(core, 40, click, mic).states.every((s) => s.source === 'mic'));
+});
+
+test('a silent line-in stays when the microphone hears nothing either, or the sevadaar says so', () => {
+  assert.strictEqual(play(createCore(RATE, PARAMS), 60, silent, silent).end.source, 'line');
+  const core = createCore(RATE, PARAMS);
+  core.stayOnLine(true);
+  assert.strictEqual(play(core, 60, silent, mic).end.source, 'line');
+});
+
+test('a hot line-in that goes silent is not gone back to; one that comes back hot neither', () => {
+  const core = createCore(RATE, PARAMS);
+  assert.strictEqual(play(core, 7, cut(tone(2)), mic).end.why, 'hot');
+  assert.ok(play(core, 60, silent, mic).states.every((s) => s.source === 'mic'));
+  assert.ok(play(core, 30, cut(tone(2)), mic).states.every((s) => s.source === 'mic'));
+  assert.strictEqual(play(core, 16, tone(0.3), mic).end.source, 'line');
 });
 
 test('the sevadaar keeps the line-in', () => {
