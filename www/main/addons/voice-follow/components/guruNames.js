@@ -5,6 +5,8 @@
 // the patterns allow for that. A name alone is not enough (ਨਾਨਕ is in most Shabads): it needs ਗੁਰੂ before
 // it, and Dhan said with it or the name said over and over. Few pangtis have those words; while such a Shabad is on screen
 // VoiceFollow.jsx puts no slide up.
+const { NAME_VERSES } = require('./guruNameVerses');
+
 const S = '\\s*';
 const DHAN = `ਧ${S}[ੰਂੱ]?${S}ਨ${S}[ੁਿੂ]?`;
 const GURU = `ਗ${S}[ੁੂੋ]?${S}ਰ${S}[ੁੂ]?`;
@@ -176,6 +178,18 @@ function nameJaap(s, now, guru) {
     said.every((x, i) => x.guru === guru && (i === 0 || x.from - said[i - 1].to <= SOUND_KEEP_MS))
   );
 }
+// Someone speaking: is the name what is said, and not only in passing (a sakhi)? A slow jaap of it: the last
+// three names said are this one, each with Dhan, or the last four.
+const PASSING_MS = 10000; // the name's slide stays this long with the name only said in passing
+function nameKept(s, now, guru) {
+  const said = (s.said || []).filter((x) => x.seen > 1);
+  const four = said.slice(-4);
+  return (
+    nameJaap(s, now, guru) &&
+    (said.slice(-3).every((x) => x.dhan) ||
+      (four.length === 4 && four[0].guru === guru && four[1].from - four[0].to <= SOUND_KEEP_MS))
+  );
+}
 // Whose name is said now, from the sound. Sung: with Dhan, or twice in a row, or three times in NAME_W,
 // or as a slow jaap (nameJaap).
 // Spoken: only one after another, as katha and announcements say a name in passing.
@@ -191,6 +205,10 @@ function saidNow(s, now, speaking) {
     (x, i) =>
       i > 0 && same.includes(x) && x.from - said[i - 1].to <= (x.dhan ? RECITED_MS : IN_A_ROW_MS),
   );
+  // Spoken with no Dhan, two names can be one after another in a sakhi: then three.
+  const third = said[said.length - 3];
+  const row = !!third && before.from - third.to <= IN_A_ROW_MS;
+  if (speaking && !dhan && before && before.guru !== last.guru && !row) return null;
   if (again || gap <= (last.dhan ? RECITED_MS : IN_A_ROW_MS)) return last.guru;
   return !speaking && (dhan || same.length > 2 || nameJaap(s, now, last.guru)) ? last.guru : null;
 }
@@ -251,34 +269,17 @@ const namesOver = (s, now) => now - s.at >= NAME_OVER_MS;
 // Waheguru is sung in a row after the name: the Waheguru slide's turn.
 const wahegurusTurn = (s, now) => now - s.at >= NAME_BY_WAHEGURU_MS;
 
-// The pangtis that have ਗੁਰੂ and a Guru Sahib's name together, by verse ID under the name's place in
-// dhanguruStrings (all of the database looked through): a name heard while one of them is on screen, or is
-// what was found, may be that pangti.
-const NAME_VERSES = new Map();
-const BY_NAME = {
-  0: [
-    6214, 6996, 20373, 51275, 54120, 200207, 200694, 202649, 203642, 204301, 204311, 204830, 204838,
-    204908, 206980, 207005, 207749, 207751, 207752, 401849,
-  ],
-  1: [401945],
-  2: [59225],
-  3: [59539],
-  4: [200414, 204436, 204444, 204452],
-  6: [7151],
-  8: [207634, 402115],
-  9: [402314, 402702, 403336, 403463, 403582],
-};
-Object.keys(BY_NAME).forEach((guru) => BY_NAME[guru].forEach((id) => NAME_VERSES.set(id, +guru)));
-for (let id = 402146; id <= 402257; id += 1) if (id !== 402152) NAME_VERSES.set(id, 9);
+// The pangtis that have a Guru Sahib's name, as the matcher hears it: a name heard while one of them is on
+// screen, or is what was found, may be that pangti.
 // Has one of these pangtis a Guru Sahib's name, or (guru) this one's?
 const hasGuruName = (verseIds, guru = null) =>
   (verseIds || []).some((id) =>
-    guru == null ? NAME_VERSES.has(id) : NAME_VERSES.get(id) === guru,
+    guru == null ? NAME_VERSES.has(id) : (NAME_VERSES.get(id) || []).includes(guru),
   );
 // May the name heard last be this pangti's own? Only when it is the same Guru Sahib's.
 const nameOfVerse = (s, verseId) => {
   const last = lastName(s);
-  return NAME_VERSES.has(verseId) && (!last || last.guru === NAME_VERSES.get(verseId));
+  return NAME_VERSES.has(verseId) && (!last || NAME_VERSES.get(verseId).includes(last.guru));
 };
 // The name heard now is in this pangti: the name alone does not say that it is the pangti.
 const isNameOfVerse = (s, now, verseId) =>
@@ -316,7 +317,10 @@ module.exports = {
   nameOfVerse,
   isNameOfVerse,
   noteSaid,
+  SOUND_FIT,
   nameJaap,
+  nameKept,
+  PASSING_MS,
   nameHeardLast,
   sharesNameWords,
 };

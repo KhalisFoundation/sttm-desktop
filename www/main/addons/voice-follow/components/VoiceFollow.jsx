@@ -229,6 +229,8 @@ const {
   isNameOfVerse,
   noteSaid,
   nameJaap,
+  nameKept,
+  PASSING_MS,
   nameHeardLast,
   sharesNameWords,
 } = require('./guruNames');
@@ -2662,6 +2664,7 @@ const VoiceFollow = () => {
     session: null,
     lastFit: 0,
     lastOwn: 0, // when more of a pangti on screen than a Guru Sahib's name was last heard
+    nameSaidAt: 0, // the name on the slide was last said as more than in passing
     nameAlone: false, // the name's slide is up over a Shabad that has the name (ngNameAlone)
     keptUnder: false, // a pangti was kept (keptRef) when the name's slide went up
     lastSung: 0, // as lastFit, without the transcripts that are mostly Waheguru (ngSimranWait)
@@ -3054,6 +3057,7 @@ const VoiceFollow = () => {
   const ngNameUp = (guru) => {
     const ng = ngRef.current;
     ng.nameAlone = false;
+    ng.nameSaidAt = Date.now();
     if (!ng.ours) ng.keptUnder = false;
     if (ng.ours) {
       ng.guruOver = !ng.simranUp; // a Simran's slide goes when the singing of both is over
@@ -3088,11 +3092,14 @@ const VoiceFollow = () => {
       wahegurusTurn(ng.names, now);
     const guru = wahegurus ? null : guruNow(ng.names, now, speaking);
     if (ng.ours && ng.guru != null) {
+      // Someone speaking: a name in passing now and then does not keep the slide up.
+      if (guru != null || !speaking || nameKept(ng.names, now, ng.guru)) ng.nameSaidAt = now;
+      const passing = speaking && now - ng.nameSaidAt >= PASSING_MS;
       if (guru != null && guru !== ng.guru) ngSlideTo(guru);
       else if (wahegurus) {
         ngSlideTo(null);
         ng.simranUp = !ng.guruOver;
-      } else if (namesOver(ng.names, now)) {
+      } else if (passing || namesOver(ng.names, now)) {
         if (ng.guruOver || ng.katha || ng.hold || !following) ngSlideTo(null);
         else ngTakeDown('name_over');
       }
