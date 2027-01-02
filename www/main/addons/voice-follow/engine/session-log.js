@@ -10,6 +10,7 @@
 const fs = require('fs');
 const path = require('path');
 const { modelDir } = require('./model-manager');
+const secondFeed = require('../second/feed');
 
 function baseDir() {
   const d = modelDir(); // <userData>/voice-follow
@@ -37,7 +38,9 @@ function version() {
 function logEvent(type, fields = {}) {
   try {
     const line = JSON.stringify({ ts: new Date().toISOString(), type, v: version(), ...fields });
-    fs.appendFile(path.join(baseDir(), 'events.jsonl'), `${line}\n`, () => {});
+    // (The A/B's second window keeps a log of its own.)
+    const file = secondFeed.current() ? 'events-second.jsonl' : 'events.jsonl';
+    fs.appendFile(path.join(baseDir(), file), `${line}\n`, () => {});
   } catch (_) {
     /* never disturb the session */
   }

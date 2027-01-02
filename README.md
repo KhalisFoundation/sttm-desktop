@@ -99,6 +99,31 @@ npm start
 ```
 
 
+## Pull-request test build
+
+One command builds a production installer for a pull request, after Steps 1–3 above (Node 18.18):
+
+```bash
+npm run pr-build
+```
+
+On a fresh clone with no `node_modules`, run `node packaging/pr-build.js` instead; it runs `npm ci` itself.
+
+- The version is the release, the PR and the commit, e.g. `9.3.3-pr2390.g63d3482`, so recordings and telemetry show which PR build made them.
+- The app is named `SikhiToTheMax PR <n>` with its own app id and settings, so it installs next to the official STTM, not over it, and it never auto-updates.
+- Windows: `builds\pr<n>\SikhiToTheMaxSetup-<version>.exe` installs it; `builds\pr<n>\win-unpacked\` runs without installing. macOS: `builds/pr<n>/mac-*/` (unsigned, for testing).
+- Commit your changes first: a build is made from a commit.
+- It needs `HF_TOKEN_MODELS`, a Hugging Face token that can read the speech models. The build carries the release's Zipformer v1 and a second model, `sidak-zip-v1`, for the blind A/B in Voice Autopilot; release builds carry Zipformer v1 only.
+
+### The blind A/B in a test build
+
+Both models run the same Voice Autopilot, one in the app and one in a hidden window, on the same sound. Which one is A is drawn once per computer.
+
+- **A/B**: on the Autopilot tab choose A or B and press Start. That model drives the screen; the other only listens.
+- **A/B/C**: on the Search tab press Record. The sevadaar drives; both models only listen.
+- If the computer cannot keep up, the hidden model stops and the other carries on; they are compared only up to then. A and B are not shown in Light mode or on a computer too slow for two models: Zipformer v1 then runs alone, as in the release.
+- Each recording's folder has `zipformer.jsonl` and `sidak.jsonl` (what each model showed or would have shown), `human.jsonl` (what the sevadaar did) and `session.json` (which model was A, and which models ran).
+
 ## Packaging
 
 Create the app package for your system:

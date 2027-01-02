@@ -9,6 +9,7 @@
 //   const rec = await engine.createRecognizer(); // blind auto-detect
 //   const fol = await engine.createFollower(lines, opts); // track a shabad
 //   const out = await fol.push(float32PcmChunk); // per audio chunk
+const path = require('path');
 const { Infer, heardForComparing } = require('./infer');
 const { LiveModel } = require('./live-model');
 const { SP } = require('./sentencepiece');
@@ -211,6 +212,31 @@ async function pickNow(listening) {
 // whether the model changed.
 const applyPick = ({ listening = () => false } = {}) => inTurn(() => pickNow(listening));
 
+// The folder of the pack that hears now ('speech-pack': the app's own full model), or null before it
+// is loaded.
+const fullPack = () => (live && live.model.dir ? path.basename(live.model.dir) : null);
+
+// The A/B (shadow/ab.js): hear with another full model shipped beside the app's own. It must write
+// exactly the same letters. Only while nothing listens, and never in place of the streaming model.
+// Returns whether the model changed; one that does not load leaves the model in use.
+async function useFullNow(name, { idle = () => true } = {}) {
+  const now = await ready(); // eslint-disable-line no-use-before-define
+  if (!idle() || now.model.stream || fullPack() === name) return false;
+  try {
+    const dir = speechModel.bundledPack(name);
+    if (!dir) throw new Error('it is not in this install');
+    const m = speechModel.loadPack(dir);
+    if (m.stream || !speechModel.sameLetters(m, speechModel.active()))
+      throw new Error('its tokenizer differs from the full model');
+    return await useModel(await Infer.create(m.onnx, m.vocab, m));
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(`[voice-follow] speech model ${name} did not load: ${e.message}`);
+    return false;
+  }
+}
+const useFull = (name, opts) => inTurn(() => useFullNow(name, opts));
+
 // Ensure the model is present and the ONNX session is loaded. onProgress(0..1)
 // is called during download only. Safe to call repeatedly — work happens once.
 async function ready(onProgress) {
@@ -278,6 +304,8 @@ module.exports = {
   recheckModel,
   applyPick,
   withSameModel,
+  useFull,
+  fullPack,
   perfStats,
   newAudio,
   createRecognizer,
