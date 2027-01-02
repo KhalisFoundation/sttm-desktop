@@ -48,7 +48,7 @@ const bundledFile = () => {
   return null;
 };
 const filePath = () =>
-  process.env.VF_SPEECH_MODEL || bundledFile() || path.join(modelManager.modelDir(), FILE);
+  process.env.VF_SPEECH_MUSIC_MODEL || bundledFile() || path.join(modelManager.modelDir(), FILE);
 const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const isComplete = (file) => {
   try {
@@ -88,7 +88,7 @@ function ensure() {
         // A verified file that will not load: this computer's runtime cannot run it (keep a
         // dev override's file).
         unusable = true;
-        if (!process.env.VF_SPEECH_MODEL && file !== bundledFile()) fs.unlinkSync(file);
+        if (!process.env.VF_SPEECH_MUSIC_MODEL && file !== bundledFile()) fs.unlinkSync(file);
         throw e;
       }
       return session;

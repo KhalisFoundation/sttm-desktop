@@ -61,6 +61,20 @@ describe('shadow storage', () => {
     sweep(root, null);
     [a, b].forEach((d) => assert.equal(fs.existsSync(path.join(d, 'hf')), false));
   });
+  it('with a Hugging Face key, the audio waits until Hugging Face has it too', () => {
+    const waits = session('a', all);
+    const pushed = session('b', all);
+    fs.writeFileSync(path.join(pushed, 'hf-pushed.json'), '{}');
+    fs.writeFileSync(
+      path.join(pushed, 'uploaded.json'),
+      JSON.stringify({ ...all, 'hf-pushed.json': 2 }),
+    );
+    sweep(root, null, () => {}, true);
+    assert.equal(audio(waits).length, 3);
+    assert.ok(fs.existsSync(path.join(waits, 'hf')));
+    assert.deepEqual(audio(pushed), []);
+    assert.equal(fs.existsSync(path.join(pushed, 'hf')), false);
+  });
   it('a folder another program holds open does not hold back the others, and is tried again', () => {
     const a = session('a', all);
     const b = session('b', all);

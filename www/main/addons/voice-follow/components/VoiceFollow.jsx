@@ -6,6 +6,7 @@ import { useStoreState, useStoreActions } from 'easy-peasy';
 import { filterRequiredVerseItems } from '../../../navigator/shabad/utils/filter-verse-items';
 import { loadBani as loadBaniRows } from '../../../navigator/utils/load-bani';
 import { useNewShabad } from '../../../navigator/search/hooks/use-new-shabad';
+import GlobalState from '../../../common/store/GlobalState';
 import updateMultipane from '../../../navigator/search/utils/update-multipane';
 import resultsTranslit from '../../../common/utils/results-translit';
 import { VoiceWave } from '../../../common/sttm-ui';
@@ -36,6 +37,19 @@ const { vfAnalytics, createRunStats } = require('./vfAnalytics');
 
 installDemoAudio(); // developer demos only (VF_DEMO_WAV); a no-op otherwise
 const shadowBus = require('../shadow/bus');
+const autoInput = require('../input/autoInput');
+const audioFeed = require('../second/feed');
+const { watch: secondWatch } = require('../second/watch');
+const {
+  asEngine,
+  listenForSevadaar,
+  watchScreen,
+  labelOf: screenLabelOf,
+} = require('../shadow/source');
+const recordingAsk = require('../shadow/recording');
+const { ab } = require('../shadow/ab');
+// This harness's own changes to the screen, credited to the model it runs (shadow/source.js).
+const asPanel = (fn) => asEngine(shadowBus.panelName(), fn);
 const { diag } = require('../shadow/diag');
 const {
   SHADOW_BUILD,
@@ -50,12 +64,12 @@ const path = require('path'); // eslint-disable-line import/order
 // Shadow mode (tester builds): Voice-Follow runs with no panel and never touches the
 // screen; each thing it would show goes to the shadow bus, which scores it live against
 // what the sevadaar shows by hand. These stand in for the screen actions.
-const shadowSetVerse = (verseId) => shadowBus.system({ verseId });
+const shadowSetVerse = (verseId) => shadowBus.panel({ verseId });
 const shadowNoop = () => {};
-const shadowOpen = (shabadId, verseId) => shadowBus.system({ shabadId, verseId });
+const shadowOpen = (shabadId, verseId) => shadowBus.panel({ shabadId, verseId });
 // Stands in for updatePane('bani', id, verseId): the Bani Voice-Follow would open.
 const shadowOpenBani = (kind, baniId, verseId) =>
-  shadowBus.system({ bani: baniId, shabadId: null, verseId: verseId ?? null, slide: null });
+  shadowBus.panel({ bani: baniId, shabadId: null, verseId: verseId ?? null, slide: null });
 // Busy fraction of all cores between two os.cpus() samples (works on Windows too,
 // where os.loadavg() is always 0).
 const cpuSample = () =>
@@ -1918,7 +1932,7 @@ const VoiceFollow = () => {
     } catch (_) {
       /* usage counts never get in the way of the screen */
     }
-    if (SHADOW_BUILD) shadowBus.system(update);
+    if (SHADOW_BUILD) shadowBus.panel(update);
   };
   // Stable identities (useCallback): these feed other hooks' dependency lists, and a new
   // function each render would re-run those effects (cleanup included) every render.
@@ -1927,8 +1941,8 @@ const VoiceFollow = () => {
       if (shadowing()) return shadowSetVerse(verseId);
       if (!screenOn('verse')) return undefined;
       mirror({ verseId });
-      if (overviewShownRef.current) navActions.setShabadOverview(null);
-      return navActions.setActiveVerseId(verseId);
+      if (overviewShownRef.current) asPanel(() => navActions.setShabadOverview(null));
+      return asPanel(() => navActions.setActiveVerseId(verseId));
     },
     [navActions],
   );
@@ -1936,12 +1950,12 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('line')) return undefined;
-      return navActions.setLineNumber(...a);
+      return asPanel(() => navActions.setLineNumber(...a));
     },
     [navActions],
   );
   const setMiscSlideText = useCallback(
-    (...a) => (shadowing() ? shadowNoop() : navActions.setMiscSlideText(...a)),
+    (...a) => (shadowing() ? shadowNoop() : asPanel(() => navActions.setMiscSlideText(...a))),
     [navActions],
   );
   // Rehras is followed at the long length: the user's Sundar Gutka length is raised while
@@ -1950,7 +1964,8 @@ const VoiceFollow = () => {
   // and so still raises for Rehras on its own).
   const setBaniLength = useStoreActions((actions) => actions.userSettings.setBaniLength);
   const setBaniLengthRef = useRef(null);
-  setBaniLengthRef.current = (...a) => (shadowing() ? shadowNoop() : setBaniLength(...a));
+  setBaniLengthRef.current = (...a) =>
+    shadowing() ? shadowNoop() : asPanel(() => setBaniLength(...a));
   // { prev, to, baniId, real }: the user's own Bani length while Voice-Follow has raised it
   // for Rehras (real: raised on the real screen, not only in the hidden shadow run).
   const lengthOverrideRef = useRef(null);
@@ -1981,7 +1996,7 @@ const VoiceFollow = () => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setIsSundarGutkaBani')) return undefined;
       setKept(false);
-      return navActions.setIsSundarGutkaBani(...a);
+      return asPanel(() => navActions.setIsSundarGutkaBani(...a));
     },
     [navActions],
   );
@@ -1990,7 +2005,7 @@ const VoiceFollow = () => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setSundarGutkaBaniId')) return undefined;
       setKept(false);
-      return navActions.setSundarGutkaBaniId(...a);
+      return asPanel(() => navActions.setSundarGutkaBaniId(...a));
     },
     [navActions],
   );
@@ -1998,7 +2013,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setIsCeremonyBani')) return undefined;
-      return navActions.setIsCeremonyBani(...a);
+      return asPanel(() => navActions.setIsCeremonyBani(...a));
     },
     [navActions],
   );
@@ -2006,7 +2021,7 @@ const VoiceFollow = () => {
     (...a) => {
       if (shadowing()) return shadowNoop();
       if (!screenOn('setSingleDisplayActiveTab')) return undefined;
-      return navActions.setSingleDisplayActiveTab(...a);
+      return asPanel(() => navActions.setSingleDisplayActiveTab(...a));
     },
     [navActions],
   );
@@ -2016,7 +2031,7 @@ const VoiceFollow = () => {
     shadowSlideRef.current = (visible) => {
       // eslint-disable-next-line no-use-before-define
       isMiscSlideRef.current = !!visible;
-      shadowBus.system({ slide: visible ? true : null });
+      shadowBus.panel({ slide: visible ? true : null });
     };
   }
   const pauseSlide = useStoreState((state) => state.userSettings.autopilotPauseSlide);
@@ -2043,14 +2058,14 @@ const VoiceFollow = () => {
       }
       /* eslint-enable no-use-before-define */
       mirror({ slide: visible ? true : null });
-      return navActions.setIsMiscSlide(visible);
+      return asPanel(() => navActions.setIsMiscSlide(visible));
     },
     [navActions],
   );
   // The pangti has stayed long enough, or the Ardas began: the slide now.
   const showKeptSlide = () => {
     if (!keptRef.current.on) return;
-    if (navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
+    if (navActions.setIsAnnouncement) asPanel(() => navActions.setIsAnnouncement(false));
     setMiscSlideText(slideStrings.waheguru);
     setIsMiscSlide(true, true);
   };
@@ -2063,7 +2078,7 @@ const VoiceFollow = () => {
     if (shadowing()) return shadowOpen(a[0], a[1]);
     if (!screenOn('shabad')) return undefined;
     mirror({ shabadId: a[0], verseId: a[1] });
-    return changeActiveShabad(...a);
+    return asPanel(() => changeActiveShabad(...a));
   };
   // The navigator pane (bottom-left in Presentation) shows whatever its pane
   // attributes name; opening a Bani must update them too, exactly as the Sundar
@@ -2075,7 +2090,7 @@ const VoiceFollow = () => {
     if (shadowing()) return shadowOpenBani(...a);
     if (!screenOn('bani')) return undefined;
     mirror({ bani: a[1], shabadId: null, verseId: a[2] ?? null, slide: null });
-    return updatePane(...a);
+    return asPanel(() => updatePane(...a));
   };
 
   const [status, setStatus] = useState('idle'); // idle|connecting|listening|detecting|error|stopped
@@ -2134,7 +2149,7 @@ const VoiceFollow = () => {
     setPendingLength(null);
     if (action === 'restore') {
       try {
-        setBaniLength(prev);
+        asPanel(() => setBaniLength(prev));
       } catch (_) {
         /* Closing store. */
       }
@@ -2940,14 +2955,18 @@ const VoiceFollow = () => {
     ng.ours = true;
     try {
       // A plain Waheguru slide, not in announcement style (as the Waheguru button does).
-      if (!shadowing() && navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
+      if (!shadowing() && navActions.setIsAnnouncement)
+        asPanel(() => navActions.setIsAnnouncement(false));
       setMiscSlideText(slideStrings.waheguru);
-      setIsMiscSlide(true, kind === 'ardas');
+      setIsMiscSlide(true, kind === 'ardas' || why === 'start');
       isMiscSlideRef.current = true;
     } catch (_) {
       ng.ours = false;
     }
   };
+  // Start: the screen begins at Waheguru, never at the line left from the last run. It comes down when
+  // the first Shabad goes up, or on Stop.
+  const ngStartSlide = () => ngRaise('start', null);
   // Voiced but not sung right now, on positive evidence: the classifier has fresh windows
   // (about 4 s) that hear a voice (speaking or reciting) and no singing or music. (A silent
   // pause is not evidence; without the classifier: unknown, so never.)
@@ -3737,6 +3756,7 @@ const VoiceFollow = () => {
   };
   const ctxRef = useRef(null);
   const streamRef = useRef(null);
+  const listenRef = useRef(null); // what is listened to instead of streamRef (input/autoInput.js)
   // Microphones for the start screen's "Listening through" picker. 'default' and
   // 'communications' are aliases of real devices, so they are not listed; the alias
   // still tells which real device is the system default.
@@ -3762,6 +3782,31 @@ const VoiceFollow = () => {
   // The live microphone stream as state, so the hearing meter draws from the first second
   // of a run (a ref alone would wait for the next unrelated re-render).
   const [micStream, setMicStream] = useState(null);
+  // Which input is being listened to; every change of it goes to the logs.
+  const [inputView, setInputView] = useState(autoInput.view);
+  const onLaptopMic =
+    inputView && inputView.why === 'silent' ? 'INPUT_LAPTOP_MIC_SILENT' : 'INPUT_LAPTOP_MIC';
+  useEffect(
+    () =>
+      autoInput.subscribe((v, changed) => {
+        setInputView((was) =>
+          was && v && was.source === v.source && was.why === v.why && was.stay === v.stay ? was : v,
+        );
+        if (!changed) return;
+        const fields = {
+          source: v.source,
+          input: v.source === 'mic' ? v.mic : v.line,
+          why: v.why,
+          stay: v.stay,
+          hotShare: Math.round(v.hotShare * 100) / 100,
+          lineDb: Math.round(v.lineDb),
+          micDb: Math.round(v.micDb),
+        };
+        sessionLog.logEvent('audio_source', fields);
+        if (SHADOW_BUILD && shadowBus.active()) shadowBus.note({ type: 'audio_source', ...fields });
+      }),
+    [],
+  );
   // Read the system permission. Returns true when it is blocked. An unknown answer
   // (Linux, or no IPC) leaves the current state alone: a capture error decides then.
   const checkMicAccess = useCallback(async () => {
@@ -3887,6 +3932,8 @@ const VoiceFollow = () => {
     } catch (_) {
       /* Resource may already be closed during teardown. */
     }
+    listenRef.current?.release();
+    listenRef.current = null;
     try {
       streamRef.current?.getTracks().forEach((t) => t.stop());
     } catch (_) {
@@ -3941,17 +3988,21 @@ const VoiceFollow = () => {
     const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false };
     const wanted = micIdRef.current;
     micOpenRef.current = wanted;
+    // The A/B's second window hears what the main window sends it, not a microphone (second/).
+    const fed = audioFeed.current();
     let stream;
     try {
       try {
         // "Phone (scan a code)": the phone's sound as it arrives (throws NotFoundError when no
         // phone is connected, which is handled like an unplugged microphone below).
-        stream =
-          wanted === phoneLink.PHONE_ID
-            ? phoneLink.openStream()
-            : await navigator.mediaDevices.getUserMedia({
-                audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
-              });
+        if (fed) stream = fed.stream;
+        else
+          stream =
+            wanted === phoneLink.PHONE_ID
+              ? phoneLink.openStream()
+              : await navigator.mediaDevices.getUserMedia({
+                  audio: wanted ? { ...audio, deviceId: { exact: wanted } } : audio,
+                });
       } catch (e) {
         // The chosen microphone was unplugged: listen through the system default instead.
         const gone = e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError');
@@ -3968,8 +4019,16 @@ const VoiceFollow = () => {
       stream.getTracks().forEach((track) => track.stop());
       return null;
     }
+    // The laptop's microphone while the mixer is too hot, and a quiet input raised.
+    const listening = fed || (await autoInput.listen(stream));
+    if (session !== sessionRef.current) {
+      listening.release();
+      stream.getTracks().forEach((track) => track.stop());
+      return null;
+    }
     streamRef.current = stream;
-    setMicStream(stream);
+    listenRef.current = listening;
+    setMicStream(fed ? null : listening.stream);
     audioViewRef.current = { samples: 0, published: 0, energy: 0, n: 0, peak: 0 };
     rankedViewRef.current = 0;
     setRankedView([]);
@@ -3980,16 +4039,18 @@ const VoiceFollow = () => {
       'Microphone';
     setAudioView({ seconds: 0, level: 0, rms: 0, peak: 0, device });
     volumeRef.current = { hist: [], state: 'good' };
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = fed ? fed.ctx : new (window.AudioContext || window.webkitAudioContext)();
     ctxRef.current = ctx;
-    const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
-    try {
-      await ctx.audioWorklet.addModule(url);
-    } finally {
-      URL.revokeObjectURL(url);
+    if (!fed) {
+      const url = URL.createObjectURL(new Blob([WORKLET_SRC], { type: 'application/javascript' }));
+      try {
+        await ctx.audioWorklet.addModule(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
     }
     if (session !== sessionRef.current) return null;
-    const node = new AudioWorkletNode(ctx, 'voice-follow-pcm');
+    const node = fed ? fed.node() : new AudioWorkletNode(ctx, 'voice-follow-pcm');
     chainRef.current = Promise.resolve();
     const backlog = { chunks: [], samples: 0, seconds: 0, peak: 0, merges: 0, notedAt: 0 };
     backlogRef.current = backlog;
@@ -4056,6 +4117,7 @@ const VoiceFollow = () => {
           }
           // Still behind after the push: step the tier down; clear headroom: back up.
           if (pace) pace.observe(backlog.samples / ctx.sampleRate);
+          secondWatch.observe(backlog.samples / ctx.sampleRate);
         }
       } finally {
         draining = false;
@@ -4101,8 +4163,9 @@ const VoiceFollow = () => {
       if (!draining) chainRef.current = drain();
     };
     if (engine.newAudio) engine.newAudio();
-    const src = ctx.createMediaStreamSource(stream);
     nodeRef.current = node;
+    if (fed) return ctx.sampleRate;
+    const src = ctx.createMediaStreamSource(listening.stream);
     srcRef.current = src;
     src.connect(node);
     // Deliberately not connected to destination — no playback.
@@ -8477,12 +8540,20 @@ const VoiceFollow = () => {
         shadowBus.note({ type: 'cpu', busy: Math.round(busy * 100) / 100 });
       }
       // Busy means two readings in a row (a minute): one spike is not a busy computer.
-      if (busy != null) st.busyRuns = busy > SHADOW_CPU_PAUSE ? (st.busyRuns || 0) + 1 : 0;
+      if (busy != null) {
+        st.busyRuns = busy > SHADOW_CPU_PAUSE ? (st.busyRuns || 0) + 1 : 0;
+        st.lastBusy = Math.round(busy * 100) / 100;
+      }
       if (st.running && st.busyRuns >= 2 && nowMs - st.since > 60000) {
+        // Two models listen (A/B): the second one stops first, and this one gets another minute.
+        if (secondWatch.trip({ busy: st.lastBusy })) {
+          st.busyRuns = 0;
+          return;
+        }
         st.paused = true;
         st.since = nowMs;
         shadowBus.setPaused(true);
-        shadowBus.system({ bani: null, shabadId: null, verseId: null, slide: null });
+        shadowBus.panel({ bani: null, shabadId: null, verseId: null, slide: null });
         stop();
         st.running = false;
         return;
@@ -8513,9 +8584,12 @@ const VoiceFollow = () => {
     };
     const timer = setInterval(check, 5000);
     const first = setTimeout(check, 2000);
+    // A session began or ended: follow at once, so both models of an A/B start together.
+    const offSession = shadowBus.onSession(check);
     return () => {
       clearInterval(timer);
       clearTimeout(first);
+      offSession();
     };
   }, [startAutopilot, stop]);
 
@@ -8600,19 +8674,26 @@ const VoiceFollow = () => {
       saveMicPref(phoneLink.PHONE_ID);
     }
   }, [phoneUp]);
-  // The speech model chosen in the settings: changed at once, also while listening. Asked again when
-  // listening stops: Automatic may still have to time this computer.
+  // Tester builds: one recording at a time. While the Search tab records (A/B/C), Start waits.
+  const [askedRec, setAskedRec] = useState(recordingAsk.state());
+  useEffect(() => recordingAsk.subscribe(setAskedRec), []);
+  const searchRecording = SHADOW_BUILD && askedRec.search;
+  // The speech model chosen in the settings: changed at once while idle, else when listening (and
+  // recording: a recording has one model from start to end) stops.
   const [speechPick, setSpeechPick] = useState(speechChoice.picked);
   useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
   useEffect(() => {
-    engine.applyPick({ listening: () => activeRef.current }).then((changed) => {
+    if (active || searchRecording) return;
+    const inUse = () => activeRef.current || recordingAsk.state().search;
+    engine.applyPick({ listening: inUse }).then((changed) => {
       // A hidden run names its model when it starts: stop it, and the check above starts it again.
       if (changed && autopilotRef.current && !visibleRef.current) stop();
     });
-  }, [active, speechPick, stop]);
+  }, [active, searchRecording, speechPick, stop]);
   // The same for a microphone chosen, or plugged back in, while a hidden run listens: it must not go
   // on hearing the old one.
   useEffect(() => {
+    if (audioFeed.isSecond()) return; // it hears what the main window sends it
     if (SHADOW_BUILD && autopilotRef.current && !visibleRef.current && !hearsChosenMic()) stop();
   }, [micId, mics.list, phoneUp, stop]);
   // The picker shows the saved microphone, else the system default, else the first one.
@@ -8751,7 +8832,25 @@ const VoiceFollow = () => {
     }, 30000);
     return () => clearInterval(timer);
   }, []);
+  // Tester builds: the model whose turn it is drives, the other listens (shadow/ab.js, started here).
+  // The hidden second window has one model.
+  const abTest = SHADOW_BUILD && !audioFeed.isSecond() ? ab() : null;
+  const startPressedRef = useRef(false);
   const takeOver = async () => {
+    // One recording at a time: a Search tab recording (A/B/C) is stopped there first.
+    if (SHADOW_BUILD && recordingAsk.state().search) return;
+    if (abTest) {
+      // The app has just opened, or Stop was pressed a moment ago: Start waits for the model that drives.
+      if (startPressedRef.current) return;
+      startPressedRef.current = true;
+      await abTest.prepare();
+      startPressedRef.current = false;
+      if (recordingAsk.state().search || visibleRef.current) return;
+    }
+    if (abTest) {
+      shadowBus.setPanel(abTest.main());
+      abTest.started();
+    }
     vfPressesRef.current += 1;
     clearTimeout(ratingTimerRef.current);
     setAskRating(false);
@@ -8775,18 +8874,20 @@ const VoiceFollow = () => {
       vfRunBegin('adopted');
       // The hidden run's Waheguru slide was never on the real screen: a slide there now is the
       // sevadaar's, never Autopilot's to take down.
-      if (ngRef.current.ours && SHADOW_BUILD) shadowBus.system({ slide: null });
+      if (ngRef.current.ours && SHADOW_BUILD) shadowBus.panel({ slide: null });
       ngSetHold(null);
       setNgHoldView(null);
       ngRef.current = { ...ngFresh(), lastFit: Date.now(), lastSung: Date.now() };
       setKept(false);
       isMiscSlideRef.current = isMiscSlide;
+      shadowBus.setDriver(shadowBus.panelName());
       visibleRef.current = true;
       if (recognizerRef.current) vfRunReady(); // the hidden run is already listening
       if (following) vfRunLock(currentShabadIdRef.current, 'adopt');
-      window.dispatchEvent(new CustomEvent('vf-shadow-start'));
-      shadowBus.setVisible(true);
+      recordingAsk.set('autopilot', true);
+      // (Already following in the hidden run: its line shows; else the screen starts afresh.)
       if (following) projectCurrent();
+      else ngStartSlide();
       setVisTick((n) => n + 1);
       return;
     }
@@ -8801,11 +8902,13 @@ const VoiceFollow = () => {
     setBoard([]);
     resetShelf();
     vfRunBegin('cold');
+    shadowBus.setDriver(shadowBus.panelName());
     visibleRef.current = true;
-    // A shadow session starts now if none is running, so this whole run is recorded.
-    window.dispatchEvent(new CustomEvent('vf-shadow-start'));
-    shadowBus.setVisible(true);
-    await startAutopilot();
+    // Start records (shadow/recording.js): the whole run, until Stop.
+    recordingAsk.set('autopilot', true);
+    const started = startAutopilot(); // (its cleanup, which takes our slides down, runs first)
+    ngStartSlide();
+    await started;
   };
   const release = () => {
     vfPressesRef.current += 1;
@@ -8813,14 +8916,19 @@ const VoiceFollow = () => {
     stop();
     visibleRef.current = false;
     setKept(false);
+    shadowBus.setDriver(null);
+    recordingAsk.set('autopilot', false); // Stop: the session ends and uploads (unless Record is on)
     isMiscSlideRef.current = false; // the hidden run's own slides start from none
     shadowStateRef.current.up = null; // so the hidden run's vf_up is logged again
-    shadowBus.setVisible(false);
     // One tap of feedback, offered briefly after Stop.
     setAskRating(true);
     clearTimeout(ratingTimerRef.current);
     ratingTimerRef.current = setTimeout(() => setAskRating(false), RATING_ASK_MS);
   };
+  // Stop on the recording chip ends the Autopilot run (release() ends its recording too).
+  useEffect(() => {
+    if (SHADOW_BUILD && !askedRec.autopilot && visibleRef.current) release();
+  }, [askedRec.autopilot]);
   const rate = (value) => {
     shadowBus.note({ type: 'rating', value });
     // Anonymous thumbs up/down for everyone (the session note above only reaches testers who share recordings).
@@ -8840,7 +8948,8 @@ const VoiceFollow = () => {
     onMainClick = () => {
       vfPressesRef.current += 1;
       vfRunBegin('cold');
-      startAutopilot();
+      startAutopilot(); // (its cleanup, which takes our slides down, runs first)
+      ngStartSlide();
     };
   else if (autoDetect) onMainClick = startDetect;
 
@@ -8860,6 +8969,8 @@ const VoiceFollow = () => {
         reply(200, { enabled: isOn, available, state });
       } else if (enabled && !available) {
         reply(409, { error: 'Voice Autopilot is unavailable in the current settings' });
+      } else if (enabled && SHADOW_BUILD && recordingAsk.state().search) {
+        reply(409, { error: 'The Search tab is recording; stop that recording first' });
       } else if (enabled) {
         takeOver().catch((error) => {
           stop();
@@ -8985,7 +9096,9 @@ const VoiceFollow = () => {
       {i18n.t(`VOICE_FOLLOW.VOL_${volState.toUpperCase()}`)}
     </span>
   );
-  const stopButton = (
+  // Tester builds stop from the recording chip in the tab bar (SearchRecord.jsx), the one Stop
+  // however the recording started.
+  const stopButton = !SHADOW_BUILD && (
     <button
       type="button"
       className="vf2-stop"
@@ -9197,6 +9310,7 @@ const VoiceFollow = () => {
                 type="button"
                 className="vf-ap-mic"
                 onClick={onMainClick}
+                disabled={searchRecording}
                 title={startTitle}
                 aria-label={startTitle}
               >
@@ -9204,7 +9318,11 @@ const VoiceFollow = () => {
               </button>
               <div className="vf-ap-start-text">
                 <div className="vf-ap-start-title">{startTitle}</div>
-                <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
+                <div className="vf-ap-start-desc">
+                  {searchRecording
+                    ? 'The Search tab is recording. Stop that recording to start Voice Autopilot.'
+                    : i18n.t('VOICE_FOLLOW.START_DESC')}
+                </div>
               </div>
             </>
           )}
@@ -9235,7 +9353,8 @@ const VoiceFollow = () => {
           </label>
           <MicAdvice label={shownMic ? shownMic.label : ''} where="note" guide={connectGuide} />
           <PhoneMic chosen={phoneChosen} shownLabel={shownMic ? shownMic.label : ''} />
-          <HwCheck />
+          {/* (It may change the model, and a recording has one model from start to end.) */}
+          {!searchRecording && <HwCheck />}
           <HelpLinks />
           {dlBar}
           {status === 'error' && <div className="vf-status">{statusText}</div>}
@@ -9396,6 +9515,14 @@ const VoiceFollow = () => {
             </span>
           </div>
           {volumeLabel}
+        </div>
+      )}
+      {active && inputView && (inputView.source === 'mic' || inputView.stay) && (
+        <div className="vf-ap-input">
+          <span>{i18n.t(`VOICE_FOLLOW.${inputView.stay ? 'INPUT_STAY' : onLaptopMic}`)}</span>
+          <button type="button" onClick={() => autoInput.stayOnLine(!inputView.stay)}>
+            {i18n.t(`VOICE_FOLLOW.${inputView.stay ? 'INPUT_AUTO' : 'INPUT_USE_LINE'}`)}
+          </button>
         </div>
       )}
     </div>

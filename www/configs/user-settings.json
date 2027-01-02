@@ -131,7 +131,6 @@
         "statistics",
         "voice-follow-enabled",
         "overlay-server-port",
-        "shadow-recording",
         "data-recording"
       ]
     },
@@ -698,12 +697,6 @@
       "dontApplyClass": true,
       "initialValue": false
     },
-    "shadow-recording": {
-      "title": "SHADOW_RECORDING",
-      "dontApplyClass": true,
-      "initialValue": true,
-      "notes": "SHADOW_RECORDING_MSG"
-    },
     "shadow-notice": {
       "title": "SHADOW_NOTICE",
       "dontApplyClass": true,
@@ -711,6 +704,11 @@
     },
     "shadow-tester": {
       "title": "SHADOW_TESTER",
+      "dontApplyClass": true,
+      "initialValue": ""
+    },
+    "hf-token": {
+      "title": "HF_TOKEN",
       "dontApplyClass": true,
       "initialValue": ""
     },

@@ -62,10 +62,8 @@ const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 // with the consent (and an optional Gurdwara Sahib name) shows once, when the app opens.
 const RecordingControls = ({ refreshKey, searchRef }) => {
   // Off unless Settings > Other Options > STTM Data recording is on (testers).
-  const { dataRecording, voiceFollowEnabled, shadowRecording } = useStoreState(
-    (state) => state.userSettings,
-  );
-  const { setDataRecording, setVoiceFollowEnabled, setShadowRecording } = useStoreActions(
+  const { dataRecording, voiceFollowEnabled } = useStoreState((state) => state.userSettings);
+  const { setDataRecording, setVoiceFollowEnabled } = useStoreActions(
     (actions) => actions.userSettings,
   );
   const { setAutopilotEnabled } = useStoreActions((actions) => actions.app);
@@ -82,19 +80,15 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
     if (dataRecording === true && prev.dataRecording !== true) {
       try {
         if (!window.localStorage.getItem(AUTOPILOT_KEY)) {
-          window.localStorage.setItem(
-            AUTOPILOT_KEY,
-            JSON.stringify({ voiceFollowEnabled, shadowRecording }),
-          );
+          window.localStorage.setItem(AUTOPILOT_KEY, JSON.stringify({ voiceFollowEnabled }));
         }
       } catch (_) {
         /* restored as on */
       }
       setAutopilotEnabled(false);
       if (voiceFollowEnabled !== false) setVoiceFollowEnabled(false);
-      if (shadowRecording !== false) setShadowRecording(false);
     } else if (dataRecording !== true && prev.dataRecording === true) {
-      let before = { voiceFollowEnabled: true, shadowRecording: true };
+      let before = { voiceFollowEnabled: true };
       try {
         before = JSON.parse(window.localStorage.getItem(AUTOPILOT_KEY)) || before;
         window.localStorage.removeItem(AUTOPILOT_KEY);
@@ -104,7 +98,6 @@ const RecordingControls = ({ refreshKey, searchRef }) => {
       if (voiceFollowEnabled === false && before.voiceFollowEnabled !== false) {
         setVoiceFollowEnabled(true);
       }
-      if (shadowRecording === false && before.shadowRecording !== false) setShadowRecording(true);
     } else if (
       dataRecording === true &&
       voiceFollowEnabled !== false &&
