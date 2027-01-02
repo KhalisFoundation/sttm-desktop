@@ -13,7 +13,7 @@ import { i18n } from '../../../common/i18n';
 import { useAutopilotSlot } from './autopilotSlot';
 import AutopilotSettingsPanel from './AutopilotSettingsPanel';
 import { AutopilotSettingsToggle } from './AutopilotSettingsMenu';
-import { HwTick } from './HwCheck';
+import { HwCard } from './HwCheck';
 import HelpLinks from './HelpLinks';
 import MicAdvice from './MicAdvice';
 import ModelDownload, { useModelDownload } from './ModelDownload';
@@ -225,6 +225,7 @@ const {
   baniLengthFor,
   readRuleMayOpen,
   isBhogAfterSalokM9,
+  nextAfterBani,
 } = require('./baniLength');
 // Respecting the sevadaar's line moves (tag / adopt / hold), unit-tested in lineRespect.test.js.
 const { createLineRespect, lineOfVerse } = require('./lineRespect');
@@ -7060,6 +7061,12 @@ const VoiceFollow = () => {
         // Nobody answers "Still following along?": a new Shabad needs a little more evidence. Not an Akhand
         // Paath, which goes on to the next Shabad all the time.
         const unwatchedExtra = paathSeqRef.current.on ? 0 : presence.extraWins();
+        // The Salok that follows Anand Sahib (baniLength.js): one win fewer, and no span rule.
+        const afterBani = nextAfterBani(
+          baniIdOf(curId),
+          curCursorRef.current,
+          (curLinesComparedRef.current || []).length,
+        );
         const stepSlot = (slot, sCand, lineIdx = -1) => {
           // Suppress confirmation only for identities in the tied leader set.
           const vetoed =
@@ -7099,7 +7106,8 @@ const VoiceFollow = () => {
             return slot.wins >= SWITCH_CONFIRM + unwatchedExtra; // a shared line: hold the count
           }
           slot.wins = step.wins; // eslint-disable-line no-param-reassign
-          const isNextPiece = !!(medleyNext && medleyNext.has(slot.shabadId));
+          const isNextPiece =
+            !!(medleyNext && medleyNext.has(slot.shabadId)) || afterBani === slot.shabadId;
           // Span rule: track this candidate's winning pangtis; true = hold a commit that all came from one line.
           const spanBlocks = (wantCommit) => {
             if (!step.held) slot.spanHeld = false; // eslint-disable-line no-param-reassign
@@ -8671,13 +8679,13 @@ const VoiceFollow = () => {
   };
   const activeRef = useRef(active);
   activeRef.current = active;
-  // The speech model chosen in the settings: changed at once while idle, else when listening stops.
+  // The speech model chosen in the settings: changed at once, also while listening. Asked again when
+  // listening stops: Automatic may still have to time this computer.
   const [speechPick, setSpeechPick] = useState(speechChoice.picked);
   useEffect(() => speechChoice.onChange(() => setSpeechPick(speechChoice.picked())), []);
   useEffect(() => {
-    if (active) return;
-    engine.applyPick({ idle: () => !activeRef.current }).then((changed) => {
-      // A hidden run still hears through the model before: stop it, and the check above starts it again.
+    engine.applyPick({ listening: () => activeRef.current }).then((changed) => {
+      // A hidden run names its model when it starts: stop it, and the check above starts it again.
       if (changed && autopilotRef.current && !visibleRef.current) stop();
     });
   }, [active, speechPick, stop]);
@@ -9130,20 +9138,6 @@ const VoiceFollow = () => {
     if (await checkMicAccess()) return; // still blocked: stay on this screen
     onMainClick();
   };
-  // The details form was just sent: start as if Start were pressed, once. The slot is there only when the
-  // panel itself is on screen, so this waits for the welcome and for the Autopilot tab.
-  const startAsked = useStoreState((state) => state.app.autopilotStartAsked);
-  const setStartAsked = useStoreActions((actions) => actions.app.setAutopilotStartAsked);
-  const startAskedRef = useRef(false); // already acted on
-  useEffect(() => {
-    if (!startAsked || !autopilotSlot || startAskedRef.current) return;
-    startAskedRef.current = true;
-    setStartAsked(false);
-    checkMicAccess().then((blocked) => {
-      // Start pressed meanwhile (visibleRef): never start twice, or stop what runs.
-      if (!blocked && !visibleRef.current) onMainClick();
-    });
-  }, [startAsked, autopilotSlot]);
   // What the connection guide (opened from the microphone warning) needs: the same picker as the
   // start screen, and Start.
   const connectGuide = {
@@ -9210,9 +9204,7 @@ const VoiceFollow = () => {
                   </button>
                   <div className="vf-ap-start-text">
                     {!isSingleDisplay && (
-                      <button type="button" className="vf2-switch vf-ap-go" onClick={onMainClick}>
-                        {startTitle}
-                      </button>
+                      <div className="vf-ap-start-title">{i18n.t('VOICE_FOLLOW.START_CLICK')}</div>
                     )}
                     <div className="vf-ap-start-desc">{i18n.t('VOICE_FOLLOW.START_DESC')}</div>
                   </div>
@@ -9235,6 +9227,7 @@ const VoiceFollow = () => {
                       </select>
                     </span>
                   </MicAdvice>
+                  <HwCard onOpen={() => setSettingsView('advanced')} />
                   <ModelDownload />
                   {status === 'error' && <div className="vf-status">{statusText}</div>}
                   {ratingAsk}
@@ -9242,7 +9235,6 @@ const VoiceFollow = () => {
               )}
             </div>
             <div className="vf-ap-foot">
-              <HwTick onOpen={() => setSettingsView('advanced')} />
               <HelpLinks />
             </div>
           </div>
@@ -9251,9 +9243,10 @@ const VoiceFollow = () => {
       )}
 
       {active && modelDownload && (
-        <div className="vf2-body">
-          <ModelDownload starting />
-          <div className="vf-model-stop">{stopButton}</div>
+        <div className="vf2-body is-model">
+          <ModelDownload starting>
+            <div className="vf-model-stop">{stopButton}</div>
+          </ModelDownload>
         </div>
       )}
 

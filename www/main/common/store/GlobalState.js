@@ -2,7 +2,6 @@
 import { createStore, action } from 'easy-peasy';
 
 import { DEFAULT_OVERLAY } from '../constants';
-import { startsAfterDetails } from '../../addons/voice-follow/access';
 
 import createUserSettingsState from './user-settings/create-user-settings-state';
 import createNavigatorSettingsState from './navigator-settings/create-navigator-settings';
@@ -56,9 +55,6 @@ const GlobalState = createStore({
     autopilotWaitlistUrl: '',
     // The details asked the first time (voice-follow/accessRequest.js): given, sent to us, approved by us.
     autopilotRequest: { filled: false, sent: false, approved: false },
-    // The details were just given: Khalis Autopilot starts by itself, once, when its panel is on screen
-    // (after the welcome). Kept for this app run only; VoiceFollow.jsx clears it as it starts.
-    autopilotStartAsked: false,
     // The settings beside the Autopilot start screen: '' (closed) | 'main' | 'advanced' | 'details'.
     autopilotSettingsView: '',
     // Khalis Autopilot asks whether somebody is watching (voice-follow/components/presence.js):
@@ -96,11 +92,6 @@ const GlobalState = createStore({
     setAutopilotAccess: action((state, { level, waitlistUrl }) => {
       state.autopilotLevel = level;
       state.autopilotWaitlistUrl = waitlistUrl;
-      // The place turned out to need more than the details: no start by itself later on.
-      if (!startsAfterDetails(level)) state.autopilotStartAsked = false;
-    }),
-    setAutopilotStartAsked: action((state, payload) => {
-      state.autopilotStartAsked = !!payload;
     }),
     setAutopilotRequest: action((state, payload) => {
       state.autopilotRequest = payload;

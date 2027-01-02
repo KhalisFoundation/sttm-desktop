@@ -8,6 +8,7 @@ import {
   createSender,
 } from '../addons/voice-follow/accessRequest';
 import { bundledPack } from '../addons/voice-follow/engine/speech-model';
+import { startLogUpload } from './autopilot-logs';
 
 const remote = require('@electron/remote');
 
@@ -74,7 +75,7 @@ const sendRequest = async () => {
 /**
  * Keep the details the sevadaar gave or edited (already checked by accessRequest.js) and send them.
  *
- * @param {{gurdwara: string, email: string, phone: string}} details
+ * @param {{sevadaar: string, gurdwara: string, email: string, phone: string}} details
  */
 export const saveAutopilotRequest = (details) => {
   const saved = store.get(REQUEST_KEY);
@@ -88,7 +89,7 @@ export const saveAutopilotRequest = (details) => {
   return sendRequest();
 };
 
-/** The details as saved on this computer, for the edit form: { gurdwara, email, phone }. */
+/** The details as saved on this computer, for the edit form: { sevadaar, gurdwara, email, phone }. */
 export const savedAutopilotDetails = () => detailsOf(store.get(REQUEST_KEY));
 
 /** Ask now whether the request was approved ("Check again" on the Autopilot tab). */
@@ -138,6 +139,7 @@ export const loadAutopilotAccess = async (globalState) => {
       apply(null);
     }
     await sendRequest();
+    startLogUpload({ store, requestKey: REQUEST_KEY });
   };
   await ask(false);
   // A Gurdwara Sahib computer can stay on for weeks: ask again now and then, so `disabled`, a changed

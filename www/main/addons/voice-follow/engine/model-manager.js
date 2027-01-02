@@ -119,12 +119,17 @@ async function fetchFile({ url, bytes, sha256 }, dest, onBytes) {
 
 // file -> its download: two that need the same file share one, and both are told how far it is.
 const running = new Map();
+const bytesAt = new Map(); // file -> how much of it is here, while it downloads
 function download(source, dest, onBytes = null) {
   if (!running.has(dest)) {
     const watchers = new Set();
-    const done = fetchFile(source, dest, (at) => watchers.forEach((fn) => fn(at))).finally(() =>
-      running.delete(dest),
-    );
+    const done = fetchFile(source, dest, (at) => {
+      bytesAt.set(dest, at);
+      watchers.forEach((fn) => fn(at));
+    }).finally(() => {
+      running.delete(dest);
+      bytesAt.delete(dest);
+    });
     running.set(dest, { done, watchers });
   }
   const { done, watchers } = running.get(dest);
@@ -153,6 +158,14 @@ const progressAt = (done, bytes) => ({
   totalMb: Math.round(bytes / MB),
 });
 
+// One large file as the download screen lists it: { state, percent, mb, totalMb }, state 'done' (here),
+// 'downloading' or 'waiting'.
+const fileState = (dest, bytes, here) => {
+  if (here) return { state: 'done', ...progressAt(bytes, bytes) };
+  const state = running.has(dest) ? 'downloading' : 'waiting';
+  return { state, ...progressAt(bytesAt.get(dest) || 0, bytes) };
+};
+
 // The SHA-256 in the name: an app update with another model never takes the old file for the new one.
 const nameOf = ({ file, sha256 }) => `${sha256.slice(0, 12)}-${file}`;
 const modelsDir = () => path.join(modelDir(), 'models');
@@ -165,6 +178,13 @@ function isReady(model = speechModel.active()) {
   // A file gets its name only after it was verified, so its size is enough here.
   return model.onnx ? fs.existsSync(file) : sizeOf(file) === model.download.bytes;
 }
+
+// A speech model's large file as the download screen lists it (fileState); one that came with the
+// install is here.
+const fileOf = (model) =>
+  model.download
+    ? fileState(pathOf(model), model.download.bytes, isReady(model))
+    : { state: 'done', percent: 100, mb: 0, totalMb: 0 };
 
 // The speech models of this version whose large file is not part of the install.
 const downloadable = () =>
@@ -249,6 +269,8 @@ module.exports = {
   downloading,
   onDownload,
   removeIfDamaged,
+  fileState,
+  fileOf,
   modelDir,
   download,
 };

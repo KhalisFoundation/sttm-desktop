@@ -80,7 +80,9 @@ export const SpeechModelPick = () => {
       </div>
       {waiting && (
         <div className="vf-pick-note" role="status">
-          {t('SPEECH_WAITING')}
+          {speechChoice.pickFailed()
+            ? t('SPEECH_FAILED', { name: t(`SPEECH_${now.toUpperCase()}`) })
+            : t('SPEECH_CHANGING', { name: t(`SPEECH_${pick.toUpperCase()}`) })}
         </div>
       )}
     </div>

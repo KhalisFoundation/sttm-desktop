@@ -290,6 +290,30 @@ test('changing to a model that is still on its way shows how far it is, and down
   assert.equal(seen[seen.length - 1], null);
   assert.equal(f.asked.filter((a) => a.url === '/light.onnx').length, 1);
 });
+test('the download screen lists each file: waiting, on its way with how far, then here', async (t) => {
+  const f = await fixture(t, both(whole));
+  const mb = Math.round(CONTENT.length / 1e6);
+  assert.deepEqual(
+    { ...f.manager.fileOf(f.active) },
+    { state: 'waiting', percent: 0, mb: 0, totalMb: mb },
+  );
+  const states = new Set();
+  const going = f.manager.download(f.source, f.dest, () =>
+    states.add(f.manager.fileOf(f.active).state),
+  );
+  assert.equal(f.manager.fileOf(f.active).state, 'downloading');
+  await going;
+  assert.deepEqual([...states], ['downloading']);
+  assert.deepEqual(
+    { ...f.manager.fileOf(f.active) },
+    { state: 'done', percent: 100, mb, totalMb: mb },
+  );
+  assert.equal(f.manager.fileOf(f.stream).state, 'waiting'); // the other model is not here yet
+  // A model whose file came with the install is here, with nothing to download.
+  assert.equal(f.manager.fileOf({ onnx: '/somewhere/model.onnx' }).state, 'done');
+  assert.equal(f.asked.length, 1);
+});
+
 test('the size named before the first Start is that of all models', async (t) => {
   const size = (mb) => ({ bytes: mb * 1e6, sha256: sha(CONTENT) });
   const f = await fixture(t, {

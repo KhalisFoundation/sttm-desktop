@@ -10,6 +10,7 @@
 //   const fol = await engine.createFollower(lines, opts); // track a shabad
 //   const out = await fol.push(float32PcmChunk); // per audio chunk
 const { Infer, heardForComparing } = require('./infer');
+const { LiveModel } = require('./live-model');
 const { SP } = require('./sentencepiece');
 const { Recognizer } = require('./recognizer');
 const { Follower } = require('./follower');
@@ -22,9 +23,9 @@ const speechMusic = require('./speech-music');
 const speechModel = require('./speech-model');
 const choice = require('./model-choice');
 
-let inferPromise = null; // shared session (load the model once)
+let inferPromise = null; // the shared LiveModel (load the model once)
 let sp = null; // tokenizer is cheap + stateless, share it too
-let loadedInfer = null; // the shared session once it is up (for perfStats)
+let live = null; // the same once it is up
 
 // Download the model's file if it is not here yet (model-manager.js), and load it.
 async function load(model) {
@@ -73,6 +74,7 @@ async function loadModel() {
       // eslint-disable-next-line no-console
       console.error(`[voice-follow] streaming speech model did not load: ${e.message}`);
       why = 'failed';
+      if (applied) choice.fail(applied); // the menu says that this choice did not work
     }
   }
   const full = await loadFull();
@@ -101,18 +103,44 @@ async function loadModel() {
   }
 }
 
-async function useModel(infer, again) {
-  choice.use(infer.model);
-  loadedInfer = infer;
-  // ~1-2 s: pick the performance tier this computer can keep up with (see pace).
-  await pace.selfTest(infer, { again });
-  return infer;
+// The model the engines hear through from now on: the first one, or another in its place.
+// ifKeepsUp: it is timed first, and the model in use stays if this computer is too slow for it. Returns
+// whether it took over.
+async function useModel(infer, { ifKeepsUp = false } = {}) {
+  const again = !!live;
+  const take = async () => {
+    const passMs = ifKeepsUp ? await pace.timeModel(infer, 5, 2) : null;
+    if (ifKeepsUp && !pace.keepsUp(passMs)) return false;
+    choice.use(infer.model);
+    // ~1-2 s: pick the performance tier this computer can keep up with (see pace).
+    // Timed just now: not again, the sangat is waiting.
+    await pace.selfTest(infer, { again, passMs });
+    return true;
+  };
+  if (again) {
+    try {
+      return await live.change(infer, take);
+    } catch (e) {
+      choice.use(live.model); // it stays
+      throw e;
+    }
+  }
+  live = new LiveModel(infer);
+  return take();
 }
 
-// "Check this computer" while the streaming model runs: time the full model again and go back to it if
-// this computer keeps up after all. While the full model runs: change to the streaming one if it does not.
-// Only while not listening (the panel shows the check only then); a Start meanwhile waits for the answer.
-async function recheckModel() {
+// Checks and choices change the model one after another.
+let turn = Promise.resolve();
+const inTurn = (fn) => {
+  const job = turn.then(fn);
+  turn = job.catch(() => {});
+  return job;
+};
+
+// Run fn with the model staying as it is: a choice made meanwhile waits (the check on this computer).
+const withSameModel = (fn) => inTurn(fn);
+
+async function recheck() {
   const now = await ready(); // eslint-disable-line no-use-before-define
   if (!speechModel.stream() || choice.pinned()) return now;
   const wasStream = !!now.model.stream;
@@ -133,38 +161,61 @@ async function recheckModel() {
     } catch (_) {
       other = null; // the model in use stays
     }
-    // The model left is not released here: a hidden run may still hold it. It goes once nobody does.
-    return other ? useModel(other, true) : now;
+    try {
+      if (other) await useModel(other);
+    } catch (e) {
+      // The model in use stays, and the next Start finds it.
+      // eslint-disable-next-line no-console
+      console.error(`[voice-follow] the other speech model did not take over: ${e.message}`);
+    }
+    return now;
   })();
   inferPromise = work;
   return work;
 }
 
-// The sevadaar chose another model in the settings: change to it. Only while not listening (idle() is
-// asked again right before); otherwise the panel calls again once listening has stopped. Before the
-// first load there is nothing to change: loadModel reads the choice. Returns whether the model changed.
-async function applyPick({ idle = () => true } = {}) {
+// "Check this computer" while the streaming model runs: time the full model again and go back to it if
+// this computer keeps up after all. While the full model runs: change to the streaming one if it does not.
+// Only while not listening (the panel shows the check only then); a Start meanwhile waits for the answer.
+const recheckModel = () => inTurn(recheck);
+
+async function pickNow(listening) {
   if (!inferPromise || choice.pinned() === applied) return false;
-  const before = await ready(); // eslint-disable-line no-use-before-define
-  if (!idle() || choice.pinned() === applied) return false;
-  applied = choice.pinned();
+  const now = await ready(); // eslint-disable-line no-use-before-define
+  const pick = choice.pinned();
+  if (pick === applied) return false;
   const stream = !!choice.known();
-  // Back to automatic, and nothing known about this computer: time the full model.
-  if (!applied && !stream) return (await recheckModel()) !== before;
-  if (stream === !!before.model.stream) return false;
-  const work = (async () => {
-    try {
-      const other = stream ? await loadStream() : await loadFull();
-      return await useModel(other, true);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.error(`[voice-follow] the chosen speech model did not load: ${e.message}`);
-      return before; // the model in use stays
-    }
-  })();
-  inferPromise = work;
-  return (await work) !== before;
+  const wasStream = !!now.model.stream;
+  // Back to automatic, and nothing known about this computer: the full model has to be timed.
+  const unknown = !pick && !stream;
+  if (unknown && !listening()) {
+    applied = pick;
+    await recheck();
+    return !!now.model.stream !== wasStream;
+  }
+  // Three careful timings would keep the sangat waiting. While listening the full model stays if it is
+  // the one in use, and gets one timing if it is not; `applied` keeps the old choice unless that timing
+  // is good, so the careful check follows when listening stops.
+  if (!unknown) applied = pick;
+  if (stream === wasStream) return false;
+  try {
+    const other = stream ? await loadStream() : await loadFull();
+    const changed = await useModel(other, { ifKeepsUp: unknown });
+    if (changed) applied = pick;
+    return changed;
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(`[voice-follow] the chosen speech model did not load: ${e.message}`);
+    choice.fail(pick);
+    return false; // the model in use stays
+  }
 }
+
+// The sevadaar chose another model in the settings: change to it, also while listening. The engines go on
+// hearing through the old one while the new one loads; then their next windows wait until it is timed
+// (useModel). Before the first load there is nothing to change: loadModel reads the choice. Returns
+// whether the model changed.
+const applyPick = ({ listening = () => false } = {}) => inTurn(() => pickNow(listening));
 
 // The model this computer will start with.
 const nextModel = () => (choice.known() ? speechModel.stream() : speechModel.active());
@@ -192,9 +243,9 @@ async function ready() {
       const classifier = isReady() ? null : speechMusic.fetchFile().catch(() => {});
       const model = await loadModel();
       await classifier;
-      const infer = await useModel(model, false);
+      await useModel(model);
       fetchRest();
-      return infer;
+      return live;
     })();
     // If loading fails, clear the cache so a later call can retry.
     inferPromise.catch(() => {
@@ -207,21 +258,39 @@ async function ready() {
 
 // What the first Start downloads in all, in MB. 0 = the next Start needs no download.
 const downloadMb = () =>
-  loadedInfer || isReady() ? 0 : modelManager.downloadMb() + speechMusic.downloadMb();
+  live || isReady() ? 0 : modelManager.downloadMb() + speechMusic.downloadMb();
+
+// The large files as the download screen lists them: the two the first Start waits for (`waited`), then
+// the other speech model, which follows in the background. Each: { key, waited, state, percent, mb, totalMb }.
+function downloadFiles() {
+  const first = nextModel();
+  const light = speechModel.stream();
+  const other = light && (first === light ? speechModel.active() : light);
+  const row = (model, waited) => ({
+    key: model === light ? 'light' : 'full',
+    waited,
+    ...modelManager.fileOf(model),
+  });
+  return [
+    row(first, true),
+    { key: 'classifier', waited: true, ...speechMusic.file() },
+    ...(other ? [row(other, false)] : []),
+  ];
+}
 
 // The ONNX session is up (ready() has completed once): a Start pays no model load.
 function isLoaded() {
-  return !!loadedInfer;
+  return !!live;
 }
 
 // Model-pass timing since the last call (null until the session is loaded); see Infer.
 function perfStats() {
-  return loadedInfer ? loadedInfer.perfStats() : null;
+  return live ? live.perfStats() : null;
 }
 
 // The microphone was opened again: a streaming model starts from silence.
 function newAudio() {
-  if (loadedInfer) loadedInfer.newAudio();
+  if (live) live.newAudio();
 }
 
 async function createRecognizer(opts = {}) {
@@ -254,9 +323,11 @@ module.exports = {
   isLoaded,
   downloadMb,
   downloading: modelManager.downloading,
+  downloadFiles,
   onDownload: modelManager.onDownload,
   recheckModel,
   applyPick,
+  withSameModel,
   perfStats,
   newAudio,
   createRecognizer,

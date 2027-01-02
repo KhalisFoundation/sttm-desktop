@@ -116,6 +116,14 @@ class SearchWindow {
     await this.page.locator('.search-type .search-type-label').filter({ hasText: label }).click();
   }
 
+  /** The value of the search method that is picked: the dropdown's or the radio button's. */
+  async searchType() {
+    return this.page
+      .locator('.search-select select, .search-type-checkbox:checked')
+      .first()
+      .inputValue();
+  }
+
   /** A keyboard shortcut sent to the window, not to the search box. */
   async shortcut(keys) {
     await this.page

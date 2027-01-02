@@ -1,6 +1,6 @@
-// Shown once, the first time Khalis Autopilot is open for this sevadaar: what it is good at, and
-// that a sevadaar should keep watching the screen. It fills the pane and fades in; "I understand" fades it out and
-// Autopilot comes up. Kept short on purpose.
+// Shown once, the first time a sevadaar opens the Khalis Autopilot tab: what it is good at, and that a
+// sevadaar should keep watching the screen. It fills the pane and fades in; "I understand" fades it out,
+// and the details form (asked once) or Autopilot comes up. Kept short on purpose.
 import React, { useState } from 'react';
 import PropTypes from 'prop-types';
 import { i18n } from '../../../common/i18n';
