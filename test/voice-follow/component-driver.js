@@ -7,7 +7,6 @@ const path = require('path');
 const vm = require('vm');
 const { createRequire } = require('module');
 const babel = require('@babel/core');
-const { slideStrings } = require('../../www/main/common/constants/slidedb');
 const DRIVER_SHA256 = require('crypto')
   .createHash('sha256')
   .update(fs.readFileSync(__filename))
@@ -98,11 +97,7 @@ async function createDriver({
         if (bridge) bridge.isMiscSlideRef.current = visible;
         emit('seeking', { visible });
       },
-      // Which slide, never its text: a Guru Sahib's name (1 to 11, as on the Dhan Guru buttons) or Waheguru.
-      setMiscSlideText: (text) =>
-        emit('slide', {
-          guru: slideStrings.dhanguruStrings.findIndex((x) => x.gurmukhi === text) + 1 || null,
-        }),
+      setMiscSlideText: () => {},
     },
     app: {
       setOverlayScreen: () => {},
@@ -325,7 +320,7 @@ async function createDriver({
       if (id.endsWith('/update-multipane')) return noPane;
       if (id === './autopilotSlot') return { useAutopilotSlot: () => autopilotSlot };
       if (isDrawingOnly(id)) return drawnNothing;
-      if (id.endsWith('/constants/slidedb')) return { slideStrings };
+      if (id.endsWith('/constants/slidedb')) return { slideStrings: { waheguru: '' } };
       if (id.endsWith('/common/i18n')) return { i18n: { t: (key) => key } };
       if (id === '../engine') return engine;
       if (id === '../engine/retrieval/renderer-client') {
@@ -442,14 +437,14 @@ ${comparisonMarker}`,
         marker,
         `
         __capture({ closeIndex: () => warmIndex.reset(), visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
-          ngRaise, ngTakeDown, ngNoteSlide, sevadaarLineRef, vfScreenRef, seekingRef, pickName,
+          ngRaise, ngTakeDown, ngNoteSlide, sevadaarLineRef, seekingRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
             backstop: backstopRef.current && { id: backstopRef.current.shabadId, wins: backstopRef.current.wins, score: backstopRef.current.lastScore },
             cacheSize: lineCacheRef.current.size, indexSize: warmIndex.get()?.size || 0,
             retrievalReady: !!warmIndex.get(),
-            named: ngRef.current.listed, seeking: seekingRef.current, cursor: curCursorRef.current }) });
+            seeking: seekingRef.current, cursor: curCursorRef.current }) });
         ${marker}`,
       );
     }
@@ -548,21 +543,15 @@ ${comparisonMarker}`,
       bridge.isMiscSlideRef.current = false;
       if (bridge.snapshot().hold) bridge.ngTakeDown('sevadaar');
     },
-    // A Shabad opened by hand, as the screen tells it (its key is not Autopilot's).
-    ownShabad: (key) => {
-      bridge.vfScreenRef.current.screenKey = key;
-    },
-    // Our Waheguru slide while another Shabad is checked; closed by the sevadaar (up: false).
-    seekingSlide: ({ up = true } = {}) => {
+    // Our Waheguru slide while another Shabad is checked.
+    seekingSlide: () => {
       bridge.seekingRef.current = true;
-      bridge.isMiscSlideRef.current = up;
+      bridge.isMiscSlideRef.current = true;
     },
     ownSlide: () => {
       bridge.isMiscSlideRef.current = true;
-      bridge.ngNoteSlide('', true);
+      bridge.ngNoteSlide('own words', true);
     },
-    // "Show" on the Guru Sahib's name in the panel's list (its place in dhanguruStrings).
-    pickName: (guru) => bridge.pickName(guru),
     chooseLine: (verseId) => bridge.sevadaarLineRef.current(verseId, bridge.snapshot().current),
     stopSession: async () => {
       bridge.stop();
