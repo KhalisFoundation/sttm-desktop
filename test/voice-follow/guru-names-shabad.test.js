@@ -20,6 +20,33 @@ test('the Shabad on screen has the name itself: it stays', opts, async (t) => {
   assert.equal(guruUp(), null);
 });
 
+test('a pangti with the name in another spelling is sung: no slide over it', opts, async (t) => {
+  const corpus = await readCorpus(userData);
+  // [verse ID, whose name]: each was not listed once, and the slide came up over the pangti
+  const verses = [
+    [59199, 3],
+    [59275, 3],
+    [7878, 0],
+    [13491, 0],
+  ];
+  for (let v = 0; v < verses.length; v += 1) {
+    const [verseId, guru] = verses[v];
+    const { shabadId, text } = corpus.find((r) => r.verseId === verseId);
+    const fits = NAMES.map((_, i) => +(i === guru));
+    /* eslint-disable no-await-in-loop */
+    const { hear, downs, guruUp } = await diwan(t, { shown: shabadId });
+    for (let round = 0; round < 3; round += 1) {
+      for (let to = 0; to < 9; to += 0.5) {
+        // the pangti for 4 s, then instruments for 5 s
+        await hear(SUNG, 0.5, to < 4 ? text : '', [{ dhan: false, from: to + 1.2, to, fits }]);
+        assert.equal(guruUp(), null, `over pangti ${verseId}`);
+      }
+    }
+    assert.equal(downs(), 0);
+    /* eslint-enable no-await-in-loop */
+  }
+});
+
 test('no other Shabad opens over the name, and it opens once the name is over', opts, async (t) => {
   const { hear, quote } = await diwan(t);
   await hear(SUNG, 6, NANAK);

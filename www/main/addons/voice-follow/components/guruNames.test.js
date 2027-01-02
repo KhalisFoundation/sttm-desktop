@@ -20,6 +20,7 @@ const {
   nameOfVerse,
   isNameOfVerse,
   noteSaid,
+  nameKept,
 } = require('./guruNames');
 
 // What is said: the slides' own words.
@@ -199,7 +200,7 @@ describe('hasGuruName', () => {
   it('by verse ID', () => {
     assert.equal(hasGuruName([1, 6996]), true);
     assert.equal(hasGuruName([402257]), true);
-    assert.equal(hasGuruName([402152, 402258]), false);
+    assert.equal(hasGuruName([402145, 402258]), false);
     assert.equal(hasGuruName([1, 2, undefined]), false);
     assert.equal(hasGuruName(null), false);
   });
@@ -272,6 +273,27 @@ describe('guruNames: by sound', () => {
     ];
     assert.ok(listen(createGuruNames(), row, 1000, 6000, true).includes(8));
     assert.ok(listen(createGuruNames(), row.slice(0, 1), 1000, 9000).every((g) => g == null));
+  });
+  it('spoken with no Dhan: two names one after another are a sakhi, three are a list', () => {
+    const row = [0, 1, 2].map((g) => [g, 1000 + 2000 * g, 2200 + 2000 * g]);
+    assert.ok(
+      listen(createGuruNames(), row.slice(0, 2), 1000, 12000, true).every((g) => g == null),
+    );
+    assert.ok(listen(createGuruNames(), row, 1000, 12000, true).includes(2));
+  });
+  it('a slide stays while someone says the name as a jaap, not for a name in passing', () => {
+    const kept = (names) => {
+      const s = createGuruNames();
+      listen(s, names, 1000, 27000, true);
+      return nameKept(s, 27000, 0);
+    };
+    const every = (n, how) =>
+      [0, 1, 2, 3].slice(-n).map((i) => [0, 6000 * i + 6000, 6000 * i + 7000, how]);
+    assert.equal(kept(every(3, DHAN)), true);
+    assert.equal(kept(every(2, DHAN)), false);
+    assert.equal(kept(every(3)), false);
+    assert.equal(kept(every(4)), true);
+    assert.equal(kept([[10, 6000, 7000], ...every(3)]), false);
   });
   it('a slow jaap with no Dhan: the third time, and not when spoken or far apart', () => {
     const every = (ms) => [0, 1, 2].map((i) => [8, 1000 + i * ms, 3000 + i * ms]);
