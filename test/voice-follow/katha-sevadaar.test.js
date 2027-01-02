@@ -3,7 +3,7 @@
 // does with what it hears.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { diwan, SHABAD, OTHER, HUKAMNAMA, SPEECH, SPOKEN, SUNG, userData } = require('./diwan');
+const { diwan, userData, SHABAD, OTHER, HUKAMNAMA, SPEECH, SPOKEN, SUNG } = require('./diwan');
 
 test('the slide goes up soon after someone starts speaking', { skip: !userData }, async (t) => {
   const { hear } = await diwan(t);
@@ -176,3 +176,14 @@ test('a Shabad picked in the katha stays when its Bani opens', { skip: !userData
   assert.equal(driver.snapshot().current, 'bani:1000');
   assert.equal(await hear(SPOKEN, 40), null, 'the slide covered it');
 });
+
+test(
+  "the sevadaar's slide put over our seeking slide stays when a Shabad is found",
+  { skip: !userData },
+  async (t) => {
+    const { driver } = await diwan(t);
+    driver.seekingSlide();
+    driver.ownSlide();
+    assert.equal(driver.snapshot().seeking, false); // theirs: no search takes it down
+  },
+);

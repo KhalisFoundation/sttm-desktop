@@ -1,6 +1,5 @@
-// A diwan for the component tests: a Shabad on screen, and what is heard from then on. The speech model and
-// the speech-or-singing classifier are scripted, so no model is needed: what is tested is what the
-// component does with what it hears.
+// A diwan played to the component: what is said and sung is scripted (the speech-or-singing classifier
+// too), so no model is needed. Used by katha-sevadaar.test.js and pause-slide.test.js.
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 
@@ -33,10 +32,10 @@ const SPOKEN = { speech: 0.9, singing: 0, music: 0 };
 const SUNG = { speech: 0, singing: 0.9, music: 0.9 };
 
 let corpus; // read once for all the tests
-async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
+async function diwan(t, { shabad = true, settings = {} } = {}) {
   corpus = corpus || readCorpus(userData);
   const all = await corpus;
-  const rows = all.filter((x) => x.shabadId === shown);
+  const rows = all.filter((x) => x.shabadId === SHABAD);
   const verses = [...new Set(rows.map((x) => x.verseId))].sort((a, b) => a - b);
   const engine = require('../../www/main/addons/voice-follow/engine');
   const { speechMusic } = engine;
@@ -49,7 +48,6 @@ async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
   };
   let sound = SUNG;
   let words = null; // what the speech model hears
-  let names = null; // the names in its letter scores: null for a model they cannot be read from
   let saying = null; // said from this pangti on, a word at a time, so many words, each pangti this many
   const scripted = async (lines) => ({
     cur: 0,
@@ -74,7 +72,7 @@ async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
     ready: async () => {},
     isReady: () => true,
     createRecognizer: async () => ({
-      push: async () => words && { text: words, audioSec: 0.5, ...(names && { names }) },
+      push: async () => words && { text: words, audioSec: 0.5 },
       createFinder: () => ({ look: async () => null }),
     }),
     createFollower: scripted,
@@ -87,16 +85,12 @@ async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
     classify: async () => sound,
   });
   const slides = [];
-  let guru = null; // whose name our slide has (1 to 11), or null: Waheguru
   let now = 0;
   const driver = await createDriver({
     userData,
     replay: true,
     userSettings: settings,
-    onEvent: (e) => {
-      if (e.type === 'seeking') slides.push({ t: now, up: e.visible });
-      if (e.type === 'slide') guru = e.guru;
-    },
+    onEvent: (e) => e.type === 'seeking' && slides.push({ t: now, up: e.visible }),
   });
   t.after(async () => {
     await driver.stop();
@@ -106,10 +100,9 @@ async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
   });
   await driver.start();
   // Hears this for some seconds; how long until the slide went up in that time, or null.
-  const hear = async (what, seconds, text = null, bySound = null) => {
+  const hear = async (what, seconds, text = null) => {
     sound = what;
     words = text;
-    names = bySound;
     const from = now;
     const seen = slides.length;
     for (let i = 0; i < seconds * 2; i += 1) {
@@ -122,7 +115,7 @@ async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
   };
   if (shabad) {
     await driver.lock({
-      shabadId: shown,
+      shabadId: SHABAD,
       verseId: verses[1],
       verse: rows.find((x) => x.verseId === verses[1]).ascii,
     });
@@ -148,9 +141,7 @@ async function diwan(t, { shabad = true, shown = SHABAD, settings = {} } = {}) {
     assert.equal(driver.snapshot().current, shabadId === OTHER ? 'bani:1000' : shabadId);
   };
   const slideUp = () => slides.length > 0 && slides[slides.length - 1].up;
-  const downs = () => slides.filter((e) => !e.up).length;
-  const guruUp = () => (slideUp() ? guru : null);
-  return { driver, verses, hear, quote, say, readOn, why, slideUp, guruUp, downs };
+  return { driver, verses, hear, quote, say, readOn, why, slideUp };
 }
 
-module.exports = { diwan, SHABAD, OTHER, HUKAMNAMA, SPEECH, SPOKEN, SUNG, userData };
+module.exports = { diwan, userData, SHABAD, OTHER, HUKAMNAMA, SPEECH, SPOKEN, SUNG };

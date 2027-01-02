@@ -1,12 +1,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const anvaad = require('anvaad-js');
 const { diwan, userData, SPOKEN, SUNG } = require('./diwan');
-const { slideStrings } = require('../../www/main/common/constants/slidedb');
 
 // Gear menu > "Waheguru slide in pauses": the last pangti stays instead (pauseSlide.js).
 const WAHEGURU = 'ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ ਵਾਹਿਗੁਰੂ';
-const NANAK = anvaad.unicode(slideStrings.dhanguruStrings[0].gurmukhi);
 const INSTRUMENTS = { speech: 0.001, singing: 0.002, music: 0.95, tabla: 0.6 };
 
 test(
@@ -59,34 +56,3 @@ test('never: before any Shabad, Simran still has the slide', { skip: !userData }
   const { hear } = await diwan(t, { shabad: false, settings: { autopilotPauseSlide: -1 } });
   assert.notEqual(await hear(SUNG, 25, WAHEGURU), null);
 });
-
-test(
-  "never: a Guru Sahib's name has its slide at once, then the pangti is back",
-  { skip: !userData },
-  async (t) => {
-    const settings = { autopilotPauseSlide: -1 };
-    const first = await diwan(t, { settings });
-    const after = await first.hear(SUNG, 8, NANAK);
-    assert.ok(after != null && after <= 4, `after ${after} s`);
-    assert.equal(first.guruUp(), 1);
-    await first.hear(SUNG, 30, WAHEGURU);
-    assert.equal(first.slideUp(), false);
-    await first.hear(SUNG, 8, NANAK); // and again over the kept pangti
-    assert.equal(first.guruUp(), 1);
-    await first.hear(SUNG, 30);
-    assert.equal(first.slideUp(), false);
-
-    const kept = await diwan(t, { settings });
-    await kept.hear(SPOKEN, 60); // katha: the pangti is kept
-    assert.equal(kept.slideUp(), false);
-    const { hold } = kept.driver.snapshot();
-    await kept.hear(SPOKEN, 12, `${NANAK} ${NANAK}`);
-    assert.equal(kept.guruUp(), 1);
-    await kept.hear(SPOKEN, 20);
-    assert.equal(kept.slideUp(), false);
-    assert.deepEqual(kept.driver.snapshot().hold, hold); // the katha is still going on
-    kept.driver.ardas();
-    assert.equal(kept.slideUp(), true);
-    assert.equal(kept.guruUp(), null);
-  },
-);

@@ -159,7 +159,6 @@ const WARM_INDEX_DELAY_MS = 1500; // after the window's first paint
 const { partialRatio } = engine;
 const {
   Compared,
-  ComparedJoin,
   sameCompared,
   hashCompared,
   heardForComparing,
@@ -211,29 +210,6 @@ const {
   besideCall,
   fatehLine,
 } = require('./simran');
-// Guru Sahibaan's names said with Dhan: the slide of that name, unit-tested in guruNames.test.js.
-const {
-  isOurText,
-  ourSlideSays,
-  nameIn,
-  besideName,
-  createGuruNames,
-  noteNames,
-  guruNow,
-  guruListed,
-  namePicked,
-  namesOver,
-  wahegurusTurn,
-  hasGuruName,
-  nameOfVerse,
-  isNameOfVerse,
-  noteSaid,
-  nameJaap,
-  nameKept,
-  PASSING_MS,
-  nameHeardLast,
-  sharesNameWords,
-} = require('./guruNames');
 // The slide in the pauses of a diwan: is a voice heard, and how long the last pangti stays first.
 const { voiceHeard, pausePick, pauseOver, otherSung } = require('./pauseSlide');
 // Someone speaking (katha, an announcement): the slide before the 30 s katha check, unit-tested in spoken.test.js.
@@ -463,11 +439,6 @@ const NG_SIMRAN_WAIT_MS = 10000;
 const NG_SIMRAN_ROW = 7;
 const NG_SIMRAN_ROW_FIT_MS = 2500;
 const NG_SIMRAN_BACK_MS = 1500;
-const NG_NAME_ALONE_MS = 12000; // as long as a name is looked for (NAME_W in guruNames.js)
-const NG_NAME_FIT = 0.7; // a transcript that matches the name's slide this well is the name
-const NG_NAME_WAHEGURU_ROW = 3; // this many Waheguru in a row after a Guru Sahib's name: the Waheguru slide again
-// The slides of the Dhan Guru buttons (Insert pane), in their order.
-const guruSlide = (guru) => slideStrings.dhanguruStrings[guru].gurmukhi;
 // The Fateh said aloud (simran.js): the Waheguru slide NG_FATEH_WAIT_MS after it, when nobody is
 // singing (the speech-music classifier) and the Shabad on screen has not been sung or read again
 // since; not once it is NG_FATEH_KEEP_MS old. (A ragi says it mid-kirtan too: Renton rn56, where
@@ -1032,7 +1003,6 @@ const CALL_HOLD = 1;
 const CALL_MIN_HEARD = 10; // characters heard beside the call before they can match a pangti
 const CALL_FIT_LINE = 0.7;
 const CALL_FIT_SHABAD = 0.85;
-const WHOLE_PANGTI = 0.9; // as many letters heard as this much of the pangti has
 const CALL_DRIFT_MS = 15000;
 // SWITCH_WAHEGURU_LINE_HOLD_S (Nov 5 2026, rn08): > 0 = the switch judge does not commit onto a pangti that is itself
 // mostly Waheguru (countSimran share >= 0.5) within this many seconds of Simran last being heard. rn08: the Simran slowed
@@ -2081,23 +2051,8 @@ const VoiceFollow = () => {
   const showKeptSlide = () => {
     if (!keptRef.current.on) return;
     if (navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
-    setMiscSlideText(slideStrings.waheguru); // (never a Guru Sahib's name: that is not kept back)
-    setIsMiscSlide(true, true);
-  };
-  // A Guru Sahib's name was up and is over, and our slide would say Waheguru now: the last pangti in
-  // its place, as the setting says. false when the slide stays.
-  const keepPangtiAgain = (keptBefore) => {
-    const sc = vfScreenRef.current;
-    const onScreen = sc.screenKey !== undefined ? sc.screenKey : sc.appKey;
-    if (shadowing() || pauseSlideRef.current === 0 || onScreen == null) return false;
-    // (While searching, only what was kept before the name: no Shabad that Autopilot has let go.)
-    if (!keptBefore && (phaseRef.current !== 'following' || seekingRef.current)) return false; // eslint-disable-line no-use-before-define
-    mirror({ slide: null });
-    setKept(true); // before the slide goes: it is ours going, not the sevadaar's doing
-    navActions.setIsMiscSlide(false);
     setMiscSlideText(slideStrings.waheguru);
-    isMiscSlideRef.current = true; // eslint-disable-line no-use-before-define
-    return true;
+    setIsMiscSlide(true, true);
   };
   const isMiscSlide = useStoreState((state) => state.navigator.isMiscSlide);
   // Proper "open this shabad" action (drives viewer/projector/history/socket).
@@ -2439,7 +2394,6 @@ const VoiceFollow = () => {
     liveLeadItemRef.current = null;
     setShelf([]);
     setChangeCard(null);
-    setNameListed(null); // eslint-disable-line no-use-before-define
   }, []);
   const publishBoard = useCallback((force = false) => {
     const now = Date.now();
@@ -2663,10 +2617,6 @@ const VoiceFollow = () => {
     probation: null,
     session: null,
     lastFit: 0,
-    lastOwn: 0, // when more of a pangti on screen than a Guru Sahib's name was last heard
-    nameSaidAt: 0, // the name on the slide was last said as more than in passing
-    nameAlone: false, // the name's slide is up over a Shabad that has the name (ngNameAlone)
-    keptUnder: false, // a pangti was kept (keptRef) when the name's slide went up
     lastSung: 0, // as lastFit, without the transcripts that are mostly Waheguru (ngSimranWait)
     hops: [],
     lastProgress: 0,
@@ -2688,11 +2638,6 @@ const VoiceFollow = () => {
     smBusy: false,
     hold: null, // { kind: 'ardas' | 'talk' | 'english' | 'quiet', since }
     simran: createSimran(), // Waheguru Simran heard (simran.js)
-    names: createGuruNames(), // Guru Sahibaan's names heard (guruNames.js)
-    guru: null, // our slide has this Guru Sahib's name (its place in dhanguruStrings), not Waheguru
-    listed: null, // the name in the panel's list
-    guruOver: false, // ...and the Waheguru slide was up before it: it comes back after
-    guruSkip: false, // the sevadaar took that slide down, or picked a Shabad: not again for these names
     loud: [], // { t, s }: audio chunks above the quiet bar in the last NG_QUIET_MS
     floor: [], // a quiet chunk (25th percentile) of every NG_FLOOR_BUCKET_MS in the last NG_FLOOR_MS
     floorNow: null, // { t, v: [] }: the chunk levels of the bucket being filled
@@ -2708,8 +2653,6 @@ const VoiceFollow = () => {
   const [ngHoldView, setNgHoldView] = useState(null);
   const [holdListOpen, setHoldListOpen] = useState(false); // "Choose a Shabad yourself" unfolded
   useEffect(() => setHoldListOpen(false), [ngHoldView]);
-  // The Guru Sahib's name listed first among what may come next (its place in dhanguruStrings), or null.
-  const [nameListed, setNameListed] = useState(null);
   const ngSetHold = (kind) => {
     const ng = ngRef.current;
     const prev = ng.hold ? ng.hold.kind : null;
@@ -2766,34 +2709,6 @@ const VoiceFollow = () => {
     }
     return ngWaheguruIn.current.has ? 0 : NG_SIMRAN_WAIT_MS;
   };
-  // Does the Shabad or Bani on screen have a Guru Sahib's name in its own pangtis? Then the name heard is
-  // that Gurbani.
-  const ngNameInShabad = (guru) => {
-    const verses = curProfileRef.current && curProfileRef.current.verses; // eslint-disable-line no-use-before-define
-    return !!verses && hasGuruName(verses.map((v) => v.verseId), guru);
-  };
-  // ...unless the name alone is what is sung: again and again, and for NG_NAME_ALONE_MS nothing of the pangtis
-  // on screen but the name.
-  const ngNameAlone = (guru, now) =>
-    now - Math.max(ngRef.current.lastOwn, curSinceRef.current || 0) > NG_NAME_ALONE_MS && // eslint-disable-line no-use-before-define
-    nameJaap(ngRef.current.names, now, guru);
-  // Is this transcript the name heard last and nothing more? Compared with the text of that name's slide,
-  // twice over: a transcript is often the end of one and the start of the next.
-  const ngOnlyName = (heard, guru) => {
-    const slide = new Compared(anvaad.unicode(guruSlide(guru)));
-    return (
-      maxLineScore(heard, [new ComparedJoin([slide, slide])], SWITCH_CAND_MIN_LINE_CHARS) >=
-      NG_NAME_FIT
-    );
-  };
-  // Is this transcript a pangti on screen (s: how well it matches) with more than the name heard last?
-  // Too short a transcript does not say.
-  const ngMoreThanName = (heard, s) => {
-    const guru = nameHeardLast(ngRef.current.names);
-    if (s < NG_FIT) return false;
-    if (guru == null || !ngNameInShabad(guru)) return true;
-    return heard.length >= CALL_MIN_HEARD && !ngOnlyName(heard, guru);
-  };
   // Is the misc slide on screen still ours? Dismissed (isMiscSlide off) or replaced by the
   // sevadaar's own slide (an announcement, Dhan Guru, a controller slide: see the effect below).
   const ngSlideStillOurs = () => isMiscSlideRef.current;
@@ -2846,8 +2761,6 @@ const VoiceFollow = () => {
     if (ng.simranUp && !(NG_SIMRAN_WAIT_MS > 0 && (why === 'gurbani' || why === 'simran_over')))
       ng.simranSkip = true;
     ng.simranUp = false;
-    if (ng.guru != null && why === 'sevadaar') ng.guruSkip = true;
-    ng.guru = null;
     ng.back = 0;
     if (!ngSlideStillOurs()) return; // the sevadaar replaced or dismissed it: leave theirs
     sessionLog.logEvent('not_gurbani', {
@@ -3028,136 +2941,12 @@ const VoiceFollow = () => {
     try {
       // A plain Waheguru slide, not in announcement style (as the Waheguru button does).
       if (!shadowing() && navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
-      setMiscSlideText(ng.guru == null ? slideStrings.waheguru : guruSlide(ng.guru));
-      setIsMiscSlide(true, kind === 'ardas' || ng.guru != null); // a name that is said is no pause
+      setMiscSlideText(slideStrings.waheguru);
+      setIsMiscSlide(true, kind === 'ardas');
       isMiscSlideRef.current = true;
     } catch (_) {
       ng.ours = false;
     }
-  };
-  // Our slide, already up, changes to this Guru Sahib's name, or (null) to Waheguru. Kept back for the last
-  // pangti (pauseSlide.js), it goes up for a name, and after the name the pangti is back; not in an Ardas.
-  const ngSlideTo = (guru) => {
-    const { hold, keptUnder } = ngRef.current;
-    ngRef.current.keptUnder = guru != null && (keptUnder || keptRef.current.on);
-    ngRef.current.guru = guru;
-    ngRef.current.back = 0;
-    try {
-      if (guru == null && !(hold && hold.kind === 'ardas') && keepPangtiAgain(keptUnder)) return;
-      if (!shadowing() && navActions.setIsAnnouncement) navActions.setIsAnnouncement(false);
-      setMiscSlideText(guru == null ? slideStrings.waheguru : guruSlide(guru));
-      if (keptRef.current.on) setIsMiscSlide(true, true);
-    } catch (_) {
-      /* store closing */
-    }
-  };
-  // While searching: a Shabad the sevadaar opened before Autopilot found one is theirs, leave it.
-  const ngTheirShabad = () => {
-    const { screenKey, appKey } = vfScreenRef.current;
-    return !shadowing() && screenKey != null && screenKey !== appKey;
-  };
-  // The slide of this name goes up, or takes the place of ours that is up.
-  const ngNameUp = (guru) => {
-    const ng = ngRef.current;
-    ng.nameAlone = false;
-    ng.nameSaidAt = Date.now();
-    if (!ng.ours) ng.keptUnder = false;
-    if (ng.ours) {
-      ng.guruOver = !ng.simranUp; // a Simran's slide goes when the singing of both is over
-      ng.simranUp = false;
-      ngSlideTo(guru);
-      return;
-    }
-    if (!isMiscSlideRef.current) seekingRef.current = false; // the sevadaar closed the seeking slide
-    ng.guruOver = false;
-    ng.guru = guru;
-    ngRaise('guru', null);
-    if (ng.ours) ngSlideTo(guru); // the seeking slide was up already, with Waheguru
-    else ng.guru = null;
-  };
-  // A Guru Sahib's name said or sung with Dhan: the slide of that name, in place of Waheguru or of a Shabad
-  // that is not being sung. Never during an Ardas, over the sevadaar's own slide, or while the pangtis on
-  // screen are what is sung. Someone speaking says the names in passing: then only a name said again and again.
-  const ngGuruStep = (now) => {
-    const ng = ngRef.current;
-    if (namesOver(ng.names, now)) ng.guruSkip = false;
-    if (!autopilotRef.current || lockingRef.current) return;
-    const following = phaseRef.current === 'following';
-    if (ng.hold && ng.hold.kind === 'ardas') {
-      if (ng.ours && ng.guru != null) ngSlideTo(null);
-      return;
-    }
-    const speaking = !!ng.katha || !!ng.hold || spokenOn(ng.sm, now);
-    // Waheguru in a row after the name: the Waheguru slide's turn.
-    const wahegurus =
-      ng.simran.rowNow &&
-      ng.simran.row >= NG_NAME_WAHEGURU_ROW &&
-      wahegurusTurn(ng.names, now);
-    const guru = wahegurus ? null : guruNow(ng.names, now, speaking);
-    if (ng.ours && ng.guru != null) {
-      // Someone speaking: a name in passing now and then does not keep the slide up.
-      if (guru != null || !speaking || nameKept(ng.names, now, ng.guru)) ng.nameSaidAt = now;
-      const passing = speaking && now - ng.nameSaidAt >= PASSING_MS;
-      if (guru != null && guru !== ng.guru) ngSlideTo(guru);
-      else if (wahegurus) {
-        ngSlideTo(null);
-        ng.simranUp = !ng.guruOver;
-      } else if (passing || namesOver(ng.names, now)) {
-        if (ng.guruOver || ng.katha || ng.hold || !following) ngSlideTo(null);
-        else ngTakeDown('name_over');
-      }
-      return;
-    }
-    if (guru == null || ng.guruSkip) return;
-    const alone = following && ngNameInShabad(guru);
-    if (alone && !ngNameAlone(guru, now)) return;
-    if (!ng.ours) {
-      if (isMiscSlideRef.current && !seekingRef.current) return; // the sevadaar's own slide
-      if (ng.hold || !ngScreenOurs()) return;
-      if (following) {
-        if (paathSeqRef.current && paathSeqRef.current.on) return;
-        if (!alone && now - ng.lastSung <= NG_SIMRAN_ROW_FIT_MS) return; // not as the pangti is sung
-      } else if (ngTheirShabad()) return;
-    }
-    sessionLog.logEvent('guru_name', {
-      session: sessionIdRef.current,
-      guru: guru + 1,
-      shabadId: currentShabadIdRef.current,
-      phase: phaseRef.current,
-    });
-    ngNameUp(guru);
-    ng.nameAlone = alone && ng.guru != null;
-  };
-  // The name for the panel's list: not during an Ardas or an Akhand Paath, nor while the Shabad on screen
-  // has it in its own pangtis or is one the sevadaar opened (a ceremony too): no slide would stay over that.
-  const ngListName = (now) => {
-    const ng = ngRef.current;
-    const guru = guruListed(ng.names, now);
-    const no =
-      (ng.hold && ng.hold.kind === 'ardas') ||
-      (paathSeqRef.current && paathSeqRef.current.on) ||
-      ngTheirShabad() ||
-      (phaseRef.current === 'following' && (!ngScreenOurs() || ngNameInShabad(guru)));
-    ng.listed = no ? null : guru;
-    setNameListed(ng.listed);
-  };
-  // The sevadaar chose the name in that list: its slide now, in place of whatever is up.
-  const pickName = (guru) => {
-    if (!autopilotRef.current || lockingRef.current) return;
-    if (ngTheirShabad() || (phaseRef.current === 'following' && !ngScreenOurs())) return; // opened since the list was drawn
-    const ng = ngRef.current;
-    const now = Date.now();
-    sessionLog.logEvent('guru_name', {
-      session: sessionIdRef.current,
-      guru: guru + 1,
-      shabadId: currentShabadIdRef.current,
-      phase: phaseRef.current,
-      by: 'sevadaar',
-    });
-    namePicked(ng.names, now);
-    ng.guruSkip = false;
-    if (!ng.ours && !seekingRef.current) isMiscSlideRef.current = false; // their own slide: they chose this one
-    ngNameUp(guru);
   };
   // Voiced but not sung right now, on positive evidence: the classifier has fresh windows
   // (about 4 s) that hear a voice (speaking or reciting) and no singing or music. (A silent
@@ -3207,26 +2996,11 @@ const VoiceFollow = () => {
       return false;
     }
   };
-  // Is all of this pangti heard, not only some words of it (a Guru Sahib's name)?
-  // (Or a part of it that is more than the name: sung slowly, a long pangti is never in one transcript.)
-  const ngWholePangti = (verse) => {
-    const { texts, names } = ngRef.current;
-    if (!texts.length || typeof verse !== 'string') return false;
-    const heard = heardForComparing(texts[texts.length - 1].text);
-    const line = new Compared(anvaad.unicode(verse));
-    const guru = nameHeardLast(names);
-    return (
-      (heard.length >= WHOLE_PANGTI * line.length ||
-        (guru != null && heard.length >= CALL_MIN_HEARD && !ngOnlyName(heard, guru))) &&
-      maxLineScore(heard, [line], SWITCH_CAND_MIN_LINE_CHARS) >= CALL_FIT_SHABAD
-    );
-  };
   // How well the latest transcript, without a call's own words, matches this pangti (0 to 1).
-  // (Or without the words of a Guru Sahib's name: besideName.)
-  const ngBesideCall = (verse, without = besideCall) => {
+  const ngBesideCall = (verse) => {
     const { texts } = ngRef.current;
     const last = texts[texts.length - 1];
-    const beside = last ? heardForComparing(without(last.text)) : '';
+    const beside = last ? heardForComparing(besideCall(last.text)) : '';
     if (beside.length < CALL_MIN_HEARD || typeof verse !== 'string') return 0;
     const line = new Compared(anvaad.unicode(verse));
     return maxLineScore(beside, [line], SWITCH_CAND_MIN_LINE_CHARS);
@@ -3303,32 +3077,6 @@ const VoiceFollow = () => {
         if (now - ng.holdLogAt > 5000) {
           ng.holdLogAt = now;
           sessionLog.logEvent('call_block', { session: sessionIdRef.current, to: cand.shabadId });
-        }
-        return true;
-      }
-      // A Guru Sahib's name is said with Dhan: no other Shabad or Bani opens over it, unless its pangti is
-      // clearly heard beside the name, or has that very name itself and all of it is heard. Between two
-      // names, the slide still up, that holds for a pangti with the same words as the names; any other
-      // Shabad opens as always.
-      if (
-        !opts.promote &&
-        !opts.window &&
-        cand.shabadId !== currentShabadIdRef.current &&
-        !(paathSeqRef.current && paathSeqRef.current.on) &&
-        ((isNameOfVerse(ng.names, now, cand.verseId) && !ngWholePangti(cand.verse)) ||
-          ((guruNow(ng.names, now, spokenOn(ng.sm, now)) != null ||
-            (ng.ours &&
-              ng.guru != null &&
-              !namesOver(ng.names, now) &&
-              sharesNameWords(anvaad.unicode(cand.verse || '')))) &&
-            !nameOfVerse(ng.names, cand.verseId) &&
-            ngBesideCall(cand.verse, besideName) < CALL_FIT_SHABAD))
-      ) {
-        switchCandRef.current = null; // the switch judge starts over
-        backstopRef.current = null;
-        if (now - ng.holdLogAt > 5000) {
-          ng.holdLogAt = now;
-          sessionLog.logEvent('name_block', { session: sessionIdRef.current, to: cand.shabadId });
         }
         return true;
       }
@@ -3610,8 +3358,6 @@ const VoiceFollow = () => {
         ngSevadaarChose(); // not again for this katha
         if (ng.simranUp) ng.simranSkip = true;
         ng.simranUp = false;
-        if (ng.guru != null) ng.guruSkip = true;
-        ng.guru = null;
         if (ng.hold) ngSetHold(null);
         sessionLog.logEvent('not_gurbani', {
           session: sessionIdRef.current || ng.session,
@@ -3665,8 +3411,6 @@ const VoiceFollow = () => {
       ) {
         ngKathaStarts();
       }
-      ngGuruStep(now);
-      ngListName(now);
       // Waheguru Simran while searching (before the first Shabad, or searching again): the
       // Waheguru slide too, not a blank screen. Only over a blank screen or what Autopilot put
       // there, never the sevadaar's own; the Shabad found takes it down (the lock).
@@ -3682,7 +3426,10 @@ const VoiceFollow = () => {
         !lockingRef.current &&
         ngScreenOurs() &&
         (vfScreenRef.current.appKey == null || voiceHeard(ng.sm, now)) && // not for instruments alone
-        !ngTheirShabad()
+        // a Shabad the sevadaar opened before Autopilot found one is theirs: leave it
+        (shadowing() ||
+          vfScreenRef.current.screenKey == null ||
+          vfScreenRef.current.screenKey === vfScreenRef.current.appKey)
       ) {
         ng.simranUp = true;
         sessionLog.logEvent('simran_detected', {
@@ -3802,11 +3549,7 @@ const VoiceFollow = () => {
       if (d && d.hop) {
         ng.hops.push({ t: now, s: d.s, fit: d.s >= NG_FIT, word: d.word });
         while (ng.hops.length && now - ng.hops[0].t > NG_KEEP_MS) ng.hops.shift();
-        if (d.own) ng.lastOwn = now;
-        // Simran or a Guru Sahib's name, never this Shabad's own pangti
-        ng.heardSimran =
-          (!!d.simran && ngSimranWait() > 0) ||
-          (ng.nameAlone && ng.guru != null ? !d.own : !!d.name && !ngNameInShabad());
+        ng.heardSimran = !!d.simran && ngSimranWait() > 0; // Simran, never this Shabad's own pangti
         if (d.s >= NG_FIT) {
           ng.lastFit = now;
           if (!ng.heardSimran) ng.lastSung = now;
@@ -3822,8 +3565,7 @@ const VoiceFollow = () => {
           // (Never while the Ardas hold is on: the Shabad on screen may be one the Ardas words
           // matched, and the pauri read aloud fits it, so the slide flickered. The hold ends
           // through sustained singing, a reading found twice, a pick, Stop or the cap.)
-          const backMs =
-            ng.guru != null || (ng.simranUp && ngSimranWait() > 0) ? NG_SIMRAN_BACK_MS : NG_BACK_MS;
+          const backMs = ng.simranUp && ngSimranWait() > 0 ? NG_SIMRAN_BACK_MS : NG_BACK_MS;
           if (ng.back && now - ng.back >= backMs && !ng.hold) ngTakeDown('gurbani');
         }
       } else if (d) {
@@ -3896,15 +3638,12 @@ const VoiceFollow = () => {
       ngRef.current.quietUp = false;
       if (ngRef.current.simranUp) ngRef.current.simranSkip = true;
       ngRef.current.simranUp = false;
-      if (ngRef.current.guru != null) ngRef.current.guruSkip = true;
-      ngRef.current.guru = null;
       ngRef.current.back = 0;
     }
   };
   // What the slide says now.
   const ngNoteSlide = (text, announcement) => {
-    const { guru } = ngRef.current;
-    if (isOurText(slideStrings, { text, isAnnouncement: announcement, guru })) return;
+    if (!announcement && text === slideStrings.waheguru) return;
     // Our seeking slide is always Waheguru: other words over it are the sevadaar's slide, which the search
     // neither takes down nor changes.
     if (text !== slideStrings.waheguru) seekingRef.current = false;
@@ -3920,7 +3659,7 @@ const VoiceFollow = () => {
   useEffect(() => {
     if (shadowing() || !ngRef.current.hold) return;
     // (Opening a Shabad or Bani clears the slide too.)
-    if (!isMiscSlide && !keptRef.current.on) ngTakeDown('sevadaar');
+    if (!isMiscSlide) ngTakeDown('sevadaar');
   }, [isMiscSlide]);
   // While the last pangti is kept in place of our slide, the sevadaar's own slide ends that.
   useEffect(() => {
@@ -3943,9 +3682,6 @@ const VoiceFollow = () => {
       const raw = (rout.text || '').trim();
       if (raw) ng.texts.push({ t: now, text: raw });
       if (raw) noteSimran(ng.simran, now, raw, SIMRAN_MODE > 0, rout.audioSec);
-      // By their sound; from the text only for a speech model whose letters cannot be read that way.
-      if (rout.names) noteSaid(ng.names, now, rout.names, rout.audioSec);
-      else if (raw) noteNames(ng.names, now, raw);
       if (simranHeard(ng.simran, now)) ng.simranLastAt = now; // SWITCH_WAHEGURU_LINE_HOLD_S
       while (ng.texts.length && now - ng.texts[0].t > NG_RET_TEXT_MS) ng.texts.shift();
       if (now - (ng.retAt || 0) < NG_RET_EVERY_MS) return;
@@ -3994,12 +3730,7 @@ const VoiceFollow = () => {
         ),
       );
       const wordLike = rout.confidence == null || rout.confidence >= HEARD_MIN_CONF;
-      const beside = heardForComparing(besideName(text)).length;
-      const name = // a Guru Sahib's name, and hardly anything beside it, or less than the name
-        nameIn(text) !== null &&
-        (beside < CALL_MIN_HEARD || beside * 2 < heardForComparing(text).length);
-      const own = ngMoreThanName(heardForComparing(text), s);
-      ngTickRef.current({ hop: true, s, word: wordLike, simran: mostlyWaheguru(text), name, own });
+      ngTickRef.current({ hop: true, s, word: wordLike, simran: mostlyWaheguru(text) });
     } catch (_) {
       /* never in the way of following */
     }
@@ -5352,11 +5083,6 @@ const VoiceFollow = () => {
           // sevadaar picked is not covered before this Simran is over.
           simran: ngRef.current.simran,
           simranSkip,
-          names: ngRef.current.names,
-          // Taken down by the sevadaar, or a Shabad they picked: not again before these names are over.
-          guruSkip:
-            (!!opts.manual || ngRef.current.guruSkip) &&
-            !namesOver(ngRef.current.names, Date.now()),
           chosenAt: opts.manual ? Date.now() : 0,
           ...kept, // the katha going on, and what the sevadaar chose in it
           fatehDone: ngRef.current.simran.fatehAt, // a Fateh before the lock is not over this Shabad
@@ -6375,7 +6101,6 @@ const VoiceFollow = () => {
         !seekingRef.current &&
         currentShabadIdRef.current != null &&
         baniIdOf(currentShabadIdRef.current) == null &&
-        guruNow(ngRef.current.names, Date.now()) == null && // a Guru Sahib's name, not a new Shabad
         Date.now() - curSinceRef.current < YOUNG_VOTE_S * 1000
       ) {
         const yv = youngVoteRef.current;
@@ -6641,8 +6366,7 @@ const VoiceFollow = () => {
               fr.unfitS = 0;
             } else if (
               hypFull.length >= PC_QUIET_LETTERS &&
-              !simranHeard(ngRef.current.simran, nowMs) &&
-              guruNow(ngRef.current.names, nowMs) == null
+              !simranHeard(ngRef.current.simran, nowMs)
             )
               fr.unfitS = (fr.unfitS || 0) + AP_REC_HOP_S;
             const seekLong =
@@ -7999,7 +7723,6 @@ const VoiceFollow = () => {
             !seekingRef.current &&
             !isMiscSlideRef.current &&
             !ngRef.current.ours &&
-            guruNow(ngRef.current.names, Date.now()) == null && // a Guru Sahib's name, not a new Shabad
             !seqFollowing &&
             !(AARTI_NO_SEEK && inMedley) &&
             !(
@@ -9055,7 +8778,6 @@ const VoiceFollow = () => {
       if (ngRef.current.ours && SHADOW_BUILD) shadowBus.system({ slide: null });
       ngSetHold(null);
       setNgHoldView(null);
-      setNameListed(null);
       ngRef.current = { ...ngFresh(), lastFit: Date.now(), lastSung: Date.now() };
       setKept(false);
       isMiscSlideRef.current = isMiscSlide;
@@ -9302,7 +9024,7 @@ const VoiceFollow = () => {
             <>
               <span className="vf2-next-mark" aria-hidden="true" />
               {i18n.t('VOICE_FOLLOW.HOLD_ON_SCREEN')}&nbsp;
-              <Gurmukhi text={ourSlideSays(slideStrings, miscSlideText)} />
+              <Gurmukhi text={slideStrings.waheguru} />
             </>
           )}
         </div>
@@ -9370,12 +9092,6 @@ const VoiceFollow = () => {
   const shabadRows = changing
     ? [{ ...liveLead, line: leadLine, pct: leadPct, isChange: true }, ...boardOthers]
     : boardOthers;
-
-  // First in the list: the Guru Sahib's name being said, until its slide is up.
-  const nameRow =
-    nameListed != null && !(isMiscSlide && miscSlideText === guruSlide(nameListed))
-      ? nameListed
-      : null;
 
   const heardStrip = (() => {
     // A rolling window: only the last few settled words, newest kept in view.
@@ -9528,7 +9244,7 @@ const VoiceFollow = () => {
       )}
 
       {active && (
-        <div className={`vf2-body${shabadRows.length === 0 && nameRow == null ? ' is-quiet' : ''}`}>
+        <div className={`vf2-body${shabadRows.length === 0 ? ' is-quiet' : ''}`}>
           {dlBar}
           {holdCard}
           <>
@@ -9618,23 +9334,7 @@ const VoiceFollow = () => {
                   </span>
                 )}
               </div>
-              {nameRow != null && (
-                <div className="vf2-shabad-row is-change is-name">
-                  <span className="vf2-cand-line">
-                    <Gurmukhi text={guruSlide(nameRow)} />
-                  </span>
-                  <span className="vf2-name-tag">{i18n.t('VOICE_FOLLOW.NAME_SLIDE')}</span>
-                  <button
-                    type="button"
-                    className="vf2-switch"
-                    onClick={() => pickName(nameRow)}
-                    title={i18n.t('VOICE_FOLLOW.NAME_SHOW_TIP')}
-                  >
-                    {i18n.t('VOICE_FOLLOW.NAME_SHOW')}
-                  </button>
-                </div>
-              )}
-              {shabadRows.length === 0 && nameRow == null && (
+              {shabadRows.length === 0 && (
                 <div className="vf2-empty">
                   {i18n.t(currentView ? 'VOICE_FOLLOW.NONE_NOW' : 'VOICE_FOLLOW.LISTENING_HINT')}
                 </div>
