@@ -17,7 +17,7 @@
 // goes back to it if it keeps up; only a computer that then falls behind again waits a week. "Check this computer"
 // times the full model at once and can bring it back. The sevadaar can also choose:
 // "Performance mode" in the Autopilot settings (Automatic, Full, Light = stream); a choice made there wins
-// over all of the above. The model is never changed while listening.
+// over all of the above, and it is the only thing that changes the model while listening (live-model.js).
 // Developers: VF_SPEECH_PICK=full|stream pins it; with VF_SPEECH_MODEL that pack runs, always.
 const os = require('os');
 const speechModel = require('./speech-model');
@@ -92,7 +92,10 @@ function picked() {
   }
 }
 
+let failed = null; // the chosen model that did not load, until somebody chooses again
+
 function setPick(p) {
+  if (p !== picked()) failed = null;
   try {
     localStorage.setItem(PICK_KEY, PICKS.includes(p) ? p : 'auto');
   } catch (_) {
@@ -123,6 +126,12 @@ const current = () => inUse || (known() ? speechModel.stream() : speechModel.act
 
 const loaded = () => inUse;
 
+const fail = (pick) => {
+  failed = pick;
+  changed();
+};
+const pickFailed = () => !!failed && failed === picked();
+
 module.exports = {
   known,
   saved,
@@ -134,6 +143,8 @@ module.exports = {
   picked,
   setPick,
   pinned,
+  fail,
+  pickFailed,
   onChange,
   STARTS_AGREE,
 };

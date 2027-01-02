@@ -10,6 +10,7 @@ const path = require('path');
 const config = require('./config');
 
 const sent = [];
+let fails = () => false; // which sends Azure refuses
 const realSas = config.UPLOAD_SAS;
 const realFetch = global.fetch;
 
@@ -30,8 +31,10 @@ describe('shadow uploader: recording off sends the usage log only', () => {
   let uploader;
   beforeEach(() => {
     sent.length = 0;
+    fails = () => false;
     config.UPLOAD_SAS = 'sv=test';
     global.fetch = async (url) => {
+      if (fails(String(url))) return { ok: false, status: 500 };
       sent.push(decodeURIComponent(String(url).split('?')[0]));
       return { ok: true, status: 201 };
     };
@@ -69,5 +72,14 @@ describe('shadow uploader: recording off sends the usage log only', () => {
     await uploader.flush(root, 2000);
     assert.ok(sent.some((u) => u.endsWith('/audio-000.wav')));
     assert.ok(sent.some((u) => u.endsWith('/2026-12-13T10-00-00-000Z/human.jsonl')));
+  });
+
+  it('once everything is sent, the audio goes from this computer; if a send fails, it stays', async () => {
+    const ok = session(root, '2026-12-13T10-00-00-000Z', true);
+    const bad = session(root, '2026-12-13T12-00-00-000Z', true);
+    fails = (url) => url.includes('T12-00') && url.includes('audio-000');
+    await uploader.flush(root, 2000);
+    assert.equal(fs.existsSync(path.join(ok, 'audio-000.wav')), false);
+    assert.equal(fs.existsSync(path.join(bad, 'audio-000.wav')), true);
   });
 });

@@ -88,6 +88,7 @@ async function bhog(t) {
   });
   t.after(async () => {
     await driver.stop();
+    driver.close(); // or every test's search index stays in memory together
     const { logEvent, ...rest } = own;
     Object.assign(engine, rest);
     sessionLog.logEvent = logEvent;

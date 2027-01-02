@@ -9,6 +9,7 @@ const {
   baniLengthFor,
   readRuleMayOpen,
   isBhogAfterSalokM9,
+  nextAfterBani,
 } = require('./baniLength');
 
 describe('baniLengthFor', () => {
@@ -90,5 +91,21 @@ describe('readRuleMayOpen', () => {
   it('leaves a Bani the user already reads at full length, and other Banis, alone', () => {
     assert.equal(readRuleMayOpen(SOHILA_BANI, 2490, {}), true);
     assert.equal(readRuleMayOpen(2, 1, userShabads), true);
+  });
+});
+
+describe('nextAfterBani', () => {
+  it('expects the Salok of Shabad 39 in the last pauri of Anand Sahib, full and 6 pauris', () => {
+    assert.equal(nextAfterBani(10, 199, 200), 39);
+    assert.equal(nextAfterBani(1000, 24, 30), 39);
+  });
+  it('expects nothing earlier in Anand Sahib, or before its place is known', () => {
+    assert.equal(nextAfterBani(10, 193, 200), null);
+    assert.equal(nextAfterBani(10, null, 200), null);
+    assert.equal(nextAfterBani(1000, 0, 0), null);
+  });
+  it('expects nothing after any other Bani, or a Shabad', () => {
+    assert.equal(nextAfterBani(2, 199, 200), null);
+    assert.equal(nextAfterBani(null, 199, 200), null);
   });
 });

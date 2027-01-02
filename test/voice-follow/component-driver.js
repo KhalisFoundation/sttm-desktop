@@ -35,6 +35,7 @@ async function createDriver({
   source,
   engineOverride,
   initialNavigator = {},
+  userSettings = {},
   onState = () => {},
   audioHooks = {},
   databaseHooks = {},
@@ -104,7 +105,7 @@ async function createDriver({
       actions[group] = new Proxy(actions[group], { get: (t, k) => t[k] || (() => {}) });
     });
   }
-  const state = { navigator: initialNavigator, userSettings: { baniLength: 'short' } };
+  const state = { navigator: initialNavigator, userSettings: { baniLength: 'short', ...userSettings } };
   const react = {
     useState: (value) => [value, onState],
     useRef: (value) => ({ current: value }),
@@ -409,8 +410,8 @@ ${comparisonMarker}`,
       code = code.replace(
         marker,
         `
-        __capture({ visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
-          ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
+        __capture({ closeIndex: () => warmIndex.reset(), visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
+          ngRaise, ngTakeDown, ngNoteSlide, sevadaarLineRef, seekingRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
@@ -504,9 +505,14 @@ ${comparisonMarker}`,
       bridge.isMiscSlideRef.current = false;
       if (bridge.snapshot().hold) bridge.ngTakeDown('sevadaar');
     },
+    // Our Waheguru slide while another Shabad is checked.
+    seekingSlide: () => {
+      bridge.seekingRef.current = true;
+      bridge.isMiscSlideRef.current = true;
+    },
     ownSlide: () => {
       bridge.isMiscSlideRef.current = true;
-      bridge.ngTheirSlide();
+      bridge.ngNoteSlide('own words', true);
     },
     chooseLine: (verseId) => bridge.sevadaarLineRef.current(verseId, bridge.snapshot().current),
     stopSession: async () => {
@@ -541,6 +547,10 @@ ${comparisonMarker}`,
         }
       }
     },
+    // The window goes away: the search index, kept warm across Start and Stop, is let go.
+    // A test file that starts many components calls this after stop, or each one's index stays
+    // in memory until the file ends.
+    close: () => bridge.closeIndex(),
   };
 }
 

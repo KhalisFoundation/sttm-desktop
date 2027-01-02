@@ -31,6 +31,20 @@ async function until(what, seconds, check) {
 
 /* The functions below run inside the app's windows. */
 /* eslint-disable no-underscore-dangle */
+const searchType = () => {
+  const list = document.querySelector('.search-select select');
+  const picked = list || document.querySelector('.search-type-checkbox:checked');
+  return {
+    list: !!list,
+    shown: picked && Number(picked.value),
+    used: window.__store.getState().navigator.currentSearchType,
+  };
+};
+const pickSearchType = (value) => {
+  const list = document.querySelector('.search-select select');
+  list.value = value;
+  list.dispatchEvent(new Event('change', { bubbles: true }));
+};
 const setUp = () => {
   const loaded = (end) => require.cache[Object.keys(require.cache).find((f) => f.endsWith(end))];
   window.__store = loaded('/common/store/GlobalState.js').exports.default;
@@ -63,6 +77,7 @@ const appState = () => {
     fontSize: s.gurbaniFontSize,
     workspace: s.currentWorkspace,
     autoOpen: s.autopilotAutoOpen,
+    pauseSlide: s.autopilotPauseSlide,
   };
 };
 const count = (css) => document.querySelectorAll(css).length;
@@ -158,6 +173,14 @@ const speedInUse = () => {
   const file = Object.keys(require.cache).find((f) => f.endsWith('/engine/follower2.js'));
   const { EARLY_STOPS, earlyChange, earlyWaiting } = require.cache[file].exports;
   return EARLY_STOPS.findIndex((s) => s.words === earlyChange() && s.wait === earlyWaiting());
+};
+// The speech model that hears now, and how many windows it answered since this was asked last.
+const speechNow = () => {
+  const loaded = (end) =>
+    require.cache[Object.keys(require.cache).find((f) => f.endsWith(end))].exports;
+  const model = loaded('/engine/model-choice.js').loaded();
+  const perf = loaded('/voice-follow/engine/index.js').perfStats();
+  return { mode: model && (model.stream ? 'stream' : 'full'), windows: perf ? perf.windows : 0 };
 };
 const overlayPort = () =>
   // eslint-disable-next-line global-require
@@ -275,6 +298,30 @@ async function checks(app, viewer, errors, key) {
     await sleep(150);
     await click('.search-list');
     await viewerShows('its first pangti', (s) => s.verse === ids[0] && s.seen);
+  });
+
+  await check('Search type: Anywhere to begin with, also in a narrow window', async () => {
+    const same = (list, n) => async () => {
+      const t = await app(searchType);
+      return t.list === list && t.shown === n && t.used === n;
+    };
+    const widen = (w) =>
+      app.send('Emulation.setDeviceMetricsOverride', {
+        width: w,
+        height: height || 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+    await widen(1600);
+    await until('Anywhere in a wide window', 5, same(false, 1));
+    await widen(1366);
+    await until('Anywhere in a narrow window', 5, same(true, 1));
+    await app(pickSearchType, '0');
+    await until('First Letter (Start) picked', 5, same(true, 0));
+    await app(pickSearchType, '1');
+    await until('Anywhere again', 5, same(true, 1));
+    if (height) await widen(width);
+    else await app.send('Emulation.clearDeviceMetricsOverride');
   });
 
   await check('Arrow keys and a click move the slide', async () => {
@@ -521,6 +568,20 @@ async function checks(app, viewer, errors, key) {
     },
   );
 
+  await check('"Waheguru slide in pauses": soon at first, and a choice is kept', async () => {
+    const pick = (n) =>
+      until(`the choice ${n}`, 5, async () => (await app(appState)).pauseSlide === n);
+    await pick(0);
+    await click('#vf-settings-gear');
+    await click('#vf-opt-pause-30');
+    await pick(30);
+    await click('#vf-opt-pause-never');
+    await pick(-1);
+    await click('#vf-opt-pause-0');
+    await pick(0);
+    await click('#vf-settings-gear');
+  });
+
   await check('"Open and start by itself" is off until it is switched on', async () => {
     const on = async () => (await app(appState)).autoOpen;
     if ((await on()) !== false) throw new Error('on at first');
@@ -669,6 +730,37 @@ async function checks(app, viewer, errors, key) {
       if ((await app(appState)).overview) throw new Error('the Shabad overview stayed up');
       return `found in ${took} s`;
     });
+
+    await check(
+      'Performance mode changes while Autopilot listens, with the Shabad on screen',
+      async () => {
+        const sung = key.shabads.flatMap((s) => s.ids.map(String)); // the recording changes Shabad too
+        const { mode } = await app(speechNow);
+        const went = [];
+        const changeTo = async (next) => {
+          const t = Date.now();
+          await click(`#vf-opt-speech-${next}`);
+          await until(`${next} to listen`, 20, async () => {
+            const now = await app(speechNow);
+            return now.mode === next && now.windows > 0;
+          });
+          went.push(`${next} in ${((Date.now() - t) / 1000).toFixed(1)} s`);
+          await app(speechNow);
+          await sleep(4000);
+          if ((await app(speechNow)).windows < 3) throw new Error(`${next} hears nothing`);
+          if (!(await app(count, '.vf2-stop'))) throw new Error('Autopilot stopped');
+          const now = await app(appState);
+          if (!sung.includes(String(now.shabad)) || now.slideUp)
+            throw new Error('the Shabad left the screen');
+        };
+        await click('#vf-settings-gear');
+        await changeTo(mode === 'full' ? 'stream' : 'full');
+        await changeTo(mode);
+        await click('#vf-opt-speech-auto');
+        await click('#vf-settings-gear');
+        return went.join(', ');
+      },
+    );
 
     await check('Voice Autopilot stops', async () => {
       await click('.vf2-stop');

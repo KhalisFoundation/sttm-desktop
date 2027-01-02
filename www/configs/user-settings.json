@@ -683,6 +683,11 @@
       "dontApplyClass": true,
       "initialValue": 4
     },
+    "autopilot-pause-slide": {
+      "title": "AUTOPILOT_PAUSE_SLIDE",
+      "dontApplyClass": true,
+      "initialValue": 0
+    },
     "autopilot-auto-open": {
       "title": "AUTOPILOT_AUTO_OPEN",
       "dontApplyClass": true,
@@ -706,11 +711,6 @@
     },
     "shadow-tester": {
       "title": "SHADOW_TESTER",
-      "dontApplyClass": true,
-      "initialValue": ""
-    },
-    "hf-token": {
-      "title": "HF_TOKEN",
       "dontApplyClass": true,
       "initialValue": ""
     },

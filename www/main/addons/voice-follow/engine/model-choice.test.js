@@ -21,11 +21,18 @@ const FULL = { name: 'full', dir: 'x', onnx: 'full.onnx', blank: 0, vocab: ['a']
 const LIGHT = { ...FULL, name: 'light', onnx: 'light.onnx', stream: { chunkFrames: 64 } };
 
 // A fresh app start: new modules, stand-in models. passMs() = time of one 4 s window now.
-function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
+function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false, lightDeaf = false }) {
   const log = [];
-  ['./model-choice', './pace', './index', './speech-model', './infer', './model-manager'].forEach(
-    (f) => delete require.cache[path(f)],
-  );
+  [
+    './model-choice',
+    './pace',
+    './live-model',
+    './index',
+    './speech-model',
+    './infer',
+    './model-manager',
+    './hwcheck',
+  ].forEach((f) => delete require.cache[path(f)]);
   os.totalmem = () => ramGb * GB;
   const put = (f, exports) => {
     require.cache[path(f)] = { id: path(f), filename: path(f), loaded: true, exports };
@@ -35,7 +42,12 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
   class Infer {
     constructor(model) {
       this.model = model;
-      if (model.stream) this.timePiece = async () => 5;
+      if (!model.stream) return;
+      this.stream = { passesPerS: 5.6 };
+      this.timePiece = () =>
+        new Promise((ok) => {
+          setTimeout(ok, 5, 5);
+        });
     }
 
     static async create(file, vocab, model = FULL) {
@@ -46,13 +58,23 @@ function start({ passMs, light = LIGHT, ramGb = 16, lightFails = false }) {
 
     // eslint-disable-next-line class-methods-use-this
     async emissions() {
-      const until = performance.now() + passMs();
+      const ms = passMs();
+      const until = performance.now() + ms;
       while (performance.now() < until);
+      require('./pace').notePass(ms, 64000); // eslint-disable-line global-require
     }
 
     async release() {
       log.push(`release ${this.model.name}`);
     }
+
+    /* eslint-disable class-methods-use-this */
+    hear() {
+      if (this.model.stream && lightDeaf) throw new Error('too long');
+    }
+
+    newAudio() {}
+    /* eslint-enable class-methods-use-this */
   }
   put('./infer', { Infer, heardForComparing: () => '', resampleTo16k: () => null });
   put('./sentencepiece', { SP: { load: () => ({}) } });
@@ -170,6 +192,17 @@ describe('which speech model runs', () => {
     assert.equal(choice.saved().why, 'slow');
   });
 
+  it('the other model cannot take over after the check: the one in use stays, and the next start works', async () => {
+    let ms = 10;
+    const { engine, choice } = start({ passMs: () => ms, lightDeaf: true });
+    const live = await engine.ready();
+    live.hear(new Float32Array(1600), new Float32Array(1600)); // sound that Light would be given first
+    ms = 340;
+    await engine.recheckModel();
+    assert.equal((await engine.ready()).model.name, 'full');
+    assert.equal(choice.current().name, 'full');
+  });
+
   it('a remembered answer is only for this computer and these models', async () => {
     const { choice } = start({ passMs: () => 10 });
     choice.remember('slow', { starts: 2 });
@@ -209,16 +242,99 @@ describe('the choice in the Autopilot settings', () => {
     choice.setPick('auto');
     assert.equal(await engine.applyPick(), true);
     assert.equal((await engine.ready()).model.name, 'full');
-    assert.deepEqual(log, ['load full', 'load light', 'load full']);
+    assert.deepEqual(log, [
+      'load full',
+      'load light',
+      'release full',
+      'load full',
+      'release light',
+    ]);
     assert.equal(await engine.applyPick(), false); // every later stop: nothing to do
   });
 
-  it('while listening nothing changes; once it stops, it does', async () => {
+  const listening = () => true;
+  it('changed while listening: at once, both ways, and whoever listens keeps the same object', async () => {
+    const { engine, choice, log } = start({ passMs: () => 10 });
+    const held = await engine.ready(); // what the recognizer and the followers hold
+    choice.setPick('stream');
+    assert.equal(await engine.applyPick({ listening }), true);
+    assert.equal(held.model.name, 'light');
+    assert.equal(await engine.ready(), held);
+    assert.equal(engine.pace.describe().model, 'light');
+    choice.setPick('full');
+    assert.equal(await engine.applyPick({ listening }), true);
+    assert.equal(held.model.name, 'full');
+    assert.deepEqual(log.slice(1), ['load light', 'release full', 'load full', 'release light']);
+  });
+
+  it('two quick clicks while listening: the last one counts', async () => {
     const { engine, choice } = start({ passMs: () => 10 });
     await engine.ready();
     choice.setPick('stream');
-    assert.equal(await engine.applyPick({ idle: () => false }), false);
+    const first = engine.applyPick({ listening });
+    choice.setPick('full');
+    await Promise.all([first, engine.applyPick({ listening })]);
     assert.equal((await engine.ready()).model.name, 'full');
+  });
+
+  it('Automatic while listening: Full on a computer that keeps up, else Light stays until it stops', async () => {
+    let passes = 0;
+    const fast = start({
+      passMs: () => {
+        passes += 1;
+        return 10;
+      },
+    });
+    fast.choice.setPick('stream');
+    await fast.engine.ready();
+    fast.choice.setPick('auto');
+    passes = 0;
+    assert.equal(await fast.engine.applyPick({ listening }), true);
+    assert.equal(passes, 7, 'timed more than once: the slide waits for it');
+    assert.ok(fast.engine.pace.describe().selfTestMs >= 10);
+    assert.equal((await fast.engine.ready()).model.name, 'full');
+    store.clear();
+    const slow = start({ passMs: () => 340 });
+    slow.choice.setPick('stream');
+    await slow.engine.ready();
+    slow.choice.setPick('auto');
+    for (let k = 0; k < 8; k += 1) slow.engine.pace.notePass(20, 64000); // Light, listening
+    assert.equal(await slow.engine.applyPick({ listening }), false);
+    assert.equal(slow.engine.pace.describe().passMs, 20); // Full's timings are not Light's
+    assert.deepEqual(slow.log, ['load light', 'load full', 'release full']);
+    assert.equal(slow.choice.saved(), null); // one timing while listening is not kept
+    assert.equal(await slow.engine.applyPick(), false); // stopped: timed with care, Light again
+    assert.equal(slow.choice.saved().why, 'slow');
+  });
+
+  it('changed during the check on this computer: it waits until the check is done', async () => {
+    const { engine, choice } = start({ passMs: () => 10 });
+    choice.setPick('stream');
+    const held = await engine.ready();
+    let change;
+    // eslint-disable-next-line global-require
+    const result = await require('./hwcheck').run(engine, {
+      onStep: (step) => {
+        if (step !== 'timing') return;
+        setTimeout(() => {
+          choice.setPick('full');
+          change = engine.applyPick();
+        });
+      },
+    });
+    assert.equal(result.error, undefined);
+    assert.equal(result.model, 'light');
+    assert.equal(await change, true);
+    assert.equal(held.model.name, 'full');
+  });
+
+  it('Automatic while listening with Full: nothing is timed until it stops', async () => {
+    const { engine, choice, log } = start({ passMs: () => 340 });
+    choice.setPick('full');
+    await engine.ready();
+    choice.setPick('auto');
+    assert.equal(await engine.applyPick({ listening }), false);
+    assert.deepEqual(log, ['load full']);
     assert.equal(await engine.applyPick(), true);
     assert.equal((await engine.ready()).model.name, 'light');
   });
@@ -230,10 +346,22 @@ describe('the choice in the Autopilot settings', () => {
     choice.setPick('auto');
     assert.equal(await engine.applyPick(), true);
     assert.equal((await engine.ready()).model.name, 'light');
+    store.clear();
+    const saved = start({ passMs: () => 10, lightFails: true }); // Light chosen before this start
+    saved.choice.setPick('stream');
+    assert.equal((await saved.engine.ready()).model.name, 'full');
+    assert.equal(saved.choice.pickFailed(), true);
+    store.clear();
     const bad = start({ passMs: () => 10, lightFails: true });
     await bad.engine.ready();
     bad.choice.setPick('stream');
-    assert.equal(await bad.engine.applyPick(), false);
+    assert.equal(await bad.engine.applyPick({ listening }), false);
+    assert.equal(bad.choice.pickFailed(), true);
+    bad.choice.setPick('stream'); // the same again: still says so
+    assert.equal(bad.choice.pickFailed(), true);
+    bad.choice.setPick('full');
+    assert.equal(bad.choice.pickFailed(), false);
+    bad.choice.setPick('stream');
     assert.equal((await bad.engine.ready()).model.name, 'full');
   });
 });

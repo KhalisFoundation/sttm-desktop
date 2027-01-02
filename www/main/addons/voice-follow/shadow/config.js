@@ -40,7 +40,6 @@ const SHADOW_EMPTY_GATE_MS = testMs('VF_TEST_EMPTY_GATE_MS', 3 * 60 * 1000);
 // screen change or Start still does), so a loud fan cannot keep restarting sessions.
 const SHADOW_DISCARD_COOLDOWN_MS = testMs('VF_TEST_DISCARD_COOLDOWN_MS', 5 * 60 * 1000);
 // Disk safety (storage.js). Audio is uncompressed 16 kHz mono (~115 MB per hour).
-const SHADOW_KEEP_BYTES = 8e9; // local recordings kept for a missing HF key, at most
 const SHADOW_MIN_FREE_START_BYTES = 3e9; // no new session below this much free disk
 const SHADOW_MIN_FREE_RUN_BYTES = 1.5e9; // a running session stops below this
 // Shadow scoring pauses while the computer is this busy (1-minute load per core) and
@@ -53,16 +52,10 @@ const SHADOW_CPU_RESUME = 0.6;
 // from the VF_UPLOAD_SAS environment variable (CI sets it from a repository secret).
 const UPLOAD_URL = 'https://banidb.blob.core.windows.net/voice-follow-training-data';
 const UPLOAD_SAS = '__VF_UPLOAD_SAS__';
-// A second copy of every session goes to Hugging Face in the team's recording layout
-// (hf.js). The write token is entered on the first-launch card (kept in the app's settings)
-// or, if Khalis chooses, injected at build time like the SAS (VF_HF_TOKEN).
-const HF_NAMESPACE = 'khalisfoundation';
-const HF_DATASET_TYPE = 'kirtan';
-const HF_TOKEN = '__VF_HF_TOKEN__';
 // Which Voice-Follow release produced a session. VF_FEATURE_VERSION is bumped with every merged
 // Voice-Follow PR (MVP numbering); VF_BUILD_COMMIT is the exact commit, injected after
 // `npm run build` by packaging/inject-upload-sas.js (CI: GITHUB_SHA; local: git HEAD).
-const VF_FEATURE_VERSION = '10.3.6';
+const VF_FEATURE_VERSION = '10.3.7';
 const VF_BUILD_COMMIT = '__VF_BUILD_COMMIT__';
 
 module.exports = {
@@ -83,14 +76,10 @@ module.exports = {
   SHADOW_CHANGE_GRACE_MS,
   SHADOW_EMPTY_GATE_MS,
   SHADOW_DISCARD_COOLDOWN_MS,
-  SHADOW_KEEP_BYTES,
   SHADOW_MIN_FREE_START_BYTES,
   SHADOW_MIN_FREE_RUN_BYTES,
   SHADOW_CPU_PAUSE,
   SHADOW_CPU_RESUME,
   UPLOAD_URL,
   UPLOAD_SAS,
-  HF_NAMESPACE,
-  HF_DATASET_TYPE,
-  HF_TOKEN,
 };
