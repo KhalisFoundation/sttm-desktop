@@ -14,6 +14,8 @@ export const FavoritePane = ({ className, paneId }) => {
   const {
     activeShabadId,
     initialVerseId,
+    isMiscSlide,
+    shabadOverview,
     isCeremonyBani,
     isSundarGutkaBani,
     singleDisplayActiveTab,
@@ -81,11 +83,11 @@ export const FavoritePane = ({ className, paneId }) => {
 
   const openShabadFromFav = (shabadId, verseId) => {
     trackShabadOpen('favorite', shabadId);
-    const currentPane = paneId || defaultPaneId;
+    const currentPane = paneId || defaultPaneId || 1;
     switch (currentPane) {
       case 1:
         setPane1({
-          ...pane1,
+          verseRequest: (pane1.verseRequest || 0) + 1,
           content: i18n.t('MULTI_PANE.SHABAD'),
           activeShabad: shabadId,
           activeVerse: verseId,
@@ -96,7 +98,7 @@ export const FavoritePane = ({ className, paneId }) => {
         break;
       case 2:
         setPane2({
-          ...pane2,
+          verseRequest: (pane2.verseRequest || 0) + 1,
           content: i18n.t('MULTI_PANE.SHABAD'),
           activeShabad: shabadId,
           activeVerse: verseId,
@@ -107,7 +109,7 @@ export const FavoritePane = ({ className, paneId }) => {
         break;
       case 3:
         setPane3({
-          ...pane3,
+          verseRequest: (pane3.verseRequest || 0) + 1,
           content: i18n.t('MULTI_PANE.SHABAD'),
           activeShabad: shabadId,
           activeVerse: verseId,
@@ -127,6 +129,7 @@ export const FavoritePane = ({ className, paneId }) => {
       if (verseId !== initialVerseId) {
         setInitialVerseId(verseId);
       }
+      if (isMiscSlide || shabadOverview) return;
       if (isSundarGutkaBani) {
         setIsSundarGutkaBani(false);
       }

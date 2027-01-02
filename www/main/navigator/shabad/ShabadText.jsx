@@ -42,6 +42,9 @@ const baniLengthCols = {
   extralong: 'existsBuddhaDal',
 };
 
+// Controller panes share a display. A later click wins even if another pane loads last.
+let selectedPane;
+
 export const ShabadText = ({
   shabadId,
   baniType,
@@ -62,6 +65,8 @@ export const ShabadText = ({
   const listScrollRef = useRef(null);
   // Id of the shabad/bani whose verses are currently in filteredItems.
   const loadedShabadIdRef = useRef(null);
+  const pending = useRef(null);
+  const loadedBaniTypeRef = useRef(null);
   // The sevadaar's own scrolling of this list (controller only): while Autopilot moves the
   // line, a recent scroll keeps their view where it is (see listScrollAction).
   const userScrollAtRef = useRef(0);
@@ -149,7 +154,13 @@ export const ShabadText = ({
     };
   }, [shabadId, baniType]);
 
-  const updateTraversedVerse = (newTraversedVerse, verseIndex, crossPlatformId = null) => {
+  const updateTraversedVerse = (
+    newTraversedVerse,
+    verseIndex,
+    crossPlatformId = null,
+    rows = filteredItems,
+  ) => {
+    selectedPane = currentPane;
     if (isMiscSlide) {
       setIsMiscSlide(false);
     }
@@ -191,12 +202,12 @@ export const ShabadText = ({
       setPaneAttributes,
       paneAttributes,
     });
-    sendToBaniController(crossPlatformId, filteredItems, newTraversedVerse, baniLength, {
-      isSundarGutkaBani,
-      sundarGutkaBaniId,
-      isCeremonyBani,
-      ceremonyId,
-      activeShabadId,
+    sendToBaniController(crossPlatformId, rows, newTraversedVerse, baniLength, {
+      isSundarGutkaBani: baniType === 'bani',
+      sundarGutkaBaniId: shabadId,
+      isCeremonyBani: baniType === 'ceremony',
+      ceremonyId: shabadId,
+      activeShabadId: shabadId,
       paneAttributes,
     });
   };
@@ -206,8 +217,9 @@ export const ShabadText = ({
   };
 
   const setVerseList = (verseList) => {
-    if (verseList.length) {
-      setRawVerses(verseList);
+    if (verseList?.length) {
+      // Ceremony ranges are nested. Look up the overlay text in the same list as the rows.
+      setRawVerses(baniType === 'ceremony' ? verseList.flat() : verseList);
       saveToHistory(
         shabadId,
         verseList,
@@ -217,12 +229,16 @@ export const ShabadText = ({
       );
       const filtered = filterRequiredVerseItems(verseList);
       loadedShabadIdRef.current = shabadId;
+      loadedBaniTypeRef.current = baniType;
       setFilteredItems(filtered);
-      if (isProjection) return;
+      if (isProjection || (pending.current && selectedPane !== currentPane)) return;
       // The first line, the verse the pane was opened at, or (a Bani opened at a pangti this list
       // does not hold) nothing: see utils/resume-verse.js.
       const resume = resumeVerse(filtered, paneAttributes?.activeVerse, baniType);
-      if (resume) updateTraversedVerse(resume.verseId, resume.index);
+      if (resume) {
+        if (initialVerseId === resume.verseId) updateHomeVerse(resume.index);
+        updateTraversedVerse(resume.verseId, resume.index, null, filtered);
+      }
     }
   };
 
@@ -232,16 +248,41 @@ export const ShabadText = ({
       setRawVerses([]);
       setActiveVerse({});
       loadedShabadIdRef.current = null;
+      loadedBaniTypeRef.current = null;
+      return undefined;
+    }
+    pending.current = null;
+    let cancelled = false;
+    const onLoaded = (verseList) => {
+      if (!cancelled) (pending.current || setVerseList)(verseList);
+    };
+    if (baniType === 'shabad') {
+      loadShabad(shabadId).then(onLoaded);
+    } else if (baniType === 'bani') {
+      loadBani(shabadId, baniLengthCols[baniLength]).then(onLoaded);
+    } else if (baniType === 'ceremony') {
+      loadCeremony(shabadId).then(onLoaded);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [shabadId, baniType, baniLength]);
+
+  // A favorite or quick insert may reselect the very same line. Let the pane that
+  // owns the loaded list take it live. A pending load does that in setVerseList.
+  useEffect(() => {
+    if (!paneAttributes.verseRequest || isProjection) return;
+    if (loadedShabadIdRef.current !== shabadId || loadedBaniTypeRef.current !== baniType) {
+      selectedPane = currentPane;
+      pending.current = setVerseList;
       return;
     }
-    if (baniType === 'shabad') {
-      loadShabad(shabadId).then(setVerseList);
-    } else if (baniType === 'bani') {
-      loadBani(shabadId, baniLengthCols[baniLength]).then(setVerseList);
-    } else if (baniType === 'ceremony') {
-      loadCeremony(shabadId).then(setVerseList);
+    const resume = resumeVerse(filteredItems, paneAttributes.activeVerse, baniType);
+    if (resume) {
+      updateTraversedVerse(resume.verseId, resume.index);
+      followToVerse(resume.verseId, filteredItems, 'auto');
     }
-  }, [shabadId, baniType, baniLength]);
+  }, [paneAttributes.verseRequest]);
 
   // Re-opening the bani that is already loaded (from Sundar Gutka) doesn't
   // change shabadId, so nothing reloads. Restart it from the first verse here.
@@ -389,7 +430,17 @@ export const ShabadText = ({
     // activePaneId starts as null until the user focuses a pane — treat that as
     // the default pane so the first verse selection still reaches the viewer.
     const livePaneId = activePaneId || defaultPaneId || 1;
-    if (!isProjection && Number(livePaneId) === Number(currentPane)) {
+    const isLoadedList =
+      loadedShabadIdRef.current === shabadId && loadedBaniTypeRef.current === baniType;
+    const hasActiveVerse = filteredItems.some((verse) => verse.verseId === activeVerseId);
+    if (
+      !isMiscSlide &&
+      !shabadOverview &&
+      !isProjection &&
+      Number(livePaneId) === Number(currentPane) &&
+      isLoadedList &&
+      hasActiveVerse
+    ) {
       ipcRenderer.send(
         'show-line',
         JSON.stringify({
@@ -420,10 +471,13 @@ export const ShabadText = ({
     }
   }, [
     rawVerses,
+    filteredItems,
     activeShabadId,
     activeVerseId,
     sundarGutkaBaniId,
     ceremonyId,
+    isMiscSlide,
+    shabadOverview,
     isProjection,
     activePaneId,
     defaultPaneId,
@@ -481,6 +535,7 @@ export const ShabadText = ({
     // Display 2 has no Virtuoso list. Calling scrollToIndex on the null ref
     // throws and leaves the projected list on the previous verse.
     if (isProjection) return;
+    if ((activePaneId || defaultPaneId || 1) !== currentPane) return;
     // Picking another verse of the shabad that's already open (e.g. searching a
     // different line of it) changes activeVerseId without reloading the list, so
     // the list's own position (activeVerse, which the arrow keys move from) stayed
