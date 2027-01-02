@@ -12,6 +12,8 @@ export const useSlides = () => {
   );
   const { setAkhandpatt, setAutoplayToggle } = useStoreActions((state) => state.userSettings);
   const {
+    activePaneId,
+    shabadOverview,
     isMiscSlide,
     miscSlideText,
     isAnnouncement,
@@ -80,23 +82,35 @@ export const useSlides = () => {
   };
 
   const displayAnandSahibBhog = ({ openedFrom, paneId = null }) => {
-    if (isSundarGutkaBani) {
+    // A slide stays up until the target pane can take over with a real verse.
+    const covered = isMiscSlide || shabadOverview;
+    if (!covered && isSundarGutkaBani) {
       setIsSundarGutkaBani(false);
     }
-    if (ceremonyId !== 3) {
+    if (!covered && ceremonyId !== 3) {
       setCeremonyId(3);
     }
-    if (!isCeremonyBani) {
+    if (!covered && !isCeremonyBani) {
       setIsCeremonyBani(true);
     }
-    const currentPane = paneId || defaultPaneId;
-    switch (currentPane) {
+    const id = paneId || defaultPaneId || 1;
+    const pane = { 1: pane1, 2: pane2, 3: pane3 }[id];
+    const content = i18n.t('MULTI_PANE.SHABAD');
+    const same = pane.baniType === 'ceremony' && pane.activeShabad === 3;
+    const live = (activePaneId || defaultPaneId || 1) === id;
+    if (same && live && pane.content === content && !covered) return;
+    const selection = {
+      ...(same ? {} : { activeVerse: '', versesRead: [], homeVerse: false }),
+      verseRequest: (pane.verseRequest || 0) + 1,
+    };
+    switch (id) {
       case 1:
         setPane1({
           ...pane1,
           content: i18n.t('MULTI_PANE.SHABAD'),
           baniType: 'ceremony',
           activeShabad: 3,
+          ...selection,
         });
         break;
       case 2:
@@ -105,6 +119,7 @@ export const useSlides = () => {
           content: i18n.t('MULTI_PANE.SHABAD'),
           baniType: 'ceremony',
           activeShabad: 3,
+          ...selection,
         });
         break;
       case 3:
@@ -113,6 +128,7 @@ export const useSlides = () => {
           content: i18n.t('MULTI_PANE.SHABAD'),
           baniType: 'ceremony',
           activeShabad: 3,
+          ...selection,
         });
         break;
       default:
