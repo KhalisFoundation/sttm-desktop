@@ -56,6 +56,7 @@ const MicAdvice = ({ label, guide = {}, children }) => {
         {children}
         {shown && (
           <div className="vf-mic-warn">
+            <i className="fa fa-exclamation-triangle" aria-hidden="true" />
             <span className="vf-mic-warn-text" role="alert">
               <b>{t(TITLE[kind])}</b> <span className="vf-mic-warn-why">{t('MIC_ADVICE_WHY')}</span>
             </span>

@@ -10,6 +10,7 @@ import DetailsForm from './DetailsForm';
 import HwCheck from './HwCheck';
 import {
   PaathEarlyPick,
+  PauseSlidePick,
   ScrollModeRow,
   SpeechModelPick,
   TranslitPick,
@@ -92,6 +93,7 @@ const AutopilotSettingsPanel = ({ view, onView }) => {
       <TranslitPick options={options} />
       <ScrollModeRow options={options} />
       <PaathEarlyPick options={options} />
+      <PauseSlidePick options={options} />
       <div className="vf-ap-side-end">
         {request.filled && (
           <button

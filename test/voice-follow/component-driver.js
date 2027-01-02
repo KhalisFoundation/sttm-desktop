@@ -35,6 +35,7 @@ async function createDriver({
   source,
   engineOverride,
   initialNavigator = {},
+  userSettings = {},
   onState = () => {},
   audioHooks = {},
   databaseHooks = {},
@@ -100,7 +101,6 @@ async function createDriver({
     },
     app: {
       setOverlayScreen: () => {},
-      setAutopilotStartAsked: (asked) => emit('start-asked', { asked }),
     },
     userSettings: {},
   };
@@ -115,7 +115,7 @@ async function createDriver({
   const state = {
     app: appState,
     navigator: initialNavigator,
-    userSettings: { baniLength: 'short' },
+    userSettings: { baniLength: 'short', ...userSettings },
   };
   // Every state setter reports to onState(value, setterName): the name is the one the component
   // gives the setter (see the useState marker in load), so a test can say which state changed.
@@ -437,7 +437,7 @@ ${comparisonMarker}`,
         marker,
         `
         __capture({ closeIndex: () => warmIndex.reset(), visibleRef, micIdRef, micHereRef, takeOver: () => takeOver(), start, startDetect, startAutopilot, stop, autopilotLock, handleTranscript, chainRef, isMiscSlideRef,
-          ngRaise, ngTakeDown, ngTheirSlide, sevadaarLineRef,
+          ngRaise, ngTakeDown, ngNoteSlide, sevadaarLineRef, seekingRef,
           snapshot: () => ({ phase: phaseRef.current, current: currentShabadIdRef.current,
             hold: ngRef.current.hold && ngRef.current.hold.kind, locking: lockingRef.current, votes: [...detectVotesRef.current.entries()],
             vote: switchCandRef.current && { id: switchCandRef.current.shabadId, wins: switchCandRef.current.wins, score: switchCandRef.current.lastScore },
@@ -543,9 +543,14 @@ ${comparisonMarker}`,
       bridge.isMiscSlideRef.current = false;
       if (bridge.snapshot().hold) bridge.ngTakeDown('sevadaar');
     },
+    // Our Waheguru slide while another Shabad is checked.
+    seekingSlide: () => {
+      bridge.seekingRef.current = true;
+      bridge.isMiscSlideRef.current = true;
+    },
     ownSlide: () => {
       bridge.isMiscSlideRef.current = true;
-      bridge.ngTheirSlide();
+      bridge.ngNoteSlide('own words', true);
     },
     chooseLine: (verseId) => bridge.sevadaarLineRef.current(verseId, bridge.snapshot().current),
     stopSession: async () => {

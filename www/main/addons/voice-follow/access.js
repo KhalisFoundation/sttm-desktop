@@ -35,8 +35,9 @@ const levelFor = (answer, platform, arch) => {
   return place ? LEVELS.find((level) => lists(level).includes(place)) : 'open';
 };
 
-// Where giving the details is all it takes: Autopilot starts listening by itself after the form.
-const startsAfterDetails = (level) => level === 'open' || level === 'details';
+// Where giving the details is all it takes: the start screen opens after the form (the sevadaar starts
+// Autopilot there; it never starts by itself).
+const opensWithDetails = (level) => level === 'open' || level === 'details';
 
 // What to show now: 'off' | 'open' | 'signIn' (ask to sign in) | 'waitlist' (signed in, not open here yet)
 // | 'details' (ask who they are) | 'pending' (details given, waiting for our approval).
@@ -44,12 +45,21 @@ const startsAfterDetails = (level) => level === 'open' || level === 'details';
 // `request` is what this computer has given so far: { filled, approved }.
 const accessFor = (level, signedIn, request) => {
   if (level === 'off') return 'off';
-  if (startsAfterDetails(level) || level === 'approval') {
+  if (opensWithDetails(level) || level === 'approval') {
     if (!request || !request.filled) return 'details';
     return level !== 'approval' || request.approved ? 'open' : 'pending';
   }
   if (!signedIn) return 'signIn';
   return level === 'signIn' ? 'open' : 'waitlist';
+};
+
+// What the Autopilot tab shows: 'welcome' (the one-time welcome, "I understand"), 'gate' (the details
+// form, waiting for approval, sign in or the waitlist) or 'autopilot'. The welcome comes first, before
+// the details are asked. Where signing in or a waitlist comes first, it waits until Autopilot is open.
+const screenFor = (access, welcomed) => {
+  const welcomeFirst = access === 'open' || access === 'details' || access === 'pending';
+  if (!welcomed && welcomeFirst) return 'welcome';
+  return access === 'open' ? 'autopilot' : 'gate';
 };
 
 // Only an https address is ever taken from the server's answer.
@@ -61,7 +71,8 @@ const waitlistUrlFor = (answer) => {
 module.exports = {
   levelFor,
   accessFor,
-  startsAfterDetails,
+  screenFor,
+  opensWithDetails,
   waitlistUrlFor,
   runsHere,
 };

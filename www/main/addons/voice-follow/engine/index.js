@@ -209,6 +209,24 @@ async function ready() {
 const downloadMb = () =>
   loadedInfer || isReady() ? 0 : modelManager.downloadMb() + speechMusic.downloadMb();
 
+// The large files as the download screen lists them: the two the first Start waits for (`waited`), then
+// the other speech model, which follows in the background. Each: { key, waited, state, percent, mb, totalMb }.
+function downloadFiles() {
+  const first = nextModel();
+  const light = speechModel.stream();
+  const other = light && (first === light ? speechModel.active() : light);
+  const row = (model, waited) => ({
+    key: model === light ? 'light' : 'full',
+    waited,
+    ...modelManager.fileOf(model),
+  });
+  return [
+    row(first, true),
+    { key: 'classifier', waited: true, ...speechMusic.file() },
+    ...(other ? [row(other, false)] : []),
+  ];
+}
+
 // The ONNX session is up (ready() has completed once): a Start pays no model load.
 function isLoaded() {
   return !!loadedInfer;
@@ -254,6 +272,7 @@ module.exports = {
   isLoaded,
   downloadMb,
   downloading: modelManager.downloading,
+  downloadFiles,
   onDownload: modelManager.onDownload,
   recheckModel,
   applyPick,

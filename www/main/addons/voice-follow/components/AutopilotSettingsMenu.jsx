@@ -8,6 +8,7 @@ import { i18n } from '../../../common/i18n';
 import { classNames } from '../../../common/utils';
 import {
   PaathEarlyPick,
+  PauseSlidePick,
   ScrollModeRow,
   SpeechModelPick,
   TranslitPick,
@@ -66,6 +67,7 @@ const AutopilotSettingsMenu = ({ searchOnly }) => {
           <div className="vf-menu-rule" />
           <ScrollModeRow options={options} />
           {!searchOnly && <PaathEarlyPick options={options} />}
+          {!searchOnly && <PauseSlidePick options={options} />}
           {/* Advanced: folded away until opened (the gear's dot tells when something in it is changed). */}
           {!searchOnly && twoModels && (
             <>

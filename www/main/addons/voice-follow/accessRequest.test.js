@@ -13,18 +13,21 @@ const {
 } = require('./accessRequest');
 
 const good = {
+  sevadaar: 'A Sevadaar',
   gurdwara: 'Gurdwara Sahib Example',
   email: 'sevadaar@example.org',
   phone: '+1 555 010 0199',
 };
 
-const { gurdwara } = good;
-const old = { gurdwara, sevadaar: 'A Sevadaar', contact: good.phone, id: 'a', filledAt: 1 };
+const { sevadaar, gurdwara } = good;
+const named = `${gurdwara} (${sevadaar})`; // the name as it is sent
+const old = { gurdwara, sevadaar, contact: good.phone, id: 'a', filledAt: 1 };
 
-test('the Gurdwara Sahib is needed, and an email or a phone number', () => {
+test('the sevadaar’s name and the Gurdwara Sahib are needed, and an email or a phone number', () => {
   assert.deepEqual(checkDetails(good).wrong, []);
-  assert.deepEqual(checkDetails({}).wrong, ['gurdwara', 'contact']);
-  assert.deepEqual(checkDetails(null).wrong, ['gurdwara', 'contact']);
+  assert.deepEqual(checkDetails({}).wrong, ['sevadaar', 'gurdwara', 'contact']);
+  assert.deepEqual(checkDetails(null).wrong, ['sevadaar', 'gurdwara', 'contact']);
+  assert.deepEqual(checkDetails({ ...good, sevadaar: ' ' }).wrong, ['sevadaar']);
   assert.deepEqual(checkDetails({ ...good, email: ' ' }).wrong, []);
   assert.deepEqual(checkDetails({ ...good, phone: '' }).wrong, []);
   assert.deepEqual(checkDetails({ ...good, email: '', phone: '' }).wrong, ['contact']);
@@ -41,20 +44,22 @@ test('an email or phone number that is given must look like one', () => {
 });
 
 test('details saved by an earlier version are kept: its contact is the phone number or the email', () => {
-  assert.deepEqual(detailsOf(null), { gurdwara: '', email: '', phone: '' });
-  assert.deepEqual(detailsOf(old), { gurdwara, email: '', phone: good.phone });
+  assert.deepEqual(detailsOf(null), { sevadaar: '', gurdwara: '', email: '', phone: '' });
+  assert.deepEqual(detailsOf(old), { sevadaar, gurdwara, email: '', phone: good.phone });
   assert.deepEqual(detailsOf({ ...old, contact: good.email }), {
+    sevadaar,
     gurdwara,
     email: good.email,
     phone: '',
   });
   assert.equal(requestState(old).filled, true);
   assert.equal(editRequest(old, detailsOf(old)), old);
-  const edited = editRequest(old, { gurdwara, email: good.email, phone: '' });
+  const edited = editRequest(old, { sevadaar, gurdwara, email: good.email, phone: '' });
   assert.equal('contact' in edited, false);
-  assert.deepEqual(detailsOf(edited), { gurdwara, email: good.email, phone: '' });
+  assert.deepEqual(detailsOf(edited), { sevadaar, gurdwara, email: good.email, phone: '' });
   const body = bodyFor(old, 'open', '1');
-  assert.deepEqual([body.name, body.email, body.phone], [gurdwara, '', good.phone]);
+  assert.deepEqual([body.name, body.email, body.phone], [named, '', good.phone]);
+  assert.equal(bodyFor({ ...old, sevadaar: '' }, 'open', '1').name, gurdwara); // saved before the name was asked
 });
 
 test('details are kept trimmed and within length', () => {
@@ -115,9 +120,9 @@ test('details saved without a change are not sent again', () => {
 });
 
 test('the request carries the details, the app version, and approved unless it is on request', () => {
-  const saved = { ...good, id: 'a', filledAt: 1, sevadaar: 'A Sevadaar' };
+  const saved = { ...good, id: 'a', filledAt: 1 };
   assert.deepEqual(bodyFor(saved, 'open', '9.3.3'), {
-    name: gurdwara,
+    name: named,
     email: good.email,
     phone: good.phone,
     approved: true,
@@ -204,7 +209,7 @@ test('sender: an edit made while one is on its way is not lost, nor marked as se
   assert.equal(requestState(at.saved).sent, false);
   assert.deepEqual(
     at.sent.map(({ name }) => name),
-    [gurdwara, 'Another'],
+    [named, `Another (${sevadaar})`],
   );
   await at.answer();
   await done;
@@ -219,7 +224,7 @@ test('sender: an edit made while a send is failing is tried at once', async () =
   at.send();
   await at.fail();
   await at.answer();
-  assert.equal(at.sent[1].name, 'Another');
+  assert.equal(at.sent[1].name, `Another (${sevadaar})`);
   assert.equal(requestState(at.saved).sent, true);
 });
 
