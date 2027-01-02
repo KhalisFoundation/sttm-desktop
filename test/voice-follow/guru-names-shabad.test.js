@@ -66,6 +66,18 @@ test('only the name heard: no Shabad that has it opens, until its pangti is', op
   assert.notEqual(await quote(GOBIND_SINGH_SHABAD, 2), SHABAD);
 });
 
+test('part of a long pangti with the name is heard: its Shabad opens', opts, async (t) => {
+  // As a slow singer's pangti is heard: no transcript has all of it.
+  const { text } = (await readCorpus(userData)).find((r) => r.verseId === 59199);
+  const words = text.split(' ');
+  const part = words.slice(0, Math.ceil(words.length * 0.6)).join(' '); // whole words of it
+  const fits = NAMES.map((_, i) => +(i === 3));
+  const { hear, quote } = await diwan(t);
+  await hear(SUNG, 2, part, [{ dhan: false, from: 1.2, to: 0, fits }]);
+  const shown = await quote(5394, 13); // that very pangti
+  assert.notEqual(shown, SHABAD);
+});
+
 test("a Shabad with one Guru Sahib's name: another's still has its slide", opts, async (t) => {
   const { hear, guruUp } = await diwan(t, { shown: GOBIND_SINGH_SHABAD });
   await hear(SUNG, 6, GOBIND_SINGH);

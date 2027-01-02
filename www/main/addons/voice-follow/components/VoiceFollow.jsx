@@ -2777,19 +2777,22 @@ const VoiceFollow = () => {
   const ngNameAlone = (guru, now) =>
     now - Math.max(ngRef.current.lastOwn, curSinceRef.current || 0) > NG_NAME_ALONE_MS && // eslint-disable-line no-use-before-define
     nameJaap(ngRef.current.names, now, guru);
+  // Is this transcript the name heard last and nothing more? Compared with the text of that name's slide,
+  // twice over: a transcript is often the end of one and the start of the next.
+  const ngOnlyName = (heard, guru) => {
+    const slide = new Compared(anvaad.unicode(guruSlide(guru)));
+    return (
+      maxLineScore(heard, [new ComparedJoin([slide, slide])], SWITCH_CAND_MIN_LINE_CHARS) >=
+      NG_NAME_FIT
+    );
+  };
   // Is this transcript a pangti on screen (s: how well it matches) with more than the name heard last?
-  // Compared with the text of that name's slide, twice over: a transcript is often the end of one and the
-  // start of the next. Too short a transcript does not say.
+  // Too short a transcript does not say.
   const ngMoreThanName = (heard, s) => {
     const guru = nameHeardLast(ngRef.current.names);
     if (s < NG_FIT) return false;
     if (guru == null || !ngNameInShabad(guru)) return true;
-    if (heard.length < CALL_MIN_HEARD) return false;
-    const slide = new Compared(anvaad.unicode(guruSlide(guru)));
-    return (
-      maxLineScore(heard, [new ComparedJoin([slide, slide])], SWITCH_CAND_MIN_LINE_CHARS) <
-      NG_NAME_FIT
-    );
+    return heard.length >= CALL_MIN_HEARD && !ngOnlyName(heard, guru);
   };
   // Is the misc slide on screen still ours? Dismissed (isMiscSlide off) or replaced by the
   // sevadaar's own slide (an announcement, Dhan Guru, a controller slide: see the effect below).
@@ -3205,13 +3208,16 @@ const VoiceFollow = () => {
     }
   };
   // Is all of this pangti heard, not only some words of it (a Guru Sahib's name)?
+  // (Or a part of it that is more than the name: sung slowly, a long pangti is never in one transcript.)
   const ngWholePangti = (verse) => {
-    const { texts } = ngRef.current;
+    const { texts, names } = ngRef.current;
     if (!texts.length || typeof verse !== 'string') return false;
     const heard = heardForComparing(texts[texts.length - 1].text);
     const line = new Compared(anvaad.unicode(verse));
+    const guru = nameHeardLast(names);
     return (
-      heard.length >= WHOLE_PANGTI * line.length &&
+      (heard.length >= WHOLE_PANGTI * line.length ||
+        (guru != null && heard.length >= CALL_MIN_HEARD && !ngOnlyName(heard, guru))) &&
       maxLineScore(heard, [line], SWITCH_CAND_MIN_LINE_CHARS) >= CALL_FIT_SHABAD
     );
   };
