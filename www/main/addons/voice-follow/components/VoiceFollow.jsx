@@ -242,6 +242,7 @@ const {
 } = require('./ardasHold');
 const { elapse: pcElapse, addHit: pcAddHit } = require('./panktiCumulation');
 const { elapse: fragElapse, step: fragStep } = require('./fragmentConfirm');
+const { baniLetGo, baniHeardAgain } = require('./baniLetGo');
 
 // maxLineScore lives in ./switchPolicy (same implementation, unit-tested there)
 // so the benchmarked length-penalty math is shared, not duplicated.
@@ -2621,6 +2622,9 @@ const VoiceFollow = () => {
     hops: [],
     lastProgress: 0,
     lastFollow: 0,
+    readLines: new Set(), // the pangtis followed since this Shabad or Bani opened (baniLetGo.js)
+    letGo: null, // the read Bani let go of, until something is found: { id, lines, verses, at, hits }
+    slideAt: 0, // when a slide was last over the Shabad or Bani on screen (baniLetGo.js)
     lastMove: 0, // the follower's last move on, at any confidence (read-Bani tier clock)
     followLine: null,
     followWord: -1,
@@ -3547,7 +3551,7 @@ const VoiceFollow = () => {
         } else ngTakeDown('simran_over');
       }
       if (d && d.hop) {
-        ng.hops.push({ t: now, s: d.s, fit: d.s >= NG_FIT, word: d.word });
+        ng.hops.push({ t: now, s: d.s, fit: d.s >= NG_FIT, word: d.word, simran: d.simran });
         while (ng.hops.length && now - ng.hops[0].t > NG_KEEP_MS) ng.hops.shift();
         ng.heardSimran = !!d.simran && ngSimranWait() > 0; // Simran, never this Shabad's own pangti
         if (d.s >= NG_FIT) {
@@ -5571,6 +5575,23 @@ const VoiceFollow = () => {
       // Shadow activity log: words are being heard (singing or speech) right now.
       if (SHADOW_BUILD) shadowBus.heard(text || '');
       const session = sessionRef.current;
+      // The read Bani just let go of is heard again, at its place or a little further on: back to it.
+      const { letGo } = ngRef.current;
+      if (letGo && autopilotRef.current && phaseRef.current === 'searching' && !lockingRef.current) {
+        const back = baniHeardAgain(letGo, heardForComparing(text).slice(-SWITCH_HYP_SLICE), (heard, lines) =>
+          bestLineMatch(heard, lines, SWITCH_CAND_MIN_LINE_CHARS),
+        );
+        letGo.hits = back.hits;
+        if (back.line != null) {
+          lockRouteRef.current = 'bani-let-go-back'; // bench trace only
+          autopilotLock({
+            shabadId: letGo.id,
+            verseId: letGo.verses[back.line].verseId,
+            verse: letGo.rawLines[back.line],
+          });
+          return;
+        }
+      }
       // Accumulate distinct hypotheses while identifying the first Shabad.
       // Canonical retrieval supplies identities; recognized text is never displayed.
       if (autopilotRef.current && phaseRef.current === 'searching' && !lockingRef.current) {
@@ -6090,6 +6111,39 @@ const VoiceFollow = () => {
             }
           }
         }
+      }
+      // A read Bani that nothing heard fits any more: search afresh, the Bani staying on screen (baniLetGo.js).
+      if (isMiscSlideRef.current || seekingRef.current) ngRef.current.slideAt = Date.now();
+      if (
+        autopilotRef.current &&
+        phaseRef.current === 'following' &&
+        !lockingRef.current &&
+        !isMiscSlideRef.current &&
+        !seekingRef.current &&
+        !ngRef.current.hold &&
+        curProfileRef.current &&
+        baniLetGo(baniIdOf(currentShabadIdRef.current), ngRef.current.hops, Date.now(), {
+          read: ngRef.current.readLines.size,
+          movedAt: Math.max(ngRef.current.lastFollow, ngRef.current.lastMove),
+          shownAt: Math.max(curSinceRef.current || 0, ngRef.current.chosenAt, ngRef.current.slideAt),
+        })
+      ) {
+        ngRef.current.letGo = {
+          id: currentShabadIdRef.current,
+          lines: curProfileRef.current.linesCompared,
+          verses: curProfileRef.current.verses,
+          rawLines: curProfileRef.current.rawLines,
+          at: curCursorRef.current || 0,
+          hits: 0,
+        };
+        sessionLog.logEvent('bani_let_go', {
+          session: sessionIdRef.current,
+          bani: currentShabadIdRef.current,
+        });
+        if (typeof __recordRoute === 'function')
+          __recordRoute({ route: 'bani-let-go', from: currentShabadIdRef.current });
+        if (ngEnterSearchingRef.current) ngEnterSearchingRef.current();
+        return;
       }
       // YOUNG_VOTE_S: a young kirtan Shabad on screen, the search keeps naming one other Shabad and never this one.
       if (
@@ -8071,6 +8125,7 @@ const VoiceFollow = () => {
             // To the very next pangti: the Shabad shown during an Ardas is being read on.
             noteNextMove(ngf.probation, ngf.followLine, out.lineIndex, Date.now());
             ngf.followLine = out.lineIndex;
+            ngf.readLines.add(out.lineIndex);
             ngf.followWord = out.wordIndex == null ? -1 : out.wordIndex;
             if (moved) ngf.lastMove = Date.now(); // the reading goes on, however surely heard
             // Katha: pangti after pangti is a reading, not a pangti said (on along the same one is not).
